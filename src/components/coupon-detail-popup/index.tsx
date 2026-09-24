@@ -50,7 +50,7 @@ export default function CouponDetailPopup({
       round
       closeable={false}
       className='coupon-detail-popup'
-      style={{ backgroundColor: '#f6f6f6' }}
+      style={{ backgroundColor: '#F2F2F2' }}
       zIndex={1000}
     >
       <View className='coupon-detail-content'>

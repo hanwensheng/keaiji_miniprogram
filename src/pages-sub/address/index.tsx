@@ -149,7 +149,7 @@ export default function AddressPage() {
       navTitle='地址管理'
       onNavLeftClick={handleBack}
       bottomBarComponent={bottomBar}
-      safeAreaBackgroundColor='#f6f6f6'
+      safeAreaBackgroundColor='#F2F2F2'
     >
       {addresses.length === 0 ? (
         <View className='flex flex-col items-center pt-[250px]'>

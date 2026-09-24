@@ -75,7 +75,7 @@ export default function BaseNavBar({
   leftComponent,
   rightComponent,
   navHeight,
-  backgroundColor = '#F6F6F6',
+  backgroundColor = '#F2F2F2',
   textColor = '#000000',
   className = '',
   onLeftClick,

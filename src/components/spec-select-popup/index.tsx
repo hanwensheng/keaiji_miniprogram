@@ -126,7 +126,7 @@ export default function SpecSelectPopup({ visible, onClose, onConfirm }: SpecSel
         overlay={false}
         closeIcon={<Image src={CloseIcon} className='h-[16px] w-[16px]' />}
         className={`spec-select-popup${visible ? ' spec-select-popup-visible' : ''}`}
-        style={{ backgroundColor: '#f6f6f6' }}
+        style={{ backgroundColor: '#F2F2F2' }}
         zIndex={1002}
       >
         {/* TODO: 抽屉内容待重写（原商品规格列表、价格、步进器、促销文案、查看详情均在此区域） */}

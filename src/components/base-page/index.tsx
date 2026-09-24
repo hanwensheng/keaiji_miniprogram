@@ -96,7 +96,7 @@ interface BasePageProps {
 
 export default function BasePage({
   children,
-  backgroundColor = '#F6F6F6',
+  backgroundColor = '#F2F2F2',
   padding = '0',
   paddingBottomSafe = true,
   bottomBarHeight: propBottomBarHeight,
@@ -108,7 +108,7 @@ export default function BasePage({
   navBackIcon,
   navLeftComponent,
   navRightComponent,
-  navBackgroundColor = '#F6F6F6',
+  navBackgroundColor = '#F2F2F2',
   navTextColor = '#000000',
   navFixed = true,
   navShowBorder = false,

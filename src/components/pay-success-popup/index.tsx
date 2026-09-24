@@ -76,7 +76,7 @@ export default function PaySuccessPopup({
       round
       closeable={false}
       className='pay-success-popup'
-      style={{ backgroundColor: '#f6f6f6' }}
+      style={{ backgroundColor: '#F2F2F2' }}
       zIndex={1000}
     >
       <View className='pay-success-content'>
