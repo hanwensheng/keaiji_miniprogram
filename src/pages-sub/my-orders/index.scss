@@ -1,0 +1,399 @@
+.my-orders-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 固定定位 tab 栏 */
+.order-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 99;
+  background: #f6f6f6;
+  padding: 10px 0 20px;
+}
+
+.order-tabs-inner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+}
+
+.order-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 82px;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.order-tab-text {
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 20px;
+}
+
+.order-tab--active {
+  .order-tab-text {
+    color: #000;
+    font-weight: 500;
+  }
+}
+
+.order-tab-line {
+  position: absolute;
+  bottom: 0;
+  width: 28px;
+  height: 2px;
+  background: #000;
+  border-radius: 2px;
+}
+
+/* 订单列表 */
+.order-list {
+  margin-top: 66px;
+  padding: 0 12px;
+}
+
+.order-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 10px;
+}
+
+.order-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.order-card-type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-card-type-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.order-card-type-text {
+  font-size: 14px;
+  color: #000;
+  line-height: 20px;
+  font-weight: 590;
+}
+
+.order-card-status {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+
+  &--highlight {
+    color: #f2330d;
+  }
+}
+
+.order-card-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 单品 */
+.order-single-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.order-single-image {
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  background: #f6f6f6;
+  flex-shrink: 0;
+}
+
+.order-single-info {
+  flex: 1;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.order-single-title-wrap {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+
+.order-single-name {
+  font-size: 14px;
+  color: #000;
+  line-height: 20px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.order-single-spec {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-single-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.order-single-count {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+}
+
+/* 组合 */
+.order-images-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.order-images-scroll {
+  width: 260px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.order-images-scroll-inner {
+  display: flex;
+  gap: 10px;
+}
+
+.order-image-wrap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f6f6f6;
+}
+
+.order-image {
+  width: 100%;
+  height: 100%;
+}
+
+.order-image-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  min-width: 13px;
+  height: 13px;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0 0 1px;
+}
+
+.order-image-badge-text {
+  font-size: 10px;
+  color: #fff;
+}
+
+.order-total-info {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  flex-shrink: 0;
+}
+
+.order-total-count-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 实付 */
+.order-payment {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 组合订单实付行 */
+.order-payment-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.order-payment-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 1);
+  line-height: 18px;
+  margin-right: 4px;
+}
+
+.order-payment-price {
+  font-size: 16px;
+  color: #000;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* 物流信息 */
+.order-shipping-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  background: #f6f6f6;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+
+.order-shipping-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+.order-shipping-label {
+  font-size: 12px;
+  color: #000;
+  line-height: 18px;
+  flex-shrink: 0;
+}
+
+.order-shipping-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+}
+
+/* 底部操作 */
+.order-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.order-card-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.order-action-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &--primary {
+    background: #1c1c1e;
+    // width: 105px;
+    padding: 0 8px 0 10px;
+  }
+
+  &--default {
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+  }
+}
+
+.order-action-text {
+  font-size: 12px;
+  color: #fff;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-time {
+  width: 35px;
+  display: inline-block;
+  text-align: center;
+}
+
+.order-action-text--default {
+  color: #000;
+}
+
+/* 空状态 */
+.order-list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 180px;
+}
+
+.order-list-empty-text {
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.4);
+}
+
+.order-list-empty-line {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 26px;
+  text-align: center;
+  letter-spacing: 3px;
+}
+
+.order-list-empty-btn {
+  margin-top: 40px;
+  height: 50px;
+  padding: 0 36px;
+  background: #1c1c1e;
+  border-radius: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.order-list-empty-btn-text {
+  font-size: 16px;
+  color: #fff;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.my-orders-safe-bottom {
+  height: 20px;
+}

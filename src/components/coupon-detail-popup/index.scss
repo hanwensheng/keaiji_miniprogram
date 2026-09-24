@@ -1,0 +1,118 @@
+.coupon-detail-content {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: #f6f6f6;
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+.coupon-detail-close {
+  position: relative;
+  height: 56px;
+}
+
+.coupon-detail-close-icon {
+  width: 16px;
+  height: 16px;
+  position: absolute;
+  top: 20px;
+  right: 20px;
+}
+
+.coupon-detail-list {
+  max-height: 400px;
+  margin-bottom: 20px;
+  padding: 0 12px;
+}
+
+.coupon-detail-item {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  margin-bottom: 20px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.coupon-detail-image {
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.coupon-detail-info {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+}
+
+.coupon-detail-tag-row {
+  display: inline-flex;
+}
+
+.coupon-detail-tag {
+  width: 164px;
+  height: 18px;
+  text-align: center;
+  display: inline-block;
+  border-radius: 2px;
+  font-size: 10px;
+  color: #f2330d;
+  line-height: 18px;
+  border: 0.5px solid rgba(242, 51, 13, 0.5);
+}
+
+.coupon-detail-subtotal {
+  font-size: 12px;
+  color: #000;
+  line-height: 14px;
+}
+
+.coupon-detail-discount {
+  font-size: 12px;
+  color: #000;
+  line-height: 14px;
+  margin-left: 10px;
+}
+
+/* 底部合计栏本体由 @/components/order-total-bar 提供，这里只补弹层内的布局差异 */
+.coupon-detail-footer {
+  flex-shrink: 0;
+}
+
+/* 订单详情页：底部只有一个确认按钮 */
+.coupon-detail-footer--confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 20px 20px 0;
+  box-sizing: border-box;
+  background: #f6f6f6;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.coupon-detail-confirm-btn {
+  width: 301px;
+  height: 56px;
+  border-radius: 100px;
+  background: #1c1c1e;
+  box-shadow:
+    0 8px 10px -6px rgba(0, 0, 0, 0.1),
+    0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.coupon-detail-confirm-text {
+  color: #fff;
+  font-size: 16px;
+  line-height: 18px;
+  font-weight: 700;
+}

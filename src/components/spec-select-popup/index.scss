@@ -1,0 +1,41 @@
+/* 抽屉外壳样式（内容待重写，原商品列表/促销文案/查看详情样式已移除）
+   注意：NutUI 隐藏弹层时写的是内联 display:none，所以 display:flex 不能无条件加 !important，
+   只在显示态（.spec-select-popup-visible）生效，否则关闭后内容会残留。 */
+.spec-select-popup {
+  height: 713px;
+  overflow: hidden;
+
+  .nut-popup__close-icon {
+    top: 20px;
+    right: 20px;
+    width: 16px;
+    height: 16px;
+  }
+  .nut-popup-title-right {
+    top: 20px;
+    right: 20px;
+    width: 16px;
+    height: 16px;
+  }
+}
+.nut-popup-round {
+  border-radius: 24px 24px 0 0 !important;
+}
+
+/* 显示态才启用纵向 flex（NutUI 给根节点内联了 display:block，需 !important 才能覆盖） */
+.spec-select-popup-visible {
+  display: flex !important;
+  flex-direction: column;
+}
+
+/* 去制作按钮：悬浮在弹层底部，宽 310px，水平居中 */
+.spec-popup-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 38px;
+  padding: 0 12px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+}

@@ -1,0 +1,73 @@
+// 设计稿基准：375px（小程序端自动转 rpx）
+// 84px 为白底栏总高度：含顶部 1px 描边 + 内容区 + 底部安全区空间，不再额外叠加系统安全区高度
+$bar-height: 84px;
+$bar-padding-top: 12px;
+$bar-padding-bottom: 21px; // 底部留白，作为手机底部安全区（home indicator）的让位空间
+$icon-size: 28px;
+$label-gap: 4px;
+// add_img.svg 外框 116×108，其中黑色圆形为 76×76，按原始尺寸渲染即可得到 76px 圆形
+$add-width: 116px;
+$add-height: 108px;
+$add-top: -25px; // 圆形顶部溢出白底栏的距离
+
+.custom-tab-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 999;
+  // 容器只做定位，不拦截页面点击（白底栏与按钮自身可点）
+  pointer-events: none;
+
+  &__bar {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    box-sizing: border-box;
+    width: 100%;
+    height: $bar-height;
+    padding-top: $bar-padding-top;
+    padding-bottom: $bar-padding-bottom;
+    background: #ffffff;
+    border-top: 1px solid #f0f0f0;
+    pointer-events: auto;
+  }
+
+  &__item {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  &__icon {
+    width: $icon-size;
+    height: $icon-size;
+  }
+
+  &__label {
+    margin-top: $label-gap;
+    font-size: 11px;
+    line-height: 18px;
+    color: rgba(0, 0, 0, 0.5);
+
+    &--active {
+      color: #000000;
+    }
+  }
+
+  // 中间浮起的创作按钮
+  &__add {
+    position: absolute;
+    top: $add-top;
+    left: 50%;
+    width: $add-width;
+    height: $add-height;
+    transform: translateX(-50%);
+  }
+
+  &__add-img {
+    width: 100%;
+    height: 100%;
+  }
+}

@@ -1,0 +1,454 @@
+.order-detail-page {
+  padding: 20px 12px 0;
+  box-sizing: border-box;
+  height: 100%;
+}
+
+/* 地址卡片 */
+.order-detail-address-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 10px;
+}
+
+.order-detail-address-text {
+  font-size: 14px;
+  color: #000;
+  line-height: 15px;
+  font-weight: 400;
+}
+
+.order-detail-address-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.order-detail-address-user-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-detail-address-name {
+  font-size: 12px;
+  color: #000;
+  line-height: 15px;
+}
+
+.order-detail-address-phone {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 15px;
+}
+
+/* 物流入口 */
+.order-detail-address-edit-btn {
+  width: 44px;
+  height: 20px;
+  border-radius: 4px;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.order-detail-address-edit-text {
+  font-size: 12px;
+  color: #fff;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.order-detail-logistics-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.order-detail-logistics-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.order-detail-logistics-status {
+  font-size: 14px;
+  color: #000;
+  line-height: 16px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.order-detail-logistics-text {
+  flex: 1;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 1);
+  line-height: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-detail-logistics-arrow {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+/* 商品卡片 */
+.order-detail-goods-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 10px;
+}
+
+.order-detail-goods-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.order-detail-goods-type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-detail-goods-type-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.order-detail-goods-type-text {
+  font-size: 14px;
+  color: #000;
+  line-height: 20px;
+  font-weight: 590;
+}
+
+.order-detail-goods-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-detail-goods-image {
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  background: #f6f6f6;
+  flex-shrink: 0;
+}
+
+.order-detail-goods-info {
+  flex: 1;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.order-detail-goods-title-wrap {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+
+.order-detail-goods-name {
+  font-size: 14px;
+  color: #000;
+  line-height: 20px;
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.order-detail-goods-spec {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  margin-top: 4px;
+  font-weight: 300;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-detail-goods-count {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  font-weight: 300;
+  flex-shrink: 0;
+}
+
+/* 组合订单图片 */
+.order-detail-images-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.order-detail-images-scroll {
+  width: 260px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.order-detail-images-scroll-inner {
+  display: flex;
+  gap: 10px;
+}
+
+.order-detail-image-wrap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f6f6f6;
+}
+
+.order-detail-image {
+  width: 100%;
+  height: 100%;
+}
+
+.order-detail-image-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  min-width: 13px;
+  height: 13px;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0 0 1px;
+}
+
+.order-detail-image-badge-text {
+  font-size: 10px;
+  color: #fff;
+}
+
+.order-detail-total-info {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  flex-shrink: 0;
+}
+
+.order-detail-total-count-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 物流信息 */
+.order-detail-shipping-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  background: #f6f6f6;
+  border-radius: 8px;
+  margin-top: 10px;
+}
+
+.order-detail-shipping-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+
+.order-detail-shipping-label {
+  font-size: 12px;
+  color: #000;
+  line-height: 18px;
+  flex-shrink: 0;
+}
+
+.order-detail-shipping-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+}
+
+/* 组合订单实付行 */
+.order-detail-payment-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.order-detail-payment-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 1);
+  line-height: 18px;
+  margin-right: 4px;
+}
+
+.order-detail-payment-price {
+  font-size: 16px;
+  color: #000;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* 订单信息汇总 */
+.order-detail-goods-summary {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20px;
+}
+
+.order-detail-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.order-detail-info-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  font-weight: 300;
+}
+
+.order-detail-info-value {
+  font-size: 14px;
+  color: #000;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* 优惠行：金额 + 箭头（减 0 时不展示箭头） */
+.order-detail-discount-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.order-detail-discount {
+  font-size: 14px;
+  color: #f2330d;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.order-detail-discount-arrow {
+  width: 16px;
+  height: 16px;
+}
+
+.order-detail-info-value-time {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  font-weight: 300;
+}
+
+.order-detail-info-no-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order-detail-info-divider {
+  width: 1px;
+  height: 10px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.order-detail-info-no {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  font-weight: 300;
+}
+
+.order-detail-info-copy {
+  font-size: 12px;
+  color: #000;
+  line-height: 18px;
+  font-weight: 300;
+}
+
+.order-detail-safe-bottom {
+  height: 20px;
+}
+
+/* 底部栏 */
+.order-detail-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 20px 20px 0;
+  box-sizing: border-box;
+  background: #f6f6f6;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.order-detail-bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.order-detail-btn {
+  height: 50px;
+  padding: 0 36px;
+  border-radius: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &--primary {
+    background: #1c1c1e;
+    padding: 0 29px 0 36px;
+  }
+
+  &--default {
+    border: 1px solid rgba(0, 0, 0, 0.1);
+  }
+}
+
+.order-detail-btn-text {
+  font-size: 12px;
+  color: #fff;
+  line-height: 18px;
+  font-weight: 400;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  &--default {
+    color: #000;
+  }
+}
+
+.order-time {
+  display: inline-block;
+  width: 35px;
+}
