@@ -1,44 +1,160 @@
-/* 首页样式（已清空，待重写）；当前仅保留草稿箱入口相关样式 */
+/**
+ * 首页样式
+ * 设计稿基准：375px（小程序端 px 自动转 rpx）
+ */
 
-.home-draft {
-  width: 54px;
-  height: 46px;
-  position: fixed;
-  right: 0;
-  background-color: white;
-  border-radius: 100px 0 0 100px;
-  box-shadow: 0 6px 10px 0 rgba(0, 0, 0, 0.15);
-  z-index: 1001;
+// 自定义 TabBar 白底栏总高度，需与 components/custom-tab-bar/index.scss 的 $bar-height 保持一致
+$tabbar-height: 84px;
+// 底部操作行与 TabBar 之间的间距
+$bottom-gap: 35px;
+// 草稿箱入口按钮尺寸
+$draft-size: 46px;
+
+.home {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  // 底部预留：TabBar 高度 + 操作行与 TabBar 的间距
+  padding: 16px 0 ($tabbar-height + $bottom-gap);
 }
 
-.home-draft-box {
-  width: 100%;
-  height: 100%;
+/* ---------------- 效果预览提示 ---------------- */
+
+.home-tip {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  height: 20px;
 }
 
-.home-save-img {
-  width: 18px;
-  height: 18px;
+.home-tip__label {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 8px;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  border-radius: 4px;
 }
 
-.home-draft-num {
-  width: 14px;
-  height: 12px;
+.home-tip__text {
+  font-size: 12px;
+  font-weight: 300;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.home-tip__icon {
   position: absolute;
-  top: 8px;
-  right: 11px;
-  font-size: 10px;
-  color: #000;
-  font-weight: 500;
-  background-color: #fff;
-  border-radius: 6px;
-  text-align: center;
+  top: 0;
+  right: 16px;
+  width: 30px;
+  height: 20px;
+}
+
+/* ---------------- 效果预览轮播 ---------------- */
+
+.home-preview {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 16px 0;
+}
+
+// 绝对定位铺满：父级高度由 flex 决定，直接用百分比高度在部分内核下无法解析
+.home-preview__swiper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.home-preview__item {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #d5d5d5;
+  height: 100%;
+}
+
+.home-preview__img {
+  width: 238px;
+  height: 472px;
+}
+
+/* ---------------- 底部操作行 ---------------- */
+
+.home-bottom {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  height: $draft-size;
+}
+
+/* 草稿箱入口 */
+.home-draft {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: $draft-size;
+  height: $draft-size;
+  margin-left: 20px;
+  background-color: #ffffff;
+  border-radius: 12px;
+}
+
+.home-draft__icon {
+  width: 28px;
+  height: 28px;
+}
+
+.home-draft__badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  box-sizing: border-box;
+  min-width: 14px;
+  height: 14px;
+  font-size: 12px;
+  line-height: 14px;
+  color: #ffffff;
+  text-align: center;
+  background-color: #262628;
+  border-radius: 7px;
+  font-weight: 600;
+}
+
+/* 轮播指示器 */
+.home-indicator {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 25px;
+  padding: 0 20px;
+  background-color: #f7f7f7;
+  border-radius: 13px;
+  transform: translateX(-50%);
+}
+
+.home-indicator__dot {
+  width: 5px;
+  height: 5px;
+  margin-left: 8px;
+  background-color: #747476;
+  border-radius: 3px;
+
+  &:first-child {
+    margin-left: 0;
+  }
+
+  &--active {
+    width: 32px;
+  }
 }
