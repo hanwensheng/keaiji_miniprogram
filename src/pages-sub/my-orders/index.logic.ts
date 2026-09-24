@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro';
 import { orderApi, OrderStatus } from '@/api/modules/order';
 import type { MerchantOrder } from '@/api/modules/order';
 import { setLogisticsOrder } from '@/pages-sub/logistics-detail/index.logic';
+import { SPEC_DRAWER_OPEN_EVENT } from '@/hooks/useSpecDrawer';
 
 /** 支付倒计时（分钟） */
 export const PAY_DEADLINE_MINUTES = 15;
@@ -110,7 +111,8 @@ export function useMyOrdersLogic() {
   };
 
   const handleGoMake = () => {
-    Taro.eventCenter.trigger('home:open-drawer');
+    // 切回首页（TabBar 下标 0），由首页打开它的规格抽屉
+    Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, 0);
     Taro.switchTab({ url: '/pages/index/index' });
   };
 

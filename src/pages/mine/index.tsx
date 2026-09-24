@@ -1,5 +1,6 @@
 import { View, Text, Image, Button } from '@tarojs/components';
 import BasePage from '@/components/base-page';
+import SpecDrawer from '@/components/spec-drawer';
 import { useTabBar } from '@/hooks/useTabBar';
 import AddressIcon from '@/assets/svgs/icon_addres.svg';
 import OrderIcon from '@/assets/svgs/icon_order.svg';
@@ -16,8 +17,17 @@ const ACTIONS = [
 
 export default function MinePage() {
   useTabBar(1);
-  const { isLoggedIn, displayName, userInfo, handleMenuClick, handleLogin, handleLogout } =
-    useMineLogic();
+  const {
+    isLoggedIn,
+    displayName,
+    userInfo,
+    handleMenuClick,
+    handleLogin,
+    handleLogout,
+    specDrawerVisible,
+    closeSpecDrawer,
+    handleSpecConfirm,
+  } = useMineLogic();
 
   return (
     <BasePage navShowBack={false}>
@@ -78,6 +88,12 @@ export default function MinePage() {
           <Text className='text-sm text-[#f2330d]'>退出登录</Text>
         </View>
       )}
+
+      <SpecDrawer
+        visible={specDrawerVisible}
+        onClose={closeSpecDrawer}
+        onConfirm={handleSpecConfirm}
+      />
     </BasePage>
   );
 }

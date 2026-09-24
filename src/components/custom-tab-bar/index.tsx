@@ -6,6 +6,7 @@ import HomeActiveIcon from '@/assets/tabbar/home_active.svg';
 import MineIcon from '@/assets/tabbar/mine.svg';
 import MineActiveIcon from '@/assets/tabbar/mine_active.svg';
 import AddIcon from '@/assets/tabbar/add_img.svg';
+import { SPEC_DRAWER_OPEN_EVENT } from '@/hooks/useSpecDrawer';
 import './index.scss';
 
 const TABS = [
@@ -102,12 +103,9 @@ export default function CustomTabBar(props: CustomTabBarProps) {
     [currentIndex],
   );
 
-  // 中间创作按钮：打开首页规格抽屉，并切回首页 Tab
+  // 中间创作按钮：广播给当前 TabBar 页打开它自己的规格抽屉（不再切回首页）
   const handleCreateClick = useCallback(() => {
-    Taro.eventCenter.trigger('home:open-drawer');
-    if (currentIndex !== 0) {
-      Taro.switchTab({ url: TABS[0].pagePath });
-    }
+    Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, currentIndex);
   }, [currentIndex]);
 
   if (hidden) return null;

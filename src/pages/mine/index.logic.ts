@@ -2,8 +2,25 @@ import { useCallback } from 'react';
 import Taro from '@tarojs/taro';
 import { useAppStore } from '@/store';
 import { userApi } from '@/api/modules/user';
+import { useSpecDrawer } from '@/hooks/useSpecDrawer';
+import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 
 export function useMineLogic() {
+  // 规格抽屉（TabBar 下标 1 = 我的；中间 add 按钮广播后由本页打开）
+  const { specDrawerVisible, closeSpecDrawer } = useSpecDrawer(1);
+
+  /**
+   * 抽屉「去制作」回调
+   * TODO: 编辑器机型模型重做后在此跳编辑器并直接调起相册选择图片（与首页 handleConfirm 一致）
+   */
+  const handleSpecConfirm = useCallback(
+    (selection: SpecSelection) => {
+      closeSpecDrawer();
+      console.log('[mine] 抽屉选择结果:', selection);
+    },
+    [closeSpecDrawer],
+  );
+
   const logout = useAppStore((s) => s.logout);
   const setToken = useAppStore((s) => s.setToken);
   const setUserInfo = useAppStore((s) => s.setUserInfo);
@@ -101,5 +118,8 @@ export function useMineLogic() {
     handleLogin,
     handleLogout,
     handleEditProfile,
+    specDrawerVisible,
+    closeSpecDrawer,
+    handleSpecConfirm,
   };
 }

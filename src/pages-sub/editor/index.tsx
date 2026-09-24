@@ -2,7 +2,6 @@ import { View, Text, Image, ScrollView } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { useMemo } from 'react';
 import BasePage from '@/components/base-page';
-import SpecSelectPopup from '@/components/spec-select-popup';
 import IconCheck from '@/assets/svgs/icon_check.svg';
 import IconUpload from '@/assets/svgs/icon_upload.svg';
 import IconMenu from '@/assets/svgs/icon_menu.svg';
@@ -32,14 +31,10 @@ export default function Editor() {
     exitPopupVisible,
     handleChooseImage,
     handleMenuClick,
-    handleSpecAdd,
-    handleSpecPopupClose,
     handleConfirm,
     handleSubmit,
     toggleMenu,
     closeMenu,
-    specPopupVisible,
-    specPopupKey,
     handleNavLeftClick,
     closeExitPopup,
     handleSaveDraftAndExit,
@@ -245,13 +240,6 @@ export default function Editor() {
           </View>
         )}
       </View>
-
-      <SpecSelectPopup
-        key={specPopupKey}
-        visible={specPopupVisible}
-        onClose={handleSpecPopupClose}
-        onConfirm={handleSpecAdd}
-      />
 
       {exitPopupVisible && (
         <>

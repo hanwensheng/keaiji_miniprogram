@@ -1,5 +1,5 @@
 import Taro, { useDidShow } from '@tarojs/taro';
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import Tab7Img from '@/assets/images/tab_7_5.5.png';
 import Tab8Img from '@/assets/images/tab_8.5_4.png';
 import Tab4Img from '@/assets/images/tab_4.5_3.png';
@@ -15,7 +15,6 @@ import PreviewBg85 from '@/assets/images/icon_preview_bg_8.5_4.png';
 import PreviewBg75 from '@/assets/images/icon_preview_bg_7_5.5.png';
 import PreviewBg34 from '@/assets/images/icon_preview_bg_3_4.5.png';
 import PreviewBg155 from '@/assets/images/icon_preview_bg_15.5_11.62.png';
-import type { SelectedSpec } from '@/components/spec-select-popup';
 import {
   getCropResult,
   setCropResult,
@@ -237,8 +236,6 @@ export function useEditorLogic() {
     }
     return initialList.length;
   });
-  const [specPopupVisible, setSpecPopupVisible] = useState(false);
-  const [specPopupKey, setSpecPopupKey] = useState(0);
   const [scrollToTabId, setScrollToTabId] = useState('');
   // 初始滚动（仅从草稿箱恢复时触发一次）
   const didInitScroll = useRef(false);
@@ -384,7 +381,8 @@ export function useEditorLogic() {
       }
       Taro.showToast({ title: '已复制', icon: 'none' });
     } else if (id === 'new') {
-      setSpecPopupVisible(true);
+      // TODO: 编辑器的「新建一个」等按机型 + 磁吸重做后再接（规格抽屉目前只有首页在用）
+      Taro.showToast({ title: '新建规格开发中', icon: 'none' });
     } else if (id === 'delete') {
       if (activeItem && specList.length > 1) {
         setUploadMap((prev) => {
@@ -413,44 +411,6 @@ export function useEditorLogic() {
         Taro.showToast({ title: '至少保留一个规格', icon: 'none' });
       }
     }
-  };
-
-  const closeSpecPopup = () => {
-    setSpecPopupVisible(false);
-    setSpecPopupKey((prev) => prev + 1);
-  };
-
-  const handleSpecAdd = useCallback(
-    (selectedItems: SelectedSpec[]) => {
-      if (selectedItems.length === 0) return;
-      const expanded: SpecItem[] = [];
-      let idx = nextIndex;
-      selectedItems.forEach((item) => {
-        for (let i = 0; i < item.quantity; i++) {
-          expanded.push({
-            index: idx,
-            id: item.id,
-            name: item.name,
-            price: item.price,
-            intro: item.intro,
-          });
-          idx++;
-        }
-      });
-      setNextIndex(idx);
-      setSpecList((prev) => [...prev, ...expanded]);
-      // 自动定位到新建的第一个分类
-      const firstNewIdx = specList.length;
-      setActiveIndex(firstNewIdx);
-      setScrollToTabId('');
-      setTimeout(() => setScrollToTabId(`tab-${firstNewIdx}`), 0);
-      closeSpecPopup();
-    },
-    [nextIndex, specList],
-  );
-
-  const handleSpecPopupClose = () => {
-    closeSpecPopup();
   };
 
   const handleConfirm = () => {
@@ -583,8 +543,6 @@ export function useEditorLogic() {
     menuVisible,
     closeMenu,
     specList,
-    specPopupVisible,
-    specPopupKey,
     activeItem,
     isSingle,
     shouldCenter,
@@ -594,8 +552,6 @@ export function useEditorLogic() {
     exitPopupVisible,
     handleChooseImage,
     handleMenuClick,
-    handleSpecAdd,
-    handleSpecPopupClose,
     handleConfirm,
     handleSubmit,
     toggleMenu,

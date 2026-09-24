@@ -1,0 +1,399 @@
+/* 首页规格抽屉（磁吸 + 机型）
+   设计稿尺寸：抽屉高 714、内容左右边距 20、区块圆角 16、白面板与卡片圆角 16
+   注意：NutUI 隐藏弹层时写的是内联 display:none，所以 display:flex 只在显示态生效 */
+
+.spec-drawer {
+  height: 714px;
+  padding: 0;
+  /* 内容超出 714 时可滚动 */
+  overflow: auto;
+  border-radius: 24px 24px 0 0 !important;
+
+  .nut-popup__close-icon,
+  .nut-popup-title-right {
+    top: 23px;
+    right: 20px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.spec-drawer-visible {
+  display: flex !important;
+  flex-direction: column;
+}
+
+/* 标题行：高 64，文字左对齐 */
+.spec-drawer-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 62px;
+  padding-left: 20px;
+}
+
+.spec-drawer-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1c1c1e;
+}
+
+/* 内容区：磁吸区块 + 型号区块 */
+.spec-drawer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 20px;
+}
+
+/* 区块外壳：灰底 + 圆角，内部白面板 */
+.spec-section {
+  flex: none;
+  background: #f7f7f7;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* 型号区块：固定 370 高，机型列表超出时内部滚动 */
+.spec-section-model {
+  flex: none;
+  height: 370px;
+  display: flex;
+  flex-direction: column;
+}
+
+.spec-section-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  font-size: 14px;
+  color: #1c1c1e;
+  border-bottom: 1px solid #eff0f2;
+}
+
+/* 磁吸：两张卡片并排 */
+.magnet-panel {
+  display: flex;
+  gap: 11px;
+  height: 104px;
+  box-sizing: border-box;
+  padding: 12px;
+  background: #ffffff;
+}
+
+.magnet-card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 10px;
+  background: #ffffff;
+  border: 1px solid #eff0f2;
+  border-radius: 12px;
+  /* 让右下角标签跟着卡片圆角裁切 */
+  overflow: hidden;
+}
+
+.magnet-card-active {
+  border-color: #262629;
+}
+
+/* 示意图：外壳描边用 HTML 画，有磁吸时叠磁环 / 磁条图标（颜色由图标自己带） */
+.magnet-icon {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 60px;
+  box-sizing: border-box;
+  border: 1px solid #8f96a1;
+  border-radius: 12px;
+}
+
+.magnet-icon-active {
+  border-color: #262629;
+}
+
+.magnet-icon-ring {
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+}
+
+.magnet-icon-bar {
+  position: absolute;
+  top: 39px;
+  left: 50%;
+  width: 4px;
+  height: 7px;
+  margin-left: -2px;
+}
+
+.magnet-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  margin-left: 12px;
+}
+
+.magnet-label {
+  font-size: 12px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.magnet-label-active {
+  color: #000;
+}
+
+.magnet-desc {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 11px;
+  font-weight: 300;
+  color: rgba(0, 0, 0, 0.3);
+}
+
+.magnet-desc-active {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.magnet-price {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 11px;
+  color: rgba(0, 0, 0, 0.3);
+  font-weight: 300;
+}
+
+.magnet-price-active {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.magnet-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+}
+
+/* 右下角标签：右下两条边由卡片圆角裁切，所以只给左上圆角 */
+.magnet-tag {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  height: 14px;
+  border-radius: 7px 0 7px 0;
+  background: rgba(254, 201, 25, 0.6);
+  padding: 0 4px;
+}
+
+.magnet-tag-text {
+  font-size: 8px;
+  line-height: 1;
+  color: #000;
+}
+
+/* 型号：提示条 + 左侧品牌分类 + 右侧机型列表 */
+.model-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.model-tip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  background: #ffede9;
+}
+
+.model-tip-text {
+  font-size: 11px;
+  color: #ff2a00;
+  font-weight: 300;
+}
+
+.model-columns {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* 高度交给 flex 拉伸（写 height:100% 在父级高度为 auto 的小程序内核里可能塌成 0） */
+.brand-column {
+  flex: none;
+  width: 75px;
+  background: #f7f7f7;
+}
+
+/* 未选中项：白底打底 + 灰层（灰层带圆角，圆角处露白才看得见；若整列都铺灰底，圆角里还是灰） */
+.brand-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+  background: #ffffff;
+}
+
+.brand-item::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #f7f7f7;
+}
+
+.brand-item-active::after {
+  background: #ffffff;
+}
+
+/* 与选中项相邻的灰底，朝选中项那条边收 16 圆角 */
+.brand-item-round-top::after {
+  border-top-right-radius: 16px;
+}
+
+.brand-item-round-bottom::after {
+  border-bottom-right-radius: 16px;
+}
+
+.brand-name {
+  /* 压在灰层之上 */
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.brand-item-active .brand-name {
+  color: #000;
+}
+
+.model-list {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 60px;
+  padding: 0 12px 0 20px;
+}
+
+/* 分隔线：左侧内缩 20，右侧到头 */
+.model-row::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 20px;
+  height: 1px;
+  background: #eff0f2;
+}
+
+.model-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: #1c1c1e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-row-disabled .model-name {
+  color: #bfbfbf;
+}
+
+.model-current {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-right: 12px;
+}
+
+.model-current-dot {
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: #fec919;
+  /* 发光小圆点 */
+  box-shadow: 0 0 3px 2px rgba(254, 201, 25, 0.4);
+}
+
+.model-current-text {
+  font-size: 10px;
+  color: #000;
+}
+
+.model-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* 列表底部留白（设计稿最后一行下方 12px） */
+.model-list-end {
+  height: 12px;
+}
+
+/* 去制作：悬浮在弹层底部 */
+.spec-drawer-footer {
+  position: absolute;
+  right: 0;
+  bottom: 38px;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+}
+
+.spec-drawer-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 335px;
+  height: 56px;
+  border-radius: 28px;
+  background: #262628;
+}
+
+.spec-drawer-submit-disabled {
+  background: #dedede;
+}
+
+/* 价格 + 文案并排，样式先跟文案一致，要区分大小/粗细改这两条即可 */
+.spec-drawer-submit-price {
+  margin-right: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.spec-drawer-submit-text {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}

@@ -1,7 +1,7 @@
 import { View, Text, Image } from '@tarojs/components';
 import { Swiper } from '@nutui/nutui-react-taro';
 import BasePage from '@/components/base-page';
-import SpecSelectPopup from '@/components/spec-select-popup';
+import SpecDrawer from '@/components/spec-drawer';
 import { useTabBar } from '@/hooks/useTabBar';
 import Icon360 from '@/assets/svgs/icon_360.svg';
 import IconDraft from '@/assets/svgs/icon_draft.svg';
@@ -80,11 +80,7 @@ export default function Index() {
           </View>
         </View>
 
-        <SpecSelectPopup
-          visible={popupVisible}
-          onClose={handlePopupClose}
-          onConfirm={handleConfirm}
-        />
+        <SpecDrawer visible={popupVisible} onClose={handlePopupClose} onConfirm={handleConfirm} />
       </View>
     </BasePage>
   );
