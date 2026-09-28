@@ -1,0 +1,258 @@
+/**
+ * 编辑区（设计区）初始页样式
+ *
+ * 数值取自设计图测量（按 375 宽基准，px 即设计稿 px，构建 ×2 转 rpx）
+ */
+
+/* ---------------- 背景图 / 前景图 分段控件 ---------------- */
+
+.edit-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px auto 0;
+}
+
+/* 底层：80×36 白底药丸 */
+.edit-segment-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 80px;
+  height: 36px;
+  border-radius: 18px;
+  background: #f7f7f7;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+}
+
+/* 内层：74×30 描边药丸；选中 → 黑底白字 */
+.edit-segment-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 74px;
+  height: 30px;
+  border: 3px solid rgba(0, 0, 0, 0.1);
+  border-radius: 15px;
+  font-size: 12px;
+  line-height: 1;
+  color: #000;
+}
+
+.edit-segment-btn--active {
+  border-color: transparent;
+  background: #000;
+  color: #ffffff;
+}
+
+/* 未选（禁用）：整体 0.3 透明度 */
+.edit-segment-item--disabled {
+  opacity: 0.3;
+}
+
+/* 两侧白块之间的融合缺口：link 素材压在接缝上，不额外撑宽 */
+.edit-segment .edit-link {
+  margin: 0 -4px;
+  height: 22px;
+  width: 13px;
+  position: relative;
+}
+
+/* ---------------- 手机壳预览 ---------------- */
+
+.edit-preview {
+  display: flex;
+  justify-content: center;
+  margin-top: 24px;
+}
+
+.edit-preview-img {
+  width: 209px;
+  height: 430px;
+}
+
+/* ---------------- 底部固定区（工具行 + 按钮行） ---------------- */
+
+.edit-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.edit-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.edit-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 78px;
+  height: 31px;
+  border: 3px solid rgba(0, 0, 0, 0.3);
+  border-radius: 16px;
+  opacity: 0.3;
+}
+
+.edit-tool-text {
+  font-size: 12px;
+  line-height: 1;
+  color: #000;
+}
+
+.edit-actions {
+  display: flex;
+  align-items: center;
+}
+
+/* 52px 圆按钮：素材是 84×84（圆形位于 16,12），用绝对定位把圆形摆到正确位置 */
+.edit-round {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+  border-radius: 100px;
+  background: #f7f7f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edit-round--disabled {
+  opacity: 0.3;
+}
+
+.edit-round-img {
+  width: 24px;
+  height: 24px;
+}
+
+.edit-round-border {
+  width: 46px;
+  height: 46px;
+  border-radius: 100px;
+  border: 3px solid rgba(0, 0, 0, 0.1);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* 连接块 12×22：垫在圆按钮与白按钮之间，做出设计图的融合缺口 */
+.edit-link {
+  flex: none;
+  width: 13px;
+  height: 22px;
+  margin: 0 -3px;
+  position: relative;
+}
+
+.edit-action {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 106px;
+  height: 52px;
+  border-radius: 26px;
+  background: #f7f7f7;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+}
+
+.edit-action--disabled {
+  opacity: 0.3;
+}
+
+.edit-action-icon {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 5px;
+}
+
+.edit-action-text {
+  font-size: 12px;
+  line-height: 1;
+  color: #000;
+}
+
+/* ---------------- 相册选择弹层 ---------------- */
+
+.edit-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  /* 高过导航栏（BaseNavBar z-index 1000）与底部栏（BasePage z-index 100） */
+  z-index: 1001;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.edit-sheet--visible {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.edit-sheet-mask {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* 面板底色是页面灰，两组白块之间 / 底部安全区都透出这层灰 */
+.edit-sheet-panel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #f2f2f2;
+  border-radius: 18px 18px 0 0;
+}
+
+.edit-sheet-group {
+  overflow: hidden;
+  background: #ffffff;
+  border-radius: 18px;
+}
+
+/* 上面一组只有左右上圆角，底边是直的（与设计图一致） */
+.edit-sheet-group:first-child {
+  border-radius: 18px 18px 0 0;
+}
+
+.edit-sheet-group + .edit-sheet-group {
+  margin-top: 10px;
+}
+
+.edit-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+}
+
+.edit-sheet-row-text {
+  font-size: 16px;
+  line-height: 1;
+  color: #1c1c1e;
+}
+
+.edit-sheet-divider {
+  height: 1px;
+  background: #f2f2f2;
+}

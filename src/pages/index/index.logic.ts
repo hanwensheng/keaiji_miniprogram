@@ -4,6 +4,7 @@ import HomeSwipeImg from '@/assets/images/home_swipe_img.png';
 import ShareBg from '@/assets/images/share_bg.png';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { useSpecDrawer } from '@/hooks/useSpecDrawer';
+import { navigateToEditor } from '@/utils/editor';
 
 /** 效果预览轮播图（占位：待接口下发真实预览图后替换，数量决定指示器圆点数） */
 const PREVIEW_IMAGES: string[] = Array.from({ length: 5 }, () => HomeSwipeImg);
@@ -64,16 +65,10 @@ export function useIndexLogic() {
     Taro.showToast({ title: '360° 预览开发中', icon: 'none' });
   };
 
-  /**
-   * 抽屉「去制作」回调：关闭抽屉，拿到选中的机型 + 磁吸
-   * TODO: 编辑器机型模型重做后在此跳编辑器并直接调起相册选择图片：
-   *   Taro.navigateTo({ url: `/pages-sub/editor/index?model=${...}&magnet=${...}` })
-   * TODO: 未登录时先走微信手机号授权（按钮换 openType='getPhoneNumber'：Taro.login 拿 code +
-   *       phoneCode 调 userApi.miniProgramLogin，成功后 setToken/setUserInfo 再继续）
-   */
+  /** 抽屉「去制作」回调：关抽屉 → 进编辑页（带机型 + 磁吸，与「我的」页同一套，见 utils/editor） */
   const handleConfirm = (selection: SpecSelection) => {
     closeSpecDrawer();
-    console.log('[index] 抽屉选择结果:', selection);
+    navigateToEditor(selection);
   };
 
   return {

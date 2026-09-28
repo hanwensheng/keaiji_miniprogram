@@ -6,6 +6,7 @@ export default {
       name: 'pages-sub',
       pages: [
         'editor/index',
+        'editor-new/index',
         'editor-crop/index',
         'order-confirm/index',
         'my-orders/index',
