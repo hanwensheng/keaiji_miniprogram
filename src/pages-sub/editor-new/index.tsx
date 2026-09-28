@@ -12,11 +12,11 @@ import './index.scss';
 /**
  * 编辑区（设计区）初始页
  *
- * 进页面默认弹出相册选择弹层；点空白关闭后就是「初始态」：除「上传图片」外全部按钮禁用（透明度 0.3）
+ * 选图走微信原生 `Taro.chooseMedia`（原生面板就是设计图 c1-1-1 的「拍摄 / 从手机相册选择 / 取消」）；
+ * 取消后即「初始态」：除「上传图片」外全部按钮禁用（透明度 0.3）
  */
 export default function EditorNew() {
-  const { safeAreaBottom, sheetVisible, openSheet, closeSheet, handleCamera, handleAlbum } =
-    useEditorNewLogic();
+  const { handleChooseImage } = useEditorNewLogic();
 
   // 底部固定区：工具行 + 按钮行（圆按钮与白按钮之间用 12×22 的 link 素材拼出设计图的融合缺口）
   const bottomBar = (
@@ -38,7 +38,7 @@ export default function EditorNew() {
 
         <Image className='edit-link' src={IconEditLink} />
 
-        <View className='edit-action' onClick={openSheet}>
+        <View className='edit-action' onClick={handleChooseImage}>
           <Image className='edit-action-icon' src={IconEditUpload} />
           <Text className='edit-action-text'>上传图片</Text>
         </View>
@@ -88,28 +88,6 @@ export default function EditorNew() {
       {/* 手机壳预览底图（TODO: 按所选机型取对应壳型底图，当前是统一的占位壳） */}
       <View className='edit-preview'>
         <Image className='edit-preview-img' src={PreviewImg} mode='aspectFit' />
-      </View>
-
-      {/* 相册选择弹层：默认展开，点遮罩空白处关闭 */}
-      <View className={`edit-sheet${sheetVisible ? ' edit-sheet--visible' : ''}`}>
-        <View className='edit-sheet-mask' onClick={closeSheet} />
-        <View className='edit-sheet-panel' style={{ paddingBottom: `${safeAreaBottom}px` }}>
-          <View className='edit-sheet-group'>
-            <View className='edit-sheet-row' onClick={handleCamera}>
-              <Text className='edit-sheet-row-text'>拍摄</Text>
-            </View>
-            <View className='edit-sheet-divider' />
-            <View className='edit-sheet-row' onClick={handleAlbum}>
-              <Text className='edit-sheet-row-text'>从手机相册选择</Text>
-            </View>
-          </View>
-
-          <View className='edit-sheet-group'>
-            <View className='edit-sheet-row' onClick={closeSheet}>
-              <Text className='edit-sheet-row-text'>取消</Text>
-            </View>
-          </View>
-        </View>
       </View>
     </BasePage>
   );

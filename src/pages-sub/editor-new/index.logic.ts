@@ -1,9 +1,15 @@
-import Taro from '@tarojs/taro';
-import { useCallback, useMemo, useState } from 'react';
+import Taro, { useReady } from '@tarojs/taro';
+import { useCallback, useMemo } from 'react';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 
 /** 底部工具（初始态全部禁用，等图片流程接上再放开） */
 export const EDIT_TOOLS = ['缩放', '旋转', '文字', '描边'];
+
+/**
+ * 是否进页面就自动唤起选图（设计图 c1-1-1 的状态）
+ * TODO: 用户 2026-09-28 要求「弹层先默认关闭，我要调样式」→ 调完样式改回 `true`
+ */
+const AUTO_OPEN_PICKER = false;
 
 /** 读取路由参数（发送端 encodeURIComponent，这里容错解码） */
 function readRouterParam(key: string): string {
@@ -13,17 +19,6 @@ function readRouterParam(key: string): string {
     return decodeURIComponent(raw);
   } catch {
     return '';
-  }
-}
-
-/** 底部安全区高度（弹层需要自己垫安全区，BasePage 的安全区只作用于页面内容） */
-function getSafeAreaBottom(): number {
-  try {
-    const info = Taro.getSystemInfoSync();
-    if (!info.safeArea) return 0;
-    return Math.max(info.screenHeight - info.safeArea.bottom, 0);
-  } catch {
-    return 0;
   }
 }
 
@@ -50,37 +45,36 @@ export function useEditorNewLogic() {
     };
   }, []);
 
-  const safeAreaBottom = useMemo(getSafeAreaBottom, []);
-
   /**
-   * 相册选择弹层：点空白关闭后是初始态（设计图 c1-1）
-   * TODO: 调完样式改回 `useState(true)` —— 从抽屉「去制作」进来时应默认展开（设计图 c1-1-1）
+   * 选图：直接用微信原生 `chooseMedia`（同时给 album + camera，微信自己会弹
+   * 「拍摄 / 从手机相册选择 / 取消」面板，即设计图 c1-1-1，不需要自定义弹层）
+   *
+   * 与旧编辑器 `pages-sub/editor` 的 `handleChooseImage` 一致：用 chooseMedia 而不是 chooseImage，
+   * 避免 Android 系统相机拍照后多一次二次确认页。
+   *
+   * TODO: 拿到 tempFilePath 后跳裁剪页；裁剪工作区要按机型异形轮廓重做（旧实现见 editor-crop）
    */
-  const [sheetVisible, setSheetVisible] = useState(false);
+  const handleChooseImage = useCallback(() => {
+    Taro.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sizeType: ['original'],
+      sourceType: ['album', 'camera'],
+      success: (res) => {
+        const imageUrl = res.tempFiles?.[0]?.tempFilePath;
+        if (!imageUrl) return;
+        console.log('[editor-new] 已选图片:', imageUrl);
+        Taro.showToast({ title: '裁剪流程开发中', icon: 'none' });
+      },
+      // 用户取消（点空白/取消）时静默返回初始态，无需处理
+      fail: () => {},
+    });
+  }, []);
 
-  /** 「上传图片」→ 再次弹出选择弹层 */
-  const openSheet = useCallback(() => setSheetVisible(true), []);
-  const closeSheet = useCallback(() => setSheetVisible(false), []);
+  /** 进页面自动唤起选图（对应设计图 c1-1-1，当前被调试开关关掉） */
+  useReady(() => {
+    if (AUTO_OPEN_PICKER) handleChooseImage();
+  });
 
-  /** TODO: 拍摄 —— 裁剪/合成流程接上后换成 Taro.chooseMedia({ sourceType: ['camera'] }) */
-  const handleCamera = useCallback(() => {
-    closeSheet();
-    Taro.showToast({ title: '拍摄开发中', icon: 'none' });
-  }, [closeSheet]);
-
-  /** TODO: 从手机相册选择 —— 同上，sourceType: ['album'] */
-  const handleAlbum = useCallback(() => {
-    closeSheet();
-    Taro.showToast({ title: '相册开发中', icon: 'none' });
-  }, [closeSheet]);
-
-  return {
-    selection,
-    safeAreaBottom,
-    sheetVisible,
-    openSheet,
-    closeSheet,
-    handleCamera,
-    handleAlbum,
-  };
+  return { selection, handleChooseImage };
 }
