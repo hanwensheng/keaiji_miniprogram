@@ -1,0 +1,117 @@
+/* 图层抽屉（底部弹出）
+   尺寸（用户 2026-09-29）：整宽、高 290、表头 62、整体左右内边距 20、
+   列表项上下 padding 8、缩略图 36×36、每项顶部 0.5px #E5E5E5 分隔线
+   注意：NutUI 隐藏弹层时写的是内联 display:none，所以 display:flex 只在显示态生效 */
+
+.layer-drawer {
+  height: 290px;
+  padding: 0 20px;
+  overflow: hidden;
+  border-radius: 24px 24px 0 0 !important;
+
+  /* 关闭图标：表头 62 高、图标 16 → (62-16)/2 = 23 上下居中；右对齐到内容右边界 */
+  .nut-popup__close-icon,
+  .nut-popup-title-right {
+    top: 23px;
+    right: 20px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.layer-drawer-visible {
+  display: flex !important;
+  flex-direction: column;
+}
+
+/* 表头：高 62，标题左对齐，底部一条分隔线 */
+.layer-drawer-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 62px;
+  border-bottom: 0.5px solid #e5e5e5;
+}
+
+.layer-drawer-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  color: #000000;
+}
+
+/* 列表：高 = 290 - 62 = 228，超出时**只在列表内部滚动**（表头固定不跟着滚）
+   显式给 height 是为了保证小程序 scroll-view 一定有确定高度（flex 派生高度在部分场景不生效） */
+.layer-drawer-list {
+  flex: 1;
+  min-height: 0;
+  height: 228px;
+}
+
+/* 再兜一层：隐藏滚动条（主用 ScrollView 的 enhanced + showScrollbar={false}） */
+.layer-drawer-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
+/* 列表项：缩略图靠左、两个小图标靠右，底部一条 0.5px 分隔线
+   行高由 TS 常量 LAYER_ITEM_HEIGHT（53）以内联 style 给出，拖拽换算靠它
+   整行都是拖动热区（长按 300ms 拿起），右侧 ⠿ 只是视觉提示 */
+.layer-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 8px 0;
+  background: #ffffff;
+  border-bottom: 0.5px solid #e5e5e5;
+  /* 其它行让位时有个短过渡；被拖的那行在下面覆盖成 none */
+  transition: transform 0.15s;
+}
+
+/* 最后一项不要分隔线（表头那条已由 header 的 border-bottom 提供） */
+.layer-item:last-child {
+  border-bottom: none;
+}
+
+/* 被拖动的那行：跟手（不要过渡）、浮起来（阴影 + 圆角） */
+.layer-item--dragging {
+  z-index: 2;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+  transition: none;
+}
+
+/* 缩略图 36×36（含边框，border-box）；文字图层等没有缩略图时就是这个白底方块 */
+.layer-item-thumb {
+  flex: none;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(143, 150, 161, 0.3);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.layer-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+/* 图标点击区比图标略大（负 margin 抵消，不影响布局）
+   拖拽手柄那侧要小一点，减小"滚列表时蹭到"的误触面积（用户反馈过） */
+.layer-item-btn {
+  display: flex;
+  padding: 4px;
+  margin: -4px;
+}
+
+.layer-item-icon {
+  width: 16px;
+  height: 16px;
+}

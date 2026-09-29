@@ -14,6 +14,7 @@
 由以上事实推导出本项目的**核心原则**：
 
 1. **只考虑微信小程序，不考虑 H5（当前最高优先级约束）**：本项目当前阶段只面向微信小程序（weapp），所有功能开发、样式调整、联调验证以微信小程序端为准，**不需要**为 H5 做适配、兼容或回归验证，也不必为 H5 差异额外写分支逻辑。仅要求：改动时不要顺手删除或破坏已有的 H5 代码、H5 构建配置与 `build:h5`（保持现状、不再投入维护即可）。
+   - **验证路径也只走 weapp**：看 `npm run dev:weapp`（`taro build --type weapp --watch`）重建出的 `dist/weapp` 产物（wxss 的 rpx 换算、js 的类名与结构）核对，必要时请用户在微信开发者工具里确认；**不要用 `dev:h5` / `build:h5`、H5 截图或 H5 运行表现来验证小程序效果**，也不要为 H5 的显示差异改代码。另注意 `build:h5` 会清空整个 `dist/`，且非 watch 的小程序构建会覆盖用户正在调试的 `dist/weapp`。
 2. **一份源码，多端构建**：业务代码尽量写在 `src/` 下，通过 `TARO_ENV` 与配置区分端差异，而不是维护多份代码。
 3. **原子化样式优先**：Tailwind CSS 提供与运行环境无关的工具类；小程序端通过 `weapp-tailwindcss` 自动转 rpx，H5 端保持标准 rem/px。
 4. **组件库按需加载**：NutUI 组件通过 `babel-plugin-import` 按需引入，避免打包全量样式与代码。
@@ -60,10 +61,10 @@ fridgemagnet_new/
 │   ├── custom-tab-bar/         # 小程序端自定义 TabBar（Taro 框架自动注入）
 │   ├── pages/                  # 主包页面（TabBar 页）
 │   │   ├── index/              # 首页（TabBar，小程序入口页，含扫码 scene 解析）
-│   │   ├── mine/               # 我的（TabBar）
-│   │   └── design/             # 设计页（含页面级 components/ 和 hooks/）
+│   │   └── mine/               # 我的（TabBar）
 │   ├── pages-sub/              # 分包页面（业务子页面）
-│   │   ├── editor/             # 编辑器（制作页）
+│   │   ├── editor/             # 编辑器（旧版，图片合成/缩放裁剪参考实现，待被 editor-new 替换）
+│   │   ├── editor-new/         # 编辑器（新版，制作中：模型线稿图 + 照片变换 + 焦点态）
 │   │   ├── editor-crop/        # 裁剪页
 │   │   ├── order-confirm/      # 订单确认
 │   │   ├── my-orders/          # 我的订单
@@ -79,9 +80,11 @@ fridgemagnet_new/
 │   │   ├── base-page/          # 页面容器（导航栏 + 安全区）
 │   │   ├── base-nav-bar/       # 自定义导航栏
 │   │   ├── custom-tab-bar/     # H5 端自定义 TabBar
-│   │   ├── spec-select-popup/  # 规格选择弹层
+│   │   ├── spec-drawer/        # 规格抽屉（磁吸 + 机型，首页与「我的」共用）
 │   │   ├── coupon-detail-popup/# 优惠券详情弹层
-│   │   └── pay-success-popup/  # 支付成功弹层
+│   │   ├── pay-success-popup/  # 支付成功弹层
+│   │   ├── order-total-bar/    # 订单合计条
+│   │   └── region-picker/      # 地区选择
 │   ├── api/                    # API 层
 │   │   ├── request.ts          # 核心请求函数 + 图片上传
 │   │   ├── interceptor.ts      # 请求拦截器（publicRequest / silentRequest）
@@ -499,7 +502,7 @@ TabBar 在两端有不同的注入方式，但共享同一套 UI 实现：
 
 ### 10.4 命名与风格
 
-- 组件目录：kebab-case（如 `base-page/`、`spec-select-popup/`）。
+- 组件目录：kebab-case（如 `base-page/`、`spec-drawer/`）。
 - 页面目录：kebab-case（如 `editor-crop/`、`order-confirm/`）。
 - Store 文件：`useXxxStore.ts`（当前项目为 `store/index.ts` 导出 `useAppStore`）。
 - 工具函数：camelCase。
@@ -665,3 +668,13 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 | `src/pages-sub/editor-crop/index.tsx` | 裁剪页视图，隐藏 Canvas 节点 |
 | `src/pages-sub/editor-crop/useGestureHandler.ts` | 手势处理（拖拽、缩放、旋转） |
 | `src/pages-sub/editor/index.scss` | 各规格花边预览 CSS 尺寸（`upload-area--`、`preview-wrap--`、`preview-bg--`、`preview-img--`） |
+
+## 14. Agent 协作约定：记忆文件
+
+每轮任务收尾（需求 → 实现 → 校验完成）后，Agent 必须**主动**写记忆，不需要用户提醒：
+
+- **项目内记忆**（与用户共享，优先看这里）
+  - `.codebuddy/memory/MEMORY.md`：精简的长期记忆，按主题归并，只沉淀**仍生效的结论**（尺寸约定、构建/验证约定、组件坑、仍需用户确认的事项）。
+  - `.codebuddy/memory/YYYY-MM-DD.md`：当日过程记录（做了什么、根因、测量数据、踩的坑、校验结果、待确认）；同一天多次任务追加到同一文件。
+- **系统侧记忆**（跨会话自动加载）：`~/.codebuddy/projects/<项目 slug>/memory/`，`MEMORY.md` 作索引，条目文件带 frontmatter（`feedback_*` / `project_*`），如本项目 slug 为 `Users-jianxi-hnjx-hjs-keaiji_miniprogram`。
+- 只写结论与用户约定，不写能从代码/git 读出的内容（目录结构、实现细节）；项目改名或迁移时，把旧 slug 的记忆迁到新 slug。

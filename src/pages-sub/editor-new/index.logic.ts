@@ -82,6 +82,10 @@ interface Transform {
   x: number;
   y: number;
   rotate: number;
+  /** 水平镜像（右侧面板的「水平」）；app 里也是 flip，不是转 180° */
+  flipX?: boolean;
+  /** 垂直镜像（右侧面板的「垂直」） */
+  flipY?: boolean;
 }
 
 /** 读取路由参数（发送端 encodeURIComponent，这里容错解码） */
@@ -97,12 +101,41 @@ function readRouterParam(key: string): string {
 }
 
 /**
+ * 编辑区里的一个图层
+ *
+ * 用户 2026-09-29 明确了最终形态：**每一次上传图片 / 加文字都追加一个图层**，
+ * 每个图层被选中时各自带虚线工作区 + 操作图标（不是只有唯一那张照片才有）。
+ */
+export interface EditorLayer {
+  id: string;
+  /** 文字图层（type: 'text'）先占位，等文字工具做出来再接 */
+  type: 'image' | 'text';
+  /** 图片图层的图片地址 */
+  src?: string;
+  /** 文字图层的文案（TODO） */
+  text?: string;
+  /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它） */
+  base: { w: number; h: number };
+  transform: Transform;
+}
+
+/** 默认变换（scale=1 = 默认适配尺寸，整图放进壳内且手柄点得到） */
+const DEFAULT_TRANSFORM: Transform = { scale: 1, x: 0, y: 0, rotate: 0 };
+const EMPTY_SIZE = { w: 0, h: 0 };
+/** 复制图层时的偏移（px，和 app 一致） */
+const COPY_OFFSET = 12;
+
+let layerSeq = 0;
+const createLayerId = () => `layer-${Date.now()}-${(layerSeq += 1)}`;
+
+/**
  * 编辑区（设计区）逻辑
  *
- * 图层（从下到上）：壳底色 → 用户照片 → **线稿图**（透明=可印区、摄像头不透明，天然挡住照片）
- * 触摸手势绑在**工作区外层容器**上，线稿图 pointer-events:none，所以隔着线稿图也能拖拽/缩放照片。
+ * 图层（从下到上）：壳底色 → 当前场景的图层数组（靠后的盖在上面）→ **线稿图**（透明=可印区、
+ * 摄像头不透明，天然挡住下面所有图层）。手势绑在**工作区外层容器**上，线稿图 pointer-events:none，
+ * 所以隔着线稿图也能拖拽/缩放当前选中的图层；每个图层被选中时各自显示虚线框 + 三个操作图标。
  *
- * TODO: 前景图（文字 / 贴纸）、图层（复制 / 置顶）、导出下单（Canvas 合成 + 摄像头区镂空）待做
+ * TODO: 文字图层、描边、复制/置顶、导出下单（Canvas 合成 + 摄像头区镂空）待做
  */
 export function useEditorNewLogic() {
   /** 抽屉「去制作」带过来的机型 + 磁吸 */
@@ -123,75 +156,189 @@ export function useEditorNewLogic() {
   const art = useMemo(() => getModelArt(selection?.modelId), [selection]);
   const layout = useMemo(() => getArtLayout(art), [art]);
 
-  // 用户照片 + 变换（scale=1 = 默认适配尺寸：整图放进壳内且手柄点得到；coverScale 才是「100% 铺满」）
-  const [imageUrl, setImageUrl] = useState('');
-  const [baseSize, setBaseSize] = useState({ w: 0, h: 0 });
-  const [transform, setTransform] = useState<Transform>({ scale: 1, x: 0, y: 0, rotate: 0 });
-  const hasImage = !!imageUrl;
+  /**
+   * 图层数据：**每个场景（背景图 / 前景图）各自一组图层**，数组顺序 = 层级（靠后的盖在上面）
+   * 一次「上传图片」= 往当前场景 push 一个图片图层；加文字同理（TODO）
+   */
+  const [layersByScene, setLayersByScene] = useState<Record<EditorTab, EditorLayer[]>>({
+    bg: [],
+    fg: [],
+  });
+  /** 当前选中的图层 id（null = 没选中 → 虚线框/操作图标隐藏、操作禁用） */
+  const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
 
-  // 背景图 / 前景图（未传图时前景图不可用；背景图确认后自动切前景图）
+  // 背景图 / 前景图（背景图场景为空时前景图不可用；背景图点确认后自动切前景图）
   const [tab, setTab] = useState<EditorTab>('bg');
 
+  /** 当前场景的图层（数组顺序 = 从下到上） */
+  const layers = layersByScene[tab];
+  /** 当前场景有没有图层（原单图层版本的 hasImage 就是这个语义） */
+  const hasLayers = layers.length > 0;
+  /** 前景图能不能用：必须先有背景图（app 的流程也是先做背景图再做前景图） */
+  const canUseForeground = layersByScene.bg.length > 0;
+  /** 当前选中的图层 */
+  const activeLayer = useMemo(
+    () => layers.find((layer) => layer.id === activeLayerId) || null,
+    [layers, activeLayerId],
+  );
   /**
-   * 焦点：点图片 → 聚焦（显示虚线框 + 四个操作图标 + 壳外半透明部分）；
-   * 点空白区域 → 失焦（这些都隐藏）。多图层（文字/描边）以后按「当前选中图层」来管。
+   * 焦点：**有选中图层就是聚焦**（显示虚线框 + 三个操作图标 + 壳外半透明部分，操作可用）；
+   * 点空白 → 取消选中（这些都隐藏）。多图层就是靠它：选哪个图层，框和图标就跟到哪个。
    */
-  const [focused, setFocused] = useState(false);
-  const handleTabClick = useCallback(
-    (next: EditorTab) => {
-      if (next === 'fg' && !hasImage) return;
-      setTab(next);
+  const focused = !!activeLayer;
+  /** 选中图层的变换 / 基准尺寸：手势、刻度尺、虚线框、铺满换算全部作用于它 */
+  const transform = activeLayer?.transform ?? DEFAULT_TRANSFORM;
+  const baseSize = activeLayer?.base ?? EMPTY_SIZE;
+
+  /** 图层的增删改（都在当前场景上操作） */
+  const updateLayers = useCallback(
+    (updater: (prev: EditorLayer[]) => EditorLayer[]) => {
+      setLayersByScene((prev) => ({ ...prev, [tab]: updater(prev[tab]) }));
     },
-    [hasImage],
+    [tab],
   );
 
-  // 底部工具（未传图 / 未选中图层时全部禁用）
+  /** 更新**当前选中图层**的变换（手势 / 刻度尺都走它，用法和以前的 setTransform 一致） */
+  const setTransform = useCallback(
+    (updater: (prev: Transform) => Transform) => {
+      if (!activeLayerId) return;
+      updateLayers((prev) =>
+        prev.map((layer) =>
+          layer.id === activeLayerId ? { ...layer, transform: updater(layer.transform) } : layer,
+        ),
+      );
+    },
+    [activeLayerId, updateLayers],
+  );
+
+  /** 图层抽屉（底部弹出）的显隐 */
+  const [layerDrawerVisible, setLayerDrawerVisible] = useState(false);
+
+  /**
+   * 切场景：背景图/前景图各自独立。
+   * 前景图场景自身可以为空（能进去先选图），但背景图场景为空时不允许进前景图。
+   * 切过去后自动选中该场景最上面那个图层（和 app 的行为一致）。
+   */
+  const handleTabClick = useCallback(
+    (next: EditorTab) => {
+      if (next === 'fg' && layersByScene.bg.length === 0) return;
+      setTab(next);
+      const nextLayers = layersByScene[next];
+      setActiveLayerId(nextLayers.length ? nextLayers[nextLayers.length - 1].id : null);
+    },
+    [layersByScene],
+  );
+
+  // 底部工具（当前场景没有图层 / 没选中图层时全部禁用）
   const [tool, setTool] = useState<EditTool>('zoom');
   const handleToolClick = useCallback(
     (next: EditTool) => {
-      if (!hasImage || !focused) return;
+      if (!focused) return;
       setTool(next);
     },
-    [hasImage, focused],
+    [focused],
   );
   const panelItems = PANEL_BY_TOOL[tool];
 
-  /** 右侧操作项（TODO: 图层能力等前景图元素做出来后接） */
-  const handlePanelItem = useCallback((id: string, label: string) => {
-    Taro.showToast({ title: `${label}开发中`, icon: 'none' });
-    void id;
-  }, []);
+  /**
+   * 右侧操作区的四个真实现（其余如「字体 / 样式」还是占位 toast）
+   * - 复制：新 id + 偏移 +12/+12（与 app 一致），放到最上层并选中它
+   * - 置顶：移到数组末尾（= 视觉最上层，数组顺序从下到上）
+   * - 水平/垂直：flipX / flipY **镜像**（app 里也是镜像，不是转 180°）
+   */
+  const handleDuplicateLayer = useCallback(() => {
+    if (!activeLayer) return;
+    const clone: EditorLayer = {
+      ...activeLayer,
+      id: createLayerId(),
+      base: { ...activeLayer.base },
+      transform: {
+        ...activeLayer.transform,
+        x: activeLayer.transform.x + COPY_OFFSET,
+        y: activeLayer.transform.y + COPY_OFFSET,
+      },
+    };
+    updateLayers((prev) => [...prev, clone]);
+    setActiveLayerId(clone.id);
+  }, [activeLayer, updateLayers]);
+
+  const handleBringToFront = useCallback(() => {
+    if (!activeLayer) return;
+    updateLayers((prev) => {
+      const rest = prev.filter((layer) => layer.id !== activeLayer.id);
+      if (rest.length === prev.length) return prev; // 已经是最上层
+      return [...rest, activeLayer];
+    });
+  }, [activeLayer, updateLayers]);
+
+  const handleFlip = useCallback(
+    (axis: 'x' | 'y') => {
+      if (!activeLayerId) return;
+      const key = axis === 'x' ? 'flipX' : 'flipY';
+      updateLayers((prev) =>
+        prev.map((layer) =>
+          layer.id === activeLayerId
+            ? { ...layer, transform: { ...layer.transform, [key]: !layer.transform[key] } }
+            : layer,
+        ),
+      );
+    },
+    [activeLayerId, updateLayers],
+  );
+
+  /** 右侧操作项：能吃到的走真实现，没做的（字体 / 样式）继续 toast 占位 */
+  const handlePanelItem = useCallback(
+    (id: string, label: string) => {
+      switch (id) {
+        case 'copy':
+          handleDuplicateLayer();
+          return;
+        case 'top':
+          handleBringToFront();
+          return;
+        case 'horizontal':
+          handleFlip('x');
+          return;
+        case 'vertical':
+          handleFlip('y');
+          return;
+        default:
+          Taro.showToast({ title: `${label}开发中`, icon: 'none' });
+      }
+    },
+    [handleDuplicateLayer, handleBringToFront, handleFlip],
+  );
 
   /**
-   * 照片默认摆放：按比例缩放到工作区**可视范围内**并居中（`scale = 1` 就是这个尺寸）
+   * 上传图片 → **追加一个图片图层**（不是替换原来那张），并自动选中新图层
    *
-   * 之前按「最长边」缩（最长边 = 工作区最长边），横图会被撑到 430px 宽、超出工作区，
-   * 虚线框和角上的手柄就跑到可视区外点不到了；现在改成 contain + 两侧留出 12px，
-   * 保证「虚线框 + 手柄」始终落在工作区内。小图不放大，保持原始尺寸。
+   * 默认摆放：按比例缩放到工作区**可视范围内**并居中（`scale = 1` 就是这个尺寸）。
+   * contain + 两侧留出 12px，保证「虚线框 + 手柄」始终落在工作区内；小图不放大。
    */
   const applyImage = useCallback(
     (filePath: string) => {
-      const resetTransform = { scale: 1, x: 0, y: 0, rotate: 0 };
+      const addLayer = (w: number, h: number) => {
+        const layer: EditorLayer = {
+          id: createLayerId(),
+          type: 'image',
+          src: filePath,
+          base: { w, h },
+          transform: DEFAULT_TRANSFORM,
+        };
+        updateLayers((prev) => [...prev, layer]); // 追加到最上层
+        setActiveLayerId(layer.id);
+      };
+
       Taro.getImageInfo({ src: filePath })
         .then((info) => {
           const maxW = Math.max(layout.width - FIT_INSET, 40);
           const maxH = Math.max(layout.height - FIT_INSET, 40);
           const fit = Math.min(1, maxW / info.width, maxH / info.height);
-          const w = Math.round(info.width * fit);
-          const h = Math.round(info.height * fit);
-          setBaseSize({ w, h });
-          setTransform(resetTransform);
-          setImageUrl(filePath);
-          setFocused(true); // 刚带入的图片默认是选中状态
+          addLayer(Math.round(info.width * fit), Math.round(info.height * fit));
         })
-        .catch(() => {
-          setBaseSize({ w: layout.width, h: layout.height });
-          setTransform(resetTransform);
-          setImageUrl(filePath);
-          setFocused(true);
-        });
+        .catch(() => addLayer(layout.width, layout.height));
     },
-    [layout],
+    [layout, updateLayers],
   );
 
   /**
@@ -257,7 +404,7 @@ export function useEditorNewLogic() {
 
   const onTouchStart = useCallback(
     (e: any) => {
-      if (!hasImage) return;
+      if (!hasLayers) return;
       gestureRef.current = false;
       const touches = e.touches;
       if (touches.length === 1) {
@@ -276,13 +423,13 @@ export function useEditorNewLogic() {
         gestureRef.current = true; // 双指算操作手势，结束后那次 click 不算「点空白」
       }
     },
-    [hasImage, transform.x, transform.y, transform.scale],
+    [hasLayers, transform.x, transform.y, transform.scale],
   );
 
   const onTouchMove = useCallback(
     (e: any) => {
       // 失焦时不能操作（要先点图片获取焦点），拖动/缩放一律不生效
-      if (!hasImage || !focused) return;
+      if (!hasLayers || !focused) return;
       gestureRef.current = true;
       const touches = e.touches;
       if (touches.length === 1 && !g.current.pinching) {
@@ -304,7 +451,7 @@ export function useEditorNewLogic() {
         setTransform((prev) => ({ ...prev, scale }));
       }
     },
-    [hasImage, focused],
+    [hasLayers, focused, setTransform],
   );
 
   /** 铺满壳面所需的缩放（双击切全铺用） */
@@ -317,9 +464,10 @@ export function useEditorNewLogic() {
   const toggleFit = useCallback(() => {
     setTransform((prev) => {
       const isCover = Math.abs(prev.scale - coverScale) < 0.01;
-      return { scale: isCover ? 1 : coverScale, x: 0, y: 0, rotate: prev.rotate };
+      // 位移归零、保留旋转与镜像
+      return { ...prev, scale: isCover ? 1 : coverScale, x: 0, y: 0 };
     });
-  }, [coverScale]);
+  }, [coverScale, setTransform]);
 
   const tapRef = useRef({ lastTime: 0, lastX: 0, lastY: 0 });
 
@@ -327,7 +475,7 @@ export function useEditorNewLogic() {
     (e: any) => {
       const wasPinching = g.current.pinching;
       g.current.pinching = false;
-      if (!hasImage || wasPinching) return;
+      if (!hasLayers || wasPinching) return;
 
       const t = e.changedTouches?.[0] || e.touches?.[0];
       if (!t) return;
@@ -341,16 +489,16 @@ export function useEditorNewLogic() {
         return;
       }
 
-      // 点在图片上 → 聚焦；点在壳面空白处 → 失焦（隐藏虚线框/操作图标/壳外半透明部分）
-      const onPhoto = e.target?.dataset?.role === 'photo';
-      if (!onPhoto || !focused) {
+      // 点在某个图层上 → 选中它；点在壳面空白处 → 取消选中（隐藏虚线框/操作图标/壳外半透明部分）
+      const layerId = e.target?.dataset?.layerId as string | undefined;
+      if (!layerId || layerId !== activeLayerId) {
         tapRef.current.lastTime = 0;
-        // 未聚焦 → 这次点击只负责「选中」（不顺手做双击全铺）
-        setFocused(onPhoto);
+        // 这次点击只负责「换选中」（不顺手做双击全铺）
+        setActiveLayerId(layerId || null);
         return;
       }
 
-      setFocused(true);
+      // 已选中的图层再点一下：双击 → 在「默认大小」和「100% 铺满」之间切（图片图层才有意义）
       const now = Date.now();
       const isDouble =
         now - tapRef.current.lastTime < 300 &&
@@ -358,15 +506,15 @@ export function useEditorNewLogic() {
         Math.abs(y - tapRef.current.lastY) < 40;
 
       tapRef.current = { lastTime: isDouble ? 0 : now, lastX: x, lastY: y };
-      if (isDouble) toggleFit();
+      if (isDouble && activeLayer?.type === 'image') toggleFit();
     },
-    [hasImage, focused, toggleFit],
+    [hasLayers, activeLayerId, activeLayer, toggleFit],
   );
 
   /**
-   * 点空白失焦：作用范围是**整个页面**（不只是线稿图里）
-   * - 图片（`photo`）、操作手柄（`handle`）、可点控件（`ui`）不算空白
-   * - 刚做过拖动/双指手势时那一下 click 不算（否则缩放着就失焦了）
+   * 点空白取消选中：作用范围是**整个页面**（不只是线稿图里）
+   * - 图层（`layer`）、操作手柄（`handle`）、可点控件（`ui`）不算空白
+   * - 刚做过拖动/双指手势时那一下 click 不算（否则缩放着就取消选中了）
    */
   const handleStageTap = useCallback((e: any) => {
     if (gestureRef.current) {
@@ -374,25 +522,30 @@ export function useEditorNewLogic() {
       return;
     }
     const role = e.target?.dataset?.role;
-    if (role === 'photo' || role === 'handle' || role === 'ui') return;
-    setFocused(false);
+    if (role === 'layer' || role === 'handle' || role === 'ui') return;
+    setActiveLayerId(null);
   }, []);
 
-  /** 角上的缩放手柄（拖动即等比缩放，与 editor-crop 的拉伸按钮同一套算法） */
+  /**
+   * 角上的缩放手柄（拖动即等比缩放，与 editor-crop 的拉伸按钮同一套算法）
+   * 反向联动：一上手就把底部工具切回「缩放」（只有缩放/旋转两个手柄有这条联动，
+   * 这样右侧操作面板和刻度尺会跟着切到对应工具）
+   */
   const onScaleHandleStart = useCallback(
     (e: any) => {
-      if (!hasImage) return;
+      if (!hasLayers) return;
       e.stopPropagation();
+      setTool('zoom');
       g.current.startX = e.touches[0].clientX || e.touches[0].x;
       g.current.startY = e.touches[0].clientY || e.touches[0].y;
       g.current.baseScale = transform.scale;
     },
-    [hasImage, transform.scale],
+    [hasLayers, transform.scale],
   );
 
   const onScaleHandleMove = useCallback(
     (e: any) => {
-      if (!hasImage) return;
+      if (!hasLayers) return;
       e.stopPropagation();
       const cx = e.touches[0].clientX || e.touches[0].x;
       const cy = e.touches[0].clientY || e.touches[0].y;
@@ -400,26 +553,27 @@ export function useEditorNewLogic() {
       const scale = clamp(g.current.baseScale * (1 + delta * 0.005), MIN_SCALE, MAX_SCALE);
       setTransform((prev) => ({ ...prev, scale }));
     },
-    [hasImage],
+    [hasLayers, setTransform],
   );
 
-  /** 右下角旋转手柄：以工作区中心为轴心，绕圈连续旋转 */
+  /** 右下角旋转手柄：以工作区中心为轴心，绕圈连续旋转；一上手把底部工具切回「旋转」（反向联动） */
   const onRotateHandleStart = useCallback(
     (e: any) => {
-      if (!hasImage) return;
+      if (!hasLayers) return;
       e.stopPropagation();
+      setTool('rotate');
       const cx = e.touches[0].clientX || e.touches[0].x;
       const cy = e.touches[0].clientY || e.touches[0].y;
       g.current.baseRotate = transform.rotate;
       g.current.startAngle = g.current.center ? angleOf(cx, cy, g.current.center) : 0;
       measureWorkspace();
     },
-    [hasImage, transform.rotate, measureWorkspace],
+    [hasLayers, transform.rotate, measureWorkspace],
   );
 
   const onRotateHandleMove = useCallback(
     (e: any) => {
-      if (!hasImage) return;
+      if (!hasLayers) return;
       e.stopPropagation();
       const cx = e.touches[0].clientX || e.touches[0].x;
       const cy = e.touches[0].clientY || e.touches[0].y;
@@ -440,7 +594,7 @@ export function useEditorNewLogic() {
         }));
       }
     },
-    [hasImage],
+    [hasLayers, setTransform],
   );
 
   // ========== 刻度尺：拖动控制当前工具的数值（缩放倍数 / 旋转角度） ==========
@@ -476,7 +630,7 @@ export function useEditorNewLogic() {
   const handleRulerTouchMove = useCallback(
     (e: any) => {
       e.stopPropagation();
-      if (!rulerDrag.current.dragging || !hasImage || !focused) return;
+      if (!rulerDrag.current.dragging || !hasLayers || !focused) return;
       const drag = rulerDrag.current;
       const dx = (e.touches[0].clientX || e.touches[0].x) - drag.startX;
       if (tool === 'rotate') {
@@ -495,7 +649,7 @@ export function useEditorNewLogic() {
         setTransform((prev) => ({ ...prev, scale }));
       }
     },
-    [tool, hasImage, focused],
+    [tool, hasLayers, focused, setTransform],
   );
 
   const handleRulerTouchEnd = useCallback((e: any) => {
@@ -505,38 +659,77 @@ export function useEditorNewLogic() {
 
   // ========== 底部按钮 ==========
 
-  /** ✓：背景图点确认 → 切到前景图（前景图元素待做）；失焦也能点，没传图才拦 */
+  /** ✓：背景图点确认 → 切到前景图；失焦也能点，当前场景没图层才拦 */
   const handleConfirm = useCallback(() => {
-    if (!hasImage) return;
+    if (!hasLayers) return;
     if (tab === 'bg') {
-      setTab('fg');
+      handleTabClick('fg');
       return;
     }
     Taro.showToast({ title: '前景图保存开发中', icon: 'none' });
-  }, [hasImage, tab]);
+  }, [hasLayers, tab, handleTabClick]);
 
-  /** X：移除当前图片（回到未传图状态） */
-  const handleRemoveImage = useCallback(() => {
-    if (!hasImage || !focused) return;
-    Taro.showModal({ title: '提示', content: '确定移除当前图片吗？' })
-      .then((res) => {
-        if (!res.confirm) return;
-        setImageUrl('');
-        setBaseSize({ w: 0, h: 0 });
-        setTransform({ scale: 1, x: 0, y: 0, rotate: 0 });
-        setTab('bg');
-        setFocused(false);
-      })
-      .catch(() => {});
-  }, [hasImage, focused]);
+  /**
+   * 删除图层（画布上的 X 手柄 / 底部 X 按钮 / 抽屉里的 ⊖ 共用）
+   *
+   * 用户 2026-09-29 要求**不要二次确认**，点了直接删；删完把选中落到相邻图层（优先下面那个），
+   * 保持「选中 ⇒ 有虚线框」的直觉；如果当前场景被删空，顺手把图层抽屉关掉（里面没内容了）。
+   */
+  const handleDeleteLayer = useCallback(
+    (targetId?: string) => {
+      const id = targetId || activeLayerId;
+      if (!id) return;
 
-  /** 图层（TODO: 前景图元素做出来后接图层列表）；失焦也能点，没传图才拦 */
+      const index = layers.findIndex((layer) => layer.id === id);
+      const rest = layers.filter((layer) => layer.id !== id);
+      updateLayers((prev) => prev.filter((layer) => layer.id !== id));
+
+      if (id === activeLayerId) {
+        const next = rest[index - 1] || rest[index] || null;
+        setActiveLayerId(next ? next.id : null);
+      }
+      if (rest.length === 0) setLayerDrawerVisible(false);
+    },
+    [activeLayerId, layers, updateLayers],
+  );
+
+  /** 图层：打开底部图层抽屉；失焦也能点，当前场景没图层才拦 */
   const handleLayerClick = useCallback(() => {
-    if (!hasImage) return;
-    Taro.showToast({ title: '图层开发中', icon: 'none' });
-  }, [hasImage]);
+    if (!hasLayers) return;
+    setLayerDrawerVisible(true);
+  }, [hasLayers]);
 
-  /** 虚线框尺寸：跟随图片（原始基准 × 当前缩放），圆角固定 8px 不随缩放变 */
+  const handleLayerDrawerClose = useCallback(() => {
+    setLayerDrawerVisible(false);
+  }, []);
+
+  /** 抽屉的列表数据：**视觉从上到下**（最上层在最前），所以把数组反过来 */
+  const layerItems = useMemo(
+    () =>
+      [...layers].reverse().map((layer) => ({
+        id: layer.id,
+        thumb: layer.type === 'image' ? layer.src : undefined,
+      })),
+    [layers],
+  );
+
+  /** 抽屉拖动排序：传进来的是**从上到下**的 id，转回数组顺序（从下到上）写回 */
+  const handleReorder = useCallback(
+    (ids: string[]) => {
+      updateLayers((prev) => {
+        const map = new Map(prev.map((layer) => [layer.id, layer]));
+        const next: EditorLayer[] = [];
+        ids.forEach((id) => {
+          const layer = map.get(id);
+          if (layer) next.push(layer);
+        });
+        return next.length === prev.length ? next.reverse() : prev;
+      });
+    },
+    [updateLayers],
+  );
+
+  /** 虚线框尺寸：跟随选中图层（基准 × 当前缩放），圆角固定 8px 不随缩放变 */
   const frameSize = useMemo(
     () => ({ w: baseSize.w * transform.scale, h: baseSize.h * transform.scale }),
     [baseSize, transform.scale],
@@ -546,11 +739,14 @@ export function useEditorNewLogic() {
     selection,
     art,
     layout,
-    imageUrl,
+    layers,
+    activeLayer,
+    activeLayerId,
     baseSize,
     transform,
     frameSize,
-    hasImage,
+    hasLayers,
+    canUseForeground,
     focused,
     handleStageTap,
     tab,
@@ -573,7 +769,11 @@ export function useEditorNewLogic() {
     onRotateHandleStart,
     onRotateHandleMove,
     handleConfirm,
-    handleRemoveImage,
+    handleDeleteLayer,
     handleLayerClick,
+    layerDrawerVisible,
+    layerItems,
+    handleLayerDrawerClose,
+    handleReorder,
   };
 }
