@@ -673,7 +673,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 每轮任务收尾（需求 → 实现 → 校验完成）后，Agent 必须**主动**写记忆，不需要用户提醒：
 
-- **项目内记忆**（与用户共享，优先看这里）
+- **项目内记忆**（**仅本地**：`.gitignore` 已忽略 `.codebuddy/`，不随仓库提交；同一台机器上的后续会话优先看这里）
   - `.codebuddy/memory/MEMORY.md`：精简的长期记忆，按主题归并，只沉淀**仍生效的结论**（尺寸约定、构建/验证约定、组件坑、仍需用户确认的事项）。
   - `.codebuddy/memory/YYYY-MM-DD.md`：当日过程记录（做了什么、根因、测量数据、踩的坑、校验结果、待确认）；同一天多次任务追加到同一文件。
 - **系统侧记忆**（跨会话自动加载）：`~/.codebuddy/projects/<项目 slug>/memory/`，`MEMORY.md` 作索引，条目文件带 frontmatter（`feedback_*` / `project_*`），如本项目 slug 为 `Users-jianxi-hnjx-hjs-keaiji_miniprogram`。

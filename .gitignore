@@ -6,3 +6,7 @@ node_modules/
 .DS_Store
 .swc
 *.local
+
+# AI 协作工具（临时）
+.codebuddy/
+.trae/
