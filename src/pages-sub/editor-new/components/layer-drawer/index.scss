@@ -59,7 +59,7 @@
 
 /* 列表项：缩略图靠左、两个小图标靠右，底部一条 0.5px 分隔线
    行高由 TS 常量 LAYER_ITEM_HEIGHT（53）以内联 style 给出，拖拽换算靠它
-   整行都是拖动热区（长按 300ms 拿起），右侧 ⠿ 只是视觉提示 */
+   拖动热区**只有右侧 ⠿ 手柄**（按住约 250ms 拿起，纯滑过 8px 即放弃），行本身不响应拖动 */
 .layer-item {
   position: relative;
   display: flex;
@@ -86,15 +86,32 @@
   transition: none;
 }
 
-/* 缩略图 36×36（含边框，border-box）；文字图层等没有缩略图时就是这个白底方块 */
+/* 缩略图 36×36（含边框，border-box），右侧留出与文案的间距
+   （间距放这里而不是文案的 margin-left：文字图层没有缩略图，文案才能和缩略图左边缘对齐） */
 .layer-item-thumb {
   flex: none;
   box-sizing: border-box;
   width: 36px;
   height: 36px;
+  margin-right: 12px;
   border: 1px solid rgba(143, 150, 161, 0.3);
   border-radius: 8px;
   background: #ffffff;
+}
+
+/* 图层名（文字图层的文案）：吃掉中间的剩余宽度，超长自动省略号
+   display:block 是给 text-overflow 兜底（inline 的 Text 上省略号不生效） */
+.layer-item-name {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1;
+  color: #1c1c1e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .layer-item-actions {

@@ -1,5 +1,5 @@
 import Taro, { useReady } from '@tarojs/taro';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import IconCopy from '@/assets/edit/icon_edit_copy.svg';
 import IconColor from '@/assets/edit/icon_edit_color.svg';
 import IconFont from '@/assets/edit/icon_edit_font.svg';
@@ -12,7 +12,7 @@ import { getArtLayout, getModelArt } from './model-art';
 export type EditorTab = 'bg' | 'fg';
 export type EditTool = 'zoom' | 'rotate' | 'text' | 'stroke';
 
-/** 底部工具（未传图时全部禁用） */
+/** 底部工具（没选中图层时禁用；**文字工具例外** —— 它随时可点，点了就新建文字图层） */
 export const EDIT_TOOLS: { id: EditTool; label: string }[] = [
   { id: 'zoom', label: '缩放' },
   { id: 'rotate', label: '旋转' },
@@ -52,7 +52,7 @@ const PANEL_BY_TOOL: Record<EditTool, PanelItem[]> = {
 };
 
 /**
- * 刻度尺参数（与 editor-crop 同一套）
+ * 刻度尺参数（**本页自己这一套**：根数/间距/换算系数都按设计图来，别照搬 editor-crop 的）
  * 刻度总量要比「最大偏移 + 尺宽一半」更长，否则拖到两端会露白：
  * 401 根 × (1px + 4px) ≈ 2001px，偏移上限 400px，任何位置都铺得满
  */
@@ -108,13 +108,17 @@ function readRouterParam(key: string): string {
  */
 export interface EditorLayer {
   id: string;
-  /** 文字图层（type: 'text'）先占位，等文字工具做出来再接 */
   type: 'image' | 'text';
   /** 图片图层的图片地址 */
   src?: string;
-  /** 文字图层的文案（TODO） */
+  /** 文字图层的文案（空串 = 还没输入，界面上显示「点击编辑文字」占位） */
   text?: string;
-  /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它） */
+  /** 文字图层的字号（px，app 默认 24、范围 12~72） */
+  fontSize?: number;
+  /** 文字图层的颜色 */
+  color?: string;
+  /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它）
+      图片图层由 getImageInfo 得出；文字图层渲染后由量尺节点量出来回写 */
   base: { w: number; h: number };
   transform: Transform;
 }
@@ -124,9 +128,57 @@ const DEFAULT_TRANSFORM: Transform = { scale: 1, x: 0, y: 0, rotate: 0 };
 const EMPTY_SIZE = { w: 0, h: 0 };
 /** 复制图层时的偏移（px，和 app 一致） */
 const COPY_OFFSET = 12;
+/** 连续新建文字图层时逐个错开的步长（px）：免得几个空文字图层完全叠在一起 */
+const LAYER_OFFSET_STEP = 12;
+/** 新文字图层的默认字号（app：12~72，默认 24） */
+export const TEXT_DEFAULT_FONT_SIZE = 24;
+/** 文字行高倍数（必须和 `index.scss` 里 `.edit-text { line-height }` 一致） */
+export const TEXT_LINE_HEIGHT = 1.2;
+/**
+ * 文字图层虚线框的内边距（设计稿 px）
+ *
+ * 文字不像图片有明确边界，框贴着字看起来局促，所以往外扩一圈留白。
+ * 框是居中定位的（translate(-50%,-50%)），扩出去是对称的，不会让文字位置跑偏；
+ * 内边距**跟着缩放一起放大**（乘以 transform.scale），这样不同缩放下观感一致。
+ * TODO: 字号做成可调之后，这里可以改成按字号的比例（比如 fontSize * 0.3）
+ */
+export const TEXT_FRAME_PADDING = 8;
+/** 文字图层还没输入内容时显示的占位文案（也是点「文字」后看到的那个"可点的工作区"） */
+export const TEXT_PLACEHOLDER = '点击编辑文字';
+/** 文字字数上限（和 app 一致：100） */
+export const TEXT_MAX_LENGTH = 100;
+/**
+ * 单个场景的图层数上限（用户 2026-09-29 定的 20，超出给提示）
+ * 注意是**按场景**算：背景图 / 前景图各自最多 20 个（它们是两份独立的设计）
+ */
+export const MAX_LAYERS = 20;
+/** 量文字尺寸用的节点 id（虚线框要贴合文字，必须量真实宽高） */
+export const TEXT_MEASURE_ID = 'edit-text-measure';
+/**
+ * 选中虚线框的圆角（px）
+ *
+ * 固定值、**不随缩放变**（框的 transform 里没有 scale）。
+ * 必须和 `index.scss` 里 `.edit-frame { border-radius }` 一致；
+ * 壳外那层 30% 半透明照片要跟着它做圆角，因为那层的 transform **带 scale**，
+ * 所以用的时候得除以 `transform.scale`，才能在屏幕上同样是 8px。
+ */
+export const FRAME_RADIUS = 8;
 
 let layerSeq = 0;
 const createLayerId = () => `layer-${Date.now()}-${(layerSeq += 1)}`;
+
+/**
+ * 新建文字图层的**初始尺寸估算**
+ *
+ * 图片图层是拿到 `getImageInfo` 尺寸后才插入的，所以虚线框和图片天生同一帧出现；
+ * 文字图层的宽高只能渲染后量出来（异步），如果等量完再画框就会出现"文字先出、框后到"。
+ * 所以先按占位文案估一个：中文一个字正好 1em → 宽 = 字数 × 字号，高 = 字号 × 行高。
+ * 新图层一定是空文案（显示「点击编辑文字」6 个字），估值和量出来的真实值基本一致（≤1px，看不出来）。
+ */
+const estimateTextSize = (text: string, fontSize: number) => {
+  const chars = (text || TEXT_PLACEHOLDER).length;
+  return { w: Math.round(chars * fontSize), h: Math.round(fontSize * TEXT_LINE_HEIGHT) };
+};
 
 /**
  * 编辑区（设计区）逻辑
@@ -135,7 +187,7 @@ const createLayerId = () => `layer-${Date.now()}-${(layerSeq += 1)}`;
  * 摄像头不透明，天然挡住下面所有图层）。手势绑在**工作区外层容器**上，线稿图 pointer-events:none，
  * 所以隔着线稿图也能拖拽/缩放当前选中的图层；每个图层被选中时各自显示虚线框 + 三个操作图标。
  *
- * TODO: 文字图层、描边、复制/置顶、导出下单（Canvas 合成 + 摄像头区镂空）待做
+ * TODO: 描边、导出下单（Canvas 合成 + 摄像头区镂空）待做
  */
 export function useEditorNewLogic() {
   /** 抽屉「去制作」带过来的机型 + 磁吸 */
@@ -158,7 +210,8 @@ export function useEditorNewLogic() {
 
   /**
    * 图层数据：**每个场景（背景图 / 前景图）各自一组图层**，数组顺序 = 层级（靠后的盖在上面）
-   * 一次「上传图片」= 往当前场景 push 一个图片图层；加文字同理（TODO）
+   * 一次「上传图片」= 往当前场景 push 一个图片图层；点「文字」= push 一个文字图层；
+   * 两者都受 `MAX_LAYERS` 约束
    */
   const [layersByScene, setLayersByScene] = useState<Record<EditorTab, EditorLayer[]>>({
     bg: [],
@@ -189,6 +242,14 @@ export function useEditorNewLogic() {
   /** 选中图层的变换 / 基准尺寸：手势、刻度尺、虚线框、铺满换算全部作用于它 */
   const transform = activeLayer?.transform ?? DEFAULT_TRANSFORM;
   const baseSize = activeLayer?.base ?? EMPTY_SIZE;
+  /**
+   * 虚线框能不能画：尺寸还没量出来时先别画。
+   *
+   * 新建文字图层是"先插进数组（base 还是 0×0）、下一帧才量出真实宽高"，
+   * 中间这一两帧如果照常渲染，0×0 的框会让三个手柄**挤在中心点上**，
+   * 量好尺寸后再"啪"地撑开 —— 就是用户看到的"闪一下 / 撑开"。
+   */
+  const frameReady = baseSize.w > 0 && baseSize.h > 0;
 
   /** 图层的增删改（都在当前场景上操作） */
   const updateLayers = useCallback(
@@ -214,6 +275,17 @@ export function useEditorNewLogic() {
   /** 图层抽屉（底部弹出）的显隐 */
   const [layerDrawerVisible, setLayerDrawerVisible] = useState(false);
 
+  /** 图层数到上限时的提示（三个「添加」入口共用：文字工具 / 上传图片 / 复制图层） */
+  const showLayerLimitHint = useCallback(() => {
+    // 用弹窗而不是 toast：文案 27 个字，toast（icon:'none'）最多两行容易被截断
+    Taro.showModal({
+      title: '提示',
+      content: `当前设计最多支持 ${MAX_LAYERS} 个图层，请先删除部分图层后再添加`,
+      showCancel: false,
+      confirmText: '知道了',
+    }).catch(() => {});
+  }, []);
+
   /**
    * 切场景：背景图/前景图各自独立。
    * 前景图场景自身可以为空（能进去先选图），但背景图场景为空时不允许进前景图。
@@ -229,14 +301,50 @@ export function useEditorNewLogic() {
     [layersByScene],
   );
 
-  // 底部工具（当前场景没有图层 / 没选中图层时全部禁用）
+  // 底部工具（没选中图层时禁用；**文字例外**，见下）
   const [tool, setTool] = useState<EditTool>('zoom');
+  /**
+   * 点底部工具。
+   *
+   * 「文字」和 app 一样**不受"必须先选中图层"限制**：点了就切到文字工具，
+   * 并且**每点一次都新建一个文字图层**（哪怕当前选中的就是文字图层）——
+   * 用户要的是"一直点一直出现"，位置按已有文字图层个数错开一点，免得叠在一起看不出来。
+   * 想改已有文字的文案：直接点画布上那段文字即可（进编辑，不会新建）。
+   * 其余三个工具仍要求先选中图层。
+   */
   const handleToolClick = useCallback(
     (next: EditTool) => {
-      if (!focused) return;
+      if (!focused && next !== 'text') return;
+
+      if (next === 'text') {
+        // 到上限就别建了（也不切工具，免得切到文字却没有新图层出来）
+        if (layers.length >= MAX_LAYERS) {
+          showLayerLimitHint();
+          return;
+        }
+        setTool(next);
+        // 0 / 12 / 24 / 36 循环错开（每 4 个回到中心，避免跑太偏）
+        const step =
+          (layers.filter((layer) => layer.type === 'text').length % 4) * LAYER_OFFSET_STEP;
+        const layer: EditorLayer = {
+          id: createLayerId(),
+          type: 'text',
+          text: '', // 空串 → 画布上显示「点击编辑文字」占位
+          fontSize: TEXT_DEFAULT_FONT_SIZE,
+          color: '#000000',
+          // 先估一个（让虚线框和文字同一帧出现），下一帧量尺节点会回写真实宽高覆盖它
+          base: estimateTextSize('', TEXT_DEFAULT_FONT_SIZE),
+          transform: { ...DEFAULT_TRANSFORM, x: step, y: step },
+        };
+        // 兜底：万一同一帧内被触发两次（理论上极难），到上限就不再追加
+        updateLayers((prev) => (prev.length >= MAX_LAYERS ? prev : [...prev, layer]));
+        setActiveLayerId(layer.id);
+        return;
+      }
+
       setTool(next);
     },
-    [focused],
+    [focused, layers, updateLayers, showLayerLimitHint],
   );
   const panelItems = PANEL_BY_TOOL[tool];
 
@@ -248,6 +356,11 @@ export function useEditorNewLogic() {
    */
   const handleDuplicateLayer = useCallback(() => {
     if (!activeLayer) return;
+    // 复制也算「添加图层」，一样受上限约束
+    if (layers.length >= MAX_LAYERS) {
+      showLayerLimitHint();
+      return;
+    }
     const clone: EditorLayer = {
       ...activeLayer,
       id: createLayerId(),
@@ -258,9 +371,10 @@ export function useEditorNewLogic() {
         y: activeLayer.transform.y + COPY_OFFSET,
       },
     };
-    updateLayers((prev) => [...prev, clone]);
+    // 兜底同「文字」：到上限就不再追加
+    updateLayers((prev) => (prev.length >= MAX_LAYERS ? prev : [...prev, clone]));
     setActiveLayerId(clone.id);
-  }, [activeLayer, updateLayers]);
+  }, [activeLayer, layers.length, updateLayers, showLayerLimitHint]);
 
   const handleBringToFront = useCallback(() => {
     if (!activeLayer) return;
@@ -285,6 +399,84 @@ export function useEditorNewLogic() {
     },
     [activeLayerId, updateLayers],
   );
+
+  // ========== 文字图层：量尺寸 + 编辑 ==========
+
+  /** 当前选中的文字图层（不是文字图层时为 null） */
+  const activeTextLayer = activeLayer?.type === 'text' ? activeLayer : null;
+
+  /** 文字编辑：底部输入条，跟着键盘高度上移 */
+  const [textEditing, setTextEditing] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const handler = (res: { height: number }) => setKeyboardHeight(res.height || 0);
+    Taro.onKeyboardHeightChange?.(handler);
+    return () => {
+      Taro.offKeyboardHeightChange?.(handler);
+    };
+  }, []);
+
+  /** 选中项一变（点了别的图层 / 删了）就退出文字编辑 */
+  useEffect(() => {
+    setTextEditing(false);
+  }, [activeLayerId]);
+
+  /**
+   * 量文字图层的真实宽高并回写到 `base`
+   *
+   * 量的是**不带任何变换**的同款文字节点（`TEXT_MEASURE_ID`）——直接量画布上那个会被
+   * 缩放/旋转污染（boundingClientRect 给的是变换后的包围盒，转过的文字量出来是斜框）。
+   * 文字宽度变了要**保持中心**：渲染是 left/top 50% + translate(-50%,-50%)，天然居中。
+   */
+  const measureTextId = activeTextLayer?.id ?? '';
+  const measureTextContent = activeTextLayer?.text ?? '';
+  const measureTextFontSize = activeTextLayer?.fontSize ?? 0;
+
+  useEffect(() => {
+    if (!measureTextId) return;
+    const timer = setTimeout(() => {
+      const query = Taro.createSelectorQuery();
+      query.select(`#${TEXT_MEASURE_ID}`).boundingClientRect();
+      // 同时量一下壳面：它的**设计高度**是 layout.height，用它反推"渲染 px → 设计 px"的比例
+      query.select('.edit-workspace-canvas').boundingClientRect();
+      query.exec((res: any) => {
+        const rect = res?.[0];
+        const canvas = res?.[1];
+        if (!rect?.width) return;
+
+        // 不写死 375/窗口宽：直接用「已知设计尺寸的壳面」当标尺，
+        // 这样不管 Taro 有没有把内联样式的 px 换算成 rpx，量出来的都是设计稿 px
+        const ratio = canvas?.height ? layout.height / canvas.height : 1;
+        const w = Math.round(rect.width * ratio);
+        const h = Math.round(rect.height * ratio);
+
+        updateLayers((prev) =>
+          prev.map((layer) =>
+            layer.id === measureTextId && (layer.base.w !== w || layer.base.h !== h)
+              ? { ...layer, base: { w, h } }
+              : layer,
+          ),
+        );
+      });
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [measureTextId, measureTextContent, measureTextFontSize, layout.height, updateLayers]);
+
+  const handleTextChange = useCallback(
+    (value: string) => {
+      if (!activeLayerId) return;
+      updateLayers((prev) =>
+        prev.map((layer) => (layer.id === activeLayerId ? { ...layer, text: value } : layer)),
+      );
+    },
+    [activeLayerId, updateLayers],
+  );
+
+  const handleTextEditDone = useCallback(() => setTextEditing(false), []);
+
+  /** 文字输入条里的值（空串时输入框显示「点击编辑文字」占位） */
+  const textValue = activeTextLayer?.text ?? '';
 
   /** 右侧操作项：能吃到的走真实现，没做的（字体 / 样式）继续 toast 占位 */
   const handlePanelItem = useCallback(
@@ -325,7 +517,8 @@ export function useEditorNewLogic() {
           base: { w, h },
           transform: DEFAULT_TRANSFORM,
         };
-        updateLayers((prev) => [...prev, layer]); // 追加到最上层
+        // 追加到最上层（同样带上限兜底；正常路径已经在 handleChooseImage 里拦过了）
+        updateLayers((prev) => (prev.length >= MAX_LAYERS ? prev : [...prev, layer]));
         setActiveLayerId(layer.id);
       };
 
@@ -346,6 +539,12 @@ export function useEditorNewLogic() {
    * 与旧编辑器一致：用 chooseMedia 而不是 chooseImage，避免 Android 相机拍照后二次确认
    */
   const handleChooseImage = useCallback(() => {
+    // 到上限就别开相册了（让用户先删，别白选一张图）
+    if (layers.length >= MAX_LAYERS) {
+      showLayerLimitHint();
+      return;
+    }
+
     Taro.chooseMedia({
       count: 1,
       mediaType: ['image'],
@@ -362,7 +561,7 @@ export function useEditorNewLogic() {
         Taro.showToast({ title: '打开相册失败，请检查相册权限', icon: 'none' });
       },
     });
-  }, [applyImage]);
+  }, [applyImage, layers.length, showLayerLimitHint]);
 
   /** 进页面（从抽屉「去制作」过来）直接调起相册并把图片带入 */
   useReady(() => {
@@ -428,14 +627,14 @@ export function useEditorNewLogic() {
 
   const onTouchMove = useCallback(
     (e: any) => {
-      // 失焦时不能操作（要先点图片获取焦点），拖动/缩放一律不生效
+      // 失焦时不能操作（要先点图层获取焦点），拖动/缩放一律不生效
       if (!hasLayers || !focused) return;
       gestureRef.current = true;
       const touches = e.touches;
       if (touches.length === 1 && !g.current.pinching) {
         let nx = g.current.baseX + ((touches[0].clientX || touches[0].x) - g.current.startX);
         let ny = g.current.baseY + ((touches[0].clientY || touches[0].y) - g.current.startY);
-        // 吸附回中（照片居中）
+        // 吸附回中（图层居中）
         if (Math.abs(nx) < SNAP) nx = 0;
         if (Math.abs(ny) < SNAP) ny = 0;
         setTransform((prev) => ({ ...prev, x: nx, y: ny }));
@@ -498,7 +697,14 @@ export function useEditorNewLogic() {
         return;
       }
 
-      // 已选中的图层再点一下：双击 → 在「默认大小」和「100% 铺满」之间切（图片图层才有意义）
+      // 已选中的**文字**图层：点一下就是「编辑文字」（用户："点击编辑文字"）
+      if (activeLayer?.type === 'text') {
+        tapRef.current.lastTime = 0;
+        setTextEditing(true);
+        return;
+      }
+
+      // 已选中的图片图层再点一下：双击 → 在「默认大小」和「100% 铺满」之间切
       const now = Date.now();
       const isDouble =
         now - tapRef.current.lastTime < 300 &&
@@ -616,7 +822,7 @@ export function useEditorNewLogic() {
 
   const handleRulerTouchStart = useCallback(
     (e: any) => {
-      // 阻止冒泡：否则拖刻度尺时照片会同时被单指平移
+      // 阻止冒泡：否则拖刻度尺时当前图层会同时被单指平移
       e.stopPropagation();
       rulerDrag.current = {
         startX: e.touches[0].clientX || e.touches[0].x,
@@ -709,6 +915,12 @@ export function useEditorNewLogic() {
       [...layers].reverse().map((layer) => ({
         id: layer.id,
         thumb: layer.type === 'image' ? layer.src : undefined,
+        // 文字图层的名字就是它的文案：把换行/连续空格折成一个空格（列表是单行 + 省略号），
+        // 没输入内容时用默认占位文案
+        label:
+          layer.type === 'text'
+            ? (layer.text ?? '').replace(/\s+/g, ' ').trim() || TEXT_PLACEHOLDER
+            : undefined,
       })),
     [layers],
   );
@@ -729,22 +941,26 @@ export function useEditorNewLogic() {
     [updateLayers],
   );
 
-  /** 虚线框尺寸：跟随选中图层（基准 × 当前缩放），圆角固定 8px 不随缩放变 */
-  const frameSize = useMemo(
-    () => ({ w: baseSize.w * transform.scale, h: baseSize.h * transform.scale }),
-    [baseSize, transform.scale],
-  );
+  /** 虚线框尺寸：跟随选中图层（基准 × 当前缩放），圆角固定 8px 不随缩放变；
+      文字图层额外往外扩一圈内边距（文字紧贴框太局促，`TEXT_FRAME_PADDING` 左右上下各一份） */
+  const frameSize = useMemo(() => {
+    const pad = activeLayer?.type === 'text' ? TEXT_FRAME_PADDING * 2 : 0;
+    return {
+      w: (baseSize.w + pad) * transform.scale,
+      h: (baseSize.h + pad) * transform.scale,
+    };
+  }, [activeLayer, baseSize, transform.scale]);
 
   return {
+    // 路由带过来的机型/磁吸：页面目前不渲染它，留给后续合成/下单
     selection,
     art,
     layout,
     layers,
     activeLayer,
-    activeLayerId,
-    baseSize,
     transform,
     frameSize,
+    frameReady,
     hasLayers,
     canUseForeground,
     focused,
@@ -775,5 +991,12 @@ export function useEditorNewLogic() {
     layerItems,
     handleLayerDrawerClose,
     handleReorder,
+    // 文字
+    activeTextLayer,
+    textValue,
+    textEditing,
+    keyboardHeight,
+    handleTextChange,
+    handleTextEditDone,
   };
 }

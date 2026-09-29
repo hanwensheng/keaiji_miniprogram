@@ -81,14 +81,15 @@
   position: relative;
 }
 
-/* 壳面：只负责按壳型裁切照片（不设底色） */
+/* 壳面：只负责按壳型裁切**所有图层**（不设底色）。
+   线稿图刻意不放这个容器里（它自带圆角 + 灰边，会被这里再裁一次），见 index.tsx 的注释 */
 .edit-workspace-canvas {
   position: relative;
   overflow: hidden;
   /* 宽/高/圆角由逻辑按机型线稿图算（高固定 430，宽与圆角按比例） */
 }
 
-/* 用户照片（可拖拽 / 缩放 / 旋转） */
+/* 图片图层（可拖拽 / 缩放 / 旋转） */
 .edit-photo {
   position: absolute;
   left: 50%;
@@ -122,15 +123,17 @@
   pointer-events: none;
 }
 
-/* 选中虚线框：圆角固定 8px（不随缩放变化） */
+/* 选中虚线框：圆角固定 8px（不随缩放变化；壳外那层 30% 半透明照片也按它做圆角，
+   常量在 index.logic.ts 的 FRAME_RADIUS，改这里记得两边一起改） */
 .edit-frame {
   position: absolute;
   left: 0;
   top: 0;
   right: 0;
   bottom: 0;
+  /* border-box：2px 的边框不会把框撑大（宽高仍然等于图层尺寸 × 缩放） */
   box-sizing: border-box;
-  border: 1px dashed rgba(0, 0, 0, 0.45);
+  border: 2px dashed rgba(28, 28, 30, 0.5);
   border-radius: 8px;
 }
 
@@ -160,6 +163,118 @@
 .edit-handle-icon {
   width: 24px;
   height: 24px;
+}
+
+/* ---------------- 文字图层 ---------------- */
+
+/* 文字图层外壳：定宽（= 壳内宽，也就是折行宽度）+ 水平居中；
+   变换（位移/缩放/旋转/镜像）套在外壳上，和图片图层同一套定位语义 */
+.edit-text-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+  text-align: center;
+}
+
+/* 文字本体：inline-block 按内容收缩 —— 短文字贴字、长文字折行到外壳宽度（不会撑满整行） */
+.edit-text {
+  display: inline-block;
+  max-width: 100%;
+  /* pre-wrap：既保留手动回车换行，又能在超宽时自动折行（normal 会把回车吃掉） */
+  white-space: pre-wrap;
+  /* 中文本来就能断，这里保证长英文单词也能断 */
+  word-break: break-all;
+  /* 1.2 必须和 index.logic.ts 的 TEXT_LINE_HEIGHT 一致（新建文字图层按它估初始高度） */
+  line-height: 1.2;
+  color: #000000;
+}
+
+/* 还没输入内容：显示「点击编辑文字」占位（灰） */
+.edit-text--placeholder {
+  color: rgba(28, 28, 30, 0.35);
+}
+
+/* 量尺容器：宽度约束必须和画布上的文字**完全一致**，否则量出来的是不折行的单行宽度 */
+.edit-text-measure-wrap {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  text-align: center;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 量尺文字：同字号、同折行规则，但不带任何变换 */
+.edit-text-measure {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-all;
+  line-height: 1.2;
+}
+
+/* 底部文字编辑条：固定在键盘上方（bottom 由 keyboardHeight 内联给） */
+.edit-text-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 1003;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 10px 16px;
+  background: #ffffff;
+  border-top: 0.5px solid #e5e5e5;
+}
+
+/* 输入框外壳：灰底圆角由它承担（计数要叠在它右下角，所以必须有个 position 参照） */
+.edit-text-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 多行输入框：auto-height 会长高，到 96 后内部滚动（和 app 一致）
+   padding-bottom 预留出计数那一条（18px），所以折行后最后一行永远不会压到计数；
+   resize: none 关掉 textarea 默认的右下角可拖拽缩放手柄（否则会盖住计数） */
+.edit-text-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  max-height: 96px;
+  padding: 8px 12px 18px;
+  font-size: 15px;
+  line-height: 20px;
+  color: #000000;
+  background: #f7f7f7;
+  border-radius: 8px;
+  resize: none;
+}
+
+/* 字数计数：常驻在输入框内的右下角（灰 → 到上限变红），不占输入区、不吃点击 */
+.edit-text-count {
+  position: absolute;
+  right: 12px;
+  bottom: 4px;
+  z-index: 1;
+  font-size: 11px;
+  line-height: 1;
+  color: rgba(28, 28, 30, 0.35);
+  pointer-events: none;
+}
+
+.edit-text-count--full {
+  color: #ff3b30;
+}
+
+.edit-text-done {
+  flex: none;
+  font-size: 15px;
+  line-height: 1;
+  color: #1c1c1e;
 }
 
 /* ---------------- 右侧操作区（按工具联动） ---------------- */

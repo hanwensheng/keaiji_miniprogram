@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { View, Text, Image } from '@tarojs/components';
+import { View, Text, Image, Textarea } from '@tarojs/components';
 import BasePage from '@/components/base-page';
 import PreviewImg from '@/assets/edit/icon_edit_img.png';
 import IconOperateSpin from '@/assets/edit/icon_edit_operate_spin.svg';
@@ -10,7 +10,16 @@ import IconEditLink from '@/assets/edit/icon_edit_link.svg';
 import IconEditUpload from '@/assets/edit/icon_edit_upload.svg';
 import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
-import { EDIT_TOOLS, MARK_COUNT, useEditorNewLogic } from './index.logic';
+import {
+  EDIT_TOOLS,
+  FRAME_RADIUS,
+  MARK_COUNT,
+  TEXT_DEFAULT_FONT_SIZE,
+  TEXT_MAX_LENGTH,
+  TEXT_MEASURE_ID,
+  TEXT_PLACEHOLDER,
+  useEditorNewLogic,
+} from './index.logic';
 import type { EditorLayer } from './index.logic';
 import LayerDrawer from './components/layer-drawer';
 import './index.scss';
@@ -32,6 +41,7 @@ export default function EditorNew() {
     activeLayer,
     transform,
     frameSize,
+    frameReady,
     hasLayers,
     canUseForeground,
     focused,
@@ -62,6 +72,12 @@ export default function EditorNew() {
     layerItems,
     handleLayerDrawerClose,
     handleReorder,
+    activeTextLayer,
+    textValue,
+    textEditing,
+    keyboardHeight,
+    handleTextChange,
+    handleTextEditDone,
   } = useEditorNewLogic();
 
   // 刻度线是静态的：缓存成同一批 element，拖动时 React 直接跳过这 201 个节点的 diff
@@ -97,14 +113,16 @@ export default function EditorNew() {
   /**
    * 某个图层的基准尺寸 + 变换：壳内那层和壳外溢出层共用，保证两层完全重合
    * 末尾两个 scaleX/scaleY 是「水平 / 垂直」的镜像（围绕元素中心翻，transform-origin: center）
+   * 注意：**文字图层不写宽高**，让它按自身内容撑开（base 是量出来的，只给虚线框用）
    */
   const layerStyle = (layer: EditorLayer) => {
     const { transform: t } = layer;
-    return {
-      width: `${layer.base.w}px`,
-      height: `${layer.base.h}px`,
-      transform: `translate(-50%, -50%) translate(${t.x}px, ${t.y}px) rotate(${t.rotate}deg) scale(${t.scale}) scaleX(${t.flipX ? -1 : 1}) scaleY(${t.flipY ? -1 : 1})`,
-    };
+    const transformCss = `translate(-50%, -50%) translate(${t.x}px, ${t.y}px) rotate(${t.rotate}deg) scale(${t.scale}) scaleX(${t.flipX ? -1 : 1}) scaleY(${t.flipY ? -1 : 1})`;
+
+    if (layer.type === 'text') {
+      return { transform: transformCss };
+    }
+    return { width: `${layer.base.w}px`, height: `${layer.base.h}px`, transform: transformCss };
   };
 
   // 底部固定区：刻度尺（选中图层后才出现）+ 工具行 + 按钮行
@@ -135,11 +153,13 @@ export default function EditorNew() {
 
       <View className='edit-tools'>
         {EDIT_TOOLS.map((item) => {
-          const active = focused && tool === item.id;
+          // 文字和 app 一样不受"必须先选中图层"限制（点它就能新建一个文字图层）
+          const enabled = focused || item.id === 'text';
+          const active = enabled && tool === item.id;
           return (
             <View
               key={item.id}
-              className={`edit-tool${active ? ' edit-tool--active' : ''}${focused ? '' : ' edit-tool--disabled'}`}
+              className={`edit-tool${active ? ' edit-tool--active' : ''}${enabled ? '' : ' edit-tool--disabled'}`}
               data-role='ui'
               onClick={stopAnd(() => handleToolClick(item.id))}
             >
@@ -162,7 +182,7 @@ export default function EditorNew() {
 
         <Image className='edit-link' src={IconEditLink} />
 
-        {/* 上传图片：任何时候都能点（其它按钮失焦时都禁用） */}
+        {/* 上传图片：不受焦点限制、随时可点（但受 20 个图层上限约束，超限弹提示） */}
         <View className='edit-action' data-role='ui' onClick={stopAnd(handleChooseImage)}>
           <Image className='edit-action-icon' src={IconEditUpload} />
           <Text className='edit-action-text'>上传图片</Text>
@@ -237,13 +257,17 @@ export default function EditorNew() {
         {/* 工作区（点空白失焦：隐藏虚线框、操作图标、壳外半透明部分） */}
         <View className='edit-stage'>
           <View className='edit-workspace'>
-            {/* 选中图层超出壳面的部分：不裁剪 + 30% 透明度显示（同裁剪页的 overflow 层） */}
+            {/* 选中图层超出壳面的部分：不裁剪 + 30% 透明度显示（同裁剪页的 overflow 层）
+                圆角要跟选中虚线框一致（8px）；这层带 scale，所以要**除以缩放**才是屏幕上的 8px */}
             {activeLayer?.type === 'image' && activeLayer.src && activeLayer.base.w > 0 && (
               <Image
                 className='edit-photo-overflow'
                 src={activeLayer.src}
                 mode='aspectFill'
-                style={layerStyle(activeLayer)}
+                style={{
+                  ...layerStyle(activeLayer),
+                  borderRadius: `${FRAME_RADIUS / Math.max(activeLayer.transform.scale, 0.01)}px`,
+                }}
               />
             )}
 
@@ -271,32 +295,86 @@ export default function EditorNew() {
 
               {/* 当前场景的所有图层：数组顺序就是从下到上，各自带自己的变换；
                   data-role / data-layer-id 用于「点哪个图层就选中哪个」 */}
-              {layers.map((layer) =>
-                layer.type === 'image' && layer.src ? (
-                  <Image
-                    className='edit-photo'
-                    key={layer.id}
-                    src={layer.src}
-                    mode='aspectFill'
-                    style={layerStyle(layer)}
-                    data-role='layer'
-                    data-layer-id={layer.id}
-                  />
-                ) : null,
-              )}
+              {layers.map((layer) => {
+                if (layer.type === 'image' && layer.src) {
+                  return (
+                    <Image
+                      className='edit-photo'
+                      key={layer.id}
+                      src={layer.src}
+                      mode='aspectFill'
+                      style={layerStyle(layer)}
+                      data-role='layer'
+                      data-layer-id={layer.id}
+                    />
+                  );
+                }
 
-              {/* 线稿图：有图层后才出现；不透明区（摄像头）挡住下面图层，pointer-events:none 不拦手势 */}
-              {hasLayers && (
-                <Image
-                  className='edit-art'
-                  src={art.src}
-                  style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
-                />
-              )}
+                if (layer.type === 'text') {
+                  const empty = !layer.text;
+                  return (
+                    // 外壳：宽度 = 壳内宽（折行宽度），内部文字居中；变换套在外壳上
+                    <View
+                      className='edit-text-wrap'
+                      key={layer.id}
+                      style={{
+                        width: `${layout.width}px`,
+                        transform: layerStyle(layer).transform,
+                      }}
+                      data-role='layer'
+                      data-layer-id={layer.id}
+                    >
+                      <Text
+                        className={`edit-text${empty ? ' edit-text--placeholder' : ''}`}
+                        style={{
+                          fontSize: `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`,
+                          color: empty ? undefined : layer.color,
+                        }}
+                        data-role='layer'
+                        data-layer-id={layer.id}
+                      >
+                        {empty ? TEXT_PLACEHOLDER : layer.text}
+                      </Text>
+                    </View>
+                  );
+                }
+
+                return null;
+              })}
             </View>
 
-            {/* 虚线框 + 手柄：**跟随当前选中的那个图层**（放 canvas 外，才不会被壳型裁掉）；没选中就整体隐藏 */}
-            {focused && (
+            {/* 线稿图：**必须放在裁切容器外面**。
+                它自己就带圆角（PNG alpha 边缘 + 灰色描边），如果放进 `.edit-workspace-canvas`，
+                会被壳型圆角（`layout.radius`，那是给照片用的）再裁一次 —— 四个角的灰边就被啃掉 ~1px。
+                几何位置完全一样（`position:absolute; left:0; top:0`，父级 .edit-workspace 定位），
+                但它排在 canvas 之后 → 依然盖在所有图层上面（摄像头不透明区照旧挡住照片）。
+                纯视觉层、pointer-events:none，挪出来不影响手势。 */}
+            {hasLayers && (
+              <Image
+                className='edit-art'
+                src={art.src}
+                style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
+              />
+            )}
+
+            {/* 文字量尺：与画布上的文字**同样的宽度约束 + 同样的折行规则**，但不带任何变换，
+                用来量真实宽高（直接量画布里那个会被缩放/旋转污染，量出来是斜框；
+                放 canvas 外也不受壳型裁剪影响） */}
+            {activeTextLayer && (
+              <View className='edit-text-measure-wrap' style={{ width: `${layout.width}px` }}>
+                <Text
+                  className='edit-text-measure'
+                  id={TEXT_MEASURE_ID}
+                  style={{ fontSize: `${activeTextLayer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px` }}
+                >
+                  {activeTextLayer.text || TEXT_PLACEHOLDER}
+                </Text>
+              </View>
+            )}
+
+            {/* 虚线框 + 手柄：**跟随当前选中的那个图层**（放 canvas 外，才不会被壳型裁掉）；
+                没选中就整体隐藏；尺寸还没量出来时也先不画（否则 0×0 的框会让手柄挤成一团再撑开） */}
+            {focused && frameReady && (
               <View
                 className='edit-frame-group'
                 style={{
@@ -373,6 +451,45 @@ export default function EditorNew() {
         onReorder={handleReorder}
         onDelete={handleDeleteLayer}
       />
+
+      {/* 文字编辑条：固定在键盘上方（keyboardHeight 来自 onKeyboardHeightChange），
+          用 Textarea 支持多行（回车换行 / 长文案自动折行），输入即改图层文案 → 画布实时跟着变 */}
+      {textEditing && (
+        <View className='edit-text-bar' style={{ bottom: `${keyboardHeight}px` }}>
+          {/* 输入框 + 内嵌计数：计数叠在输入框右下角（输入框里已给它留出底部一条） */}
+          <View className='edit-text-field'>
+            <Textarea
+              className='edit-text-input'
+              value={textValue}
+              focus
+              autoHeight
+              adjustPosition={false}
+              showConfirmBar={false}
+              disableDefaultPadding
+              /* 上限交给原生拦（它是静默拦截，超限那一刻拿不到事件，所以不在这里做提示） */
+              maxlength={TEXT_MAX_LENGTH}
+              placeholder={TEXT_PLACEHOLDER}
+              onInput={(e) => handleTextChange(e.detail.value)}
+              onConfirm={handleTextEditDone}
+              onBlur={handleTextEditDone}
+            />
+            {/* 字数计数：常驻灰字（换行也算 1 个），到上限变红提示 —— 到顶时原生会拦掉输入，
+                这里给出「为什么打不进去了」的弱提示，不弹窗、不打断输入 */}
+            <Text
+              className={`edit-text-count${
+                textValue.length >= TEXT_MAX_LENGTH ? ' edit-text-count--full' : ''
+              }`}
+            >
+              {textValue.length >= TEXT_MAX_LENGTH
+                ? '已达上限'
+                : `${textValue.length}/${TEXT_MAX_LENGTH}`}
+            </Text>
+          </View>
+          <Text className='edit-text-done' onClick={handleTextEditDone}>
+            完成
+          </Text>
+        </View>
+      )}
     </BasePage>
   );
 }

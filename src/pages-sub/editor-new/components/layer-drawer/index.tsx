@@ -13,11 +13,13 @@ import './index.scss';
  */
 export const LAYER_ITEM_HEIGHT = 53;
 
-/** 图层项（当前只有缩略图，名字/显隐等按真实图层模型再扩展） */
+/** 图层项（缩略图 + 文案；显隐等按真实图层模型再扩展） */
 export interface LayerItem {
   id: string;
-  /** 缩略图；为空时显示占位方块 */
+  /** 缩略图：**只有图片图层有**；文字图层不画缩略图（只显示文案） */
   thumb?: string;
+  /** 图层名：文字图层就是它的文案（超长由样式省略号截断，空则由外部给默认文案） */
+  label?: string;
 }
 
 interface LayerDrawerProps {
@@ -83,11 +85,18 @@ export default function LayerDrawer({
   /**
    * 外部数据同步：只在**图层集合真的变了**时才覆盖本地顺序
    * （不能无条件 setItems(layers)，父级传内联数组时会每次渲染都把拖好的顺序冲掉）
+   * label / thumb 也要比：改了文字文案或换了图片（id 没变）时，列表里的文案/缩略图得跟着更新
    */
   useEffect(() => {
     setItems((prev) => {
       const same =
-        prev.length === layers.length && prev.every((item, index) => item.id === layers[index].id);
+        prev.length === layers.length &&
+        prev.every(
+          (item, index) =>
+            item.id === layers[index].id &&
+            item.label === layers[index].label &&
+            item.thumb === layers[index].thumb,
+        );
       return same ? prev : layers;
     });
   }, [layers]);
@@ -217,12 +226,14 @@ export default function LayerDrawer({
                       : undefined,
                 }}
               >
+                {/* 图片图层用图片当缩略图；**文字图层不画缩略图**，只有文案
+                    （两者都取自 layerItems，thumb 只有图片图层才有） */}
                 {item.thumb ? (
                   <Image className='layer-item-thumb' src={item.thumb} mode='aspectFill' />
-                ) : (
-                  // 图片图层用图片当缩略图；文字图层（TODO）暂时显示空占位方块
-                  <View className='layer-item-thumb' />
-                )}
+                ) : null}
+
+                {/* 图层名（文字图层就是它的文案）：占中间剩余宽度，超出显示省略号 */}
+                {item.label ? <Text className='layer-item-name'>{item.label}</Text> : null}
 
                 <View className='layer-item-actions'>
                   {/* 拖拽手柄：catchMove 必须是**静态**的（中途切换会让手势事件断掉、拖动卡住，试过两次），
