@@ -1,8 +1,15 @@
 /**
- * 编辑区（设计区）初始页样式
+ * 编辑区（设计区）样式
  *
  * 数值取自设计图测量（按 375 宽基准，px 即设计稿 px，构建 ×2 转 rpx）
  */
+
+/* 整页内容层：撑满导航栏与底栏之间，点它的空白处就失焦 */
+.edit-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
 
 /* ---------------- 背景图 / 前景图 分段控件 ---------------- */
 
@@ -48,7 +55,7 @@
   color: #ffffff;
 }
 
-/* 未选（禁用）：整体 0.3 透明度 */
+/* 未选 / 禁用：整体 0.3 透明度 */
 .edit-segment-item--disabled {
   opacity: 0.3;
 }
@@ -61,25 +68,232 @@
   position: relative;
 }
 
-/* ---------------- 手机壳预览 ---------------- */
+/* ---------------- 工作区（照片 + 线稿图 + 选中框） ---------------- */
 
-.edit-preview {
+.edit-stage {
+  position: relative;
   display: flex;
   justify-content: center;
-  margin-top: 24px;
+  margin: 24px auto;
 }
 
-.edit-preview-img {
-  width: 209px;
-  height: 430px;
+.edit-workspace {
+  position: relative;
 }
 
-/* ---------------- 底部固定区（工具行 + 按钮行） ---------------- */
+/* 壳面：只负责按壳型裁切照片（不设底色） */
+.edit-workspace-canvas {
+  position: relative;
+  overflow: hidden;
+  /* 宽/高/圆角由逻辑按机型线稿图算（高固定 430，宽与圆角按比例） */
+}
+
+/* 用户照片（可拖拽 / 缩放 / 旋转） */
+.edit-photo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+}
+
+/* 超出壳面的那部分：不裁剪、30% 透明度（同裁剪页的 overflow 层） */
+.edit-photo-overflow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0.3;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+/* 线稿图：透明=可印区、摄像头不透明（挡住下层照片）；不参与交互，手势靠外层容器冒泡 */
+.edit-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* 虚线框 + 手柄的容器：尺寸/位移/旋转都跟随图片 */
+.edit-frame-group {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+
+/* 选中虚线框：圆角固定 8px（不随缩放变化） */
+.edit-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border: 1px dashed rgba(0, 0, 0, 0.45);
+  border-radius: 8px;
+}
+
+/* 三个手柄：压在虚线框的角上（删除 / 放大缩小 / 旋转） */
+.edit-handle {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  pointer-events: auto;
+}
+
+.edit-handle--tl {
+  left: -12px;
+  top: -12px;
+}
+
+.edit-handle--tr {
+  right: -12px;
+  top: -12px;
+}
+
+.edit-handle--br {
+  right: -12px;
+  bottom: -12px;
+}
+
+.edit-handle-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---------------- 右侧操作区（按工具联动） ---------------- */
+
+.edit-panel {
+  /* fixed：贴屏幕右边、上下居中，不受工作区/容器宽度影响 */
+  position: fixed;
+  right: 10px;
+  top: 50%;
+  z-index: 10;
+  display: flex;
+  transform: translateY(-50%);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  box-sizing: border-box;
+  width: 42px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f7f7;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+}
+
+.edit-panel-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit-panel-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.edit-panel-text {
+  font-size: 11px;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.7);
+}
+
+/* ---------------- 底部固定区（刻度尺 + 工具行 + 按钮行） ---------------- */
 
 .edit-bottom {
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding-bottom: 4px;
+}
+
+/* 刻度尺：拖动控制当前工具的数值 */
+/* 刻度尺左右各留 53px（不铺满屏） */
+.edit-ruler {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% - 75px);
+  margin-bottom: 10px;
+}
+
+.edit-ruler-scale {
+  position: relative;
+  width: 100%;
+  height: 24px;
+  overflow: hidden;
+}
+
+/* 居中指示线：固定不随刻度滑动 */
+.edit-ruler-line {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 1;
+  width: 2px;
+  height: 24px;
+  border-radius: 2px;
+  background: #1c1c1e;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.edit-ruler-marks {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.edit-ruler-mark {
+  width: 1px;
+  height: 12px;
+  border-radius: 1px;
+  background: rgba(28, 28, 30, 0.25);
+  flex-shrink: 0;
+}
+
+.edit-ruler-mark--major {
+  height: 16px;
+  background: rgba(28, 28, 30, 0.5);
+}
+
+/* 零点标记：默认隐藏，滑动（偏离零点）后才显示，并在下方带一个小圆点 */
+.edit-ruler-mark--center {
+  display: none;
+  position: relative;
+}
+
+.edit-ruler--active .edit-ruler-mark--center {
+  display: block;
+}
+
+/* 小圆点：用负 margin 减掉自身一半来居中（伪元素上的 transform 在小程序里不稳） */
+.edit-ruler--active .edit-ruler-mark--center::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: #1c1c1e;
+}
+
+.edit-ruler-value {
+  margin-top: 5px;
+  font-size: 8px;
+  line-height: 1;
+  color: #000;
 }
 
 .edit-tools {
@@ -96,9 +310,22 @@
   box-sizing: border-box;
   width: 78px;
   height: 31px;
-  border: 3px solid rgba(0, 0, 0, 0.3);
+  border: 3px solid rgba(0, 0, 0, 0.1);
   border-radius: 16px;
+}
+
+.edit-tool--disabled {
   opacity: 0.3;
+}
+
+/* 当前工具：黑底白字 */
+.edit-tool--active {
+  border-color: transparent;
+  background: #000;
+}
+
+.edit-tool--active .edit-tool-text {
+  color: #ffffff;
 }
 
 .edit-tool-text {
@@ -112,7 +339,7 @@
   align-items: center;
 }
 
-/* 52px 圆按钮：素材是 84×84（圆形位于 16,12），用绝对定位把圆形摆到正确位置 */
+/* 52px 圆按钮：素材是 84×84（圆形位于 16,12），实际用内层 46px 描边圆 */
 .edit-round {
   flex: none;
   width: 52px;
@@ -144,7 +371,7 @@
   align-items: center;
 }
 
-/* 连接块 12×22：垫在圆按钮与白按钮之间，做出设计图的融合缺口 */
+/* 连接块 13×22：垫在圆按钮与白按钮之间，做出设计图的融合缺口 */
 .edit-link {
   flex: none;
   width: 13px;
