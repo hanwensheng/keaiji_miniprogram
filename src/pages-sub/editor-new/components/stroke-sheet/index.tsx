@@ -52,7 +52,8 @@ const dotSizeOf = (width: number) => 6 + width;
 const ACTIVE_DOT_SIZE = 16;
 
 /**
- * 描边弹层（只作用于**图片**图层）
+ * 描边弹层（**图片和文字图层共用**：写回的都是 `outlineColor` / `outlineWidth`，
+ * 渲染方式按类型分 —— 图片是矩形外描边，文字是跟字形走）
  *
  * 和文字弹层几乎一致，差别只有三处：
  * 1. 没有「字体」视图 → 只有「样式」（颜色 + 粗细）与二级的「色板」；

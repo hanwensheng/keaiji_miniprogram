@@ -208,9 +208,10 @@ export const TEXT_COLOR_PRESETS = [
 export const TEXT_DEFAULT_COLOR = '#000000';
 
 /**
- * 描边（只作用于**图片**图层）：颜色预设 + 离散粗细档
+ * 描边：颜色预设 + 离散粗细档（**图片和文字图层共用**同一套档位、同一个弹层；渲染方式按类型分）
  *
- * 数值全部同 app（`DIY_IMAGE_OUTLINE_COLOR_PRESETS` / `DIY_IMAGE_OUTLINE_WIDTH_PRESETS`）：
+ * 数值全部同 app 的图片描边（`DIY_IMAGE_OUTLINE_COLOR_PRESETS` / `DIY_IMAGE_OUTLINE_WIDTH_PRESETS`）——
+ * 文字描边是 2026-09-30 加的需求，app 里没有，只是沿用同一套颜色/档位：
  * 预设 10 个色、粗细 `[0,2,4,6,8,10]`（0 = 关闭描边）、默认白 + 4。
  */
 export const STROKE_COLOR_PRESETS = [

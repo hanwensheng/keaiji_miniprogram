@@ -551,7 +551,7 @@ export default function EditorNew() {
         onConfirm={handleTextSheetConfirm}
       />
 
-      {/* 描边弹层：描边工具下点右侧「样式」打开（只作用于图片图层） */}
+      {/* 描边弹层：点底部「描边」tab 或右侧「样式」都会打开（图片和文字图层共用） */}
       <StrokeSheet
         visible={strokeSheetVisible}
         value={strokeSheetValue}
