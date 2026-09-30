@@ -6,6 +6,11 @@ import IconFont from '@/assets/edit/icon_edit_font.svg';
 import IconHorizontal from '@/assets/edit/icon_edit_horizontal.svg';
 import IconTop from '@/assets/edit/icon_edit_top.svg';
 import IconVertical from '@/assets/edit/icon_edit_vertical.svg';
+import Font1 from '@/assets/edit/icon_edit_ttf1.svg';
+import Font2 from '@/assets/edit/icon_edit_ttf2.svg';
+import Font3 from '@/assets/edit/icon_edit_ttf3.svg';
+import Font4 from '@/assets/edit/icon_edit_ttf4.svg';
+import Font5 from '@/assets/edit/icon_edit_ttf5.svg';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { getArtLayout, getModelArt } from './model-art';
 
@@ -117,6 +122,14 @@ export interface EditorLayer {
   fontSize?: number;
   /** 文字图层的颜色 */
   color?: string;
+  /** 文字图层的字体预设 key（见 `TEXT_FONT_PRESETS`；字体接口接上后按它拉真字体） */
+  fontPresetKey?: string;
+  /** 文字图层的字重（见 `TEXT_WEIGHT_OPTIONS`：超细 200 / 细 300 / 正常 400 / 中 500 / 加粗 700） */
+  fontWeight?: number;
+  /** **图片**图层的描边颜色（`STROKE_COLOR_PRESETS`；没设置过时用 `STROKE_DEFAULT_COLOR`） */
+  outlineColor?: string;
+  /** **图片**图层的描边粗细（`STROKE_WIDTH_OPTIONS`，0 = 关闭；没设置过时用 `STROKE_DEFAULT_WIDTH`） */
+  outlineWidth?: number;
   /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它）
       图片图层由 getImageInfo 得出；文字图层渲染后由量尺节点量出来回写 */
   base: { w: number; h: number };
@@ -147,6 +160,77 @@ export const TEXT_FRAME_PADDING = 8;
 export const TEXT_PLACEHOLDER = '点击编辑文字';
 /** 文字字数上限（和 app 一致：100） */
 export const TEXT_MAX_LENGTH = 100;
+
+/** 文字弹层要打开哪个一级视图（色板是「样式」里的二级视图，不在这里） */
+export type TextSheetMode = 'font' | 'style';
+
+/**
+ * 字体预设
+ *
+ * 字体接口还没接，先用设计给的**字体名图片**（`icon_edit_ttf1~5.svg`，68×16 上下）
+ * 当预览；`key` 写进图层，接口接上后按 key 去拉真字体（`wx.loadFontFace` 只吃 https 地址）。
+ * ⚠️ 没用 `icon_edit_ttf6.svg`：那个文件 1.5MB（内嵌高清图），会把 pages-sub 分包顶过 2M 上限。
+ */
+export const TEXT_FONT_PRESETS: { key: string; src: string }[] = [
+  { key: 'font-1', src: Font1 },
+  { key: 'font-2', src: Font2 },
+  { key: 'font-3', src: Font3 },
+  { key: 'font-4', src: Font4 },
+  { key: 'font-5', src: Font5 },
+];
+
+/** 文字颜色预设（和 app 的 `DIY_TEXT_COLOR_PRESETS` 一致） */
+export const TEXT_COLOR_PRESETS = [
+  '#FFFFFF',
+  '#FFE863',
+  '#5C85FF',
+  '#69FF78',
+  '#F14800',
+  '#000000',
+];
+
+/**
+ * 新建文字图层的默认颜色（黑）
+ *
+ * 也是预设里的最后一个色块 → 样式弹层打开时对号落在最后那个黑色块上。
+ * （2026-09-30 用户确认过默认就是黑；设计图那张对号在白色上的，是"当时选中了白"的状态，不是默认。）
+ */
+export const TEXT_DEFAULT_COLOR = '#000000';
+
+/**
+ * 描边（只作用于**图片**图层）：颜色预设 + 离散粗细档
+ *
+ * 数值全部同 app（`DIY_IMAGE_OUTLINE_COLOR_PRESETS` / `DIY_IMAGE_OUTLINE_WIDTH_PRESETS`）：
+ * 预设 10 个色、粗细 `[0,2,4,6,8,10]`（0 = 关闭描边）、默认白 + 4。
+ */
+export const STROKE_COLOR_PRESETS = [
+  '#FFFFFF',
+  '#000000',
+  '#FFFF9E',
+  '#FFEFA9',
+  '#FFC3A9',
+  '#FFA9A9',
+  '#F14800',
+  '#D8FFA9',
+  '#7DCF72',
+  '#DDE1FF',
+];
+
+/** 描边粗细档位（0 = 关闭描边） */
+export const STROKE_WIDTH_OPTIONS = [0, 2, 4, 6, 8, 10];
+
+export const STROKE_DEFAULT_COLOR = '#FFFFFF';
+export const STROKE_DEFAULT_WIDTH = 4;
+
+/** 字重档位（label 给刻度下面显示；weight 写进图层，等真字体接上后作用到渲染） */
+export const TEXT_WEIGHT_OPTIONS: { label: string; weight: number }[] = [
+  { label: '超细', weight: 200 },
+  { label: '细', weight: 300 },
+  { label: '正常', weight: 400 },
+  { label: '中', weight: 500 },
+  { label: '加粗', weight: 700 },
+];
+export const TEXT_WEIGHT_DEFAULT = 400;
 /**
  * 单个场景的图层数上限（用户 2026-09-29 定的 20，超出给提示）
  * 注意是**按场景**算：背景图 / 前景图各自最多 20 个（它们是两份独立的设计）
@@ -159,7 +243,7 @@ export const TEXT_MEASURE_ID = 'edit-text-measure';
  *
  * 固定值、**不随缩放变**（框的 transform 里没有 scale）。
  * 必须和 `index.scss` 里 `.edit-frame { border-radius }` 一致；
- * 壳外那层 30% 半透明照片要跟着它做圆角，因为那层的 transform **带 scale**，
+ * 壳外那层 30% 半透明图层要跟着它做圆角，因为那层的 transform **带 scale**，
  * 所以用的时候得除以 `transform.scale`，才能在屏幕上同样是 8px。
  */
 export const FRAME_RADIUS = 8;
@@ -184,10 +268,12 @@ const estimateTextSize = (text: string, fontSize: number) => {
  * 编辑区（设计区）逻辑
  *
  * 图层（从下到上）：壳底色 → 当前场景的图层数组（靠后的盖在上面）→ **线稿图**（透明=可印区、
- * 摄像头不透明，天然挡住下面所有图层）。手势绑在**工作区外层容器**上，线稿图 pointer-events:none，
- * 所以隔着线稿图也能拖拽/缩放当前选中的图层；每个图层被选中时各自显示虚线框 + 三个操作图标。
+ * 摄像头不透明，天然挡住下面所有图层）。手势绑在**内层画布容器 `.edit-workspace-canvas`** 上，
+ * 线稿图是它的**兄弟节点**（`pointer-events: none`、排在它之后），所以隔着线稿图也能拖拽/缩放
+ * 当前选中的图层；每个图层被选中时各自显示虚线框 + 三个操作图标。
  *
- * TODO: 描边、导出下单（Canvas 合成 + 摄像头区镂空）待做
+ * TODO: **画布上绘制描边**（弹层与 `outlineColor/outlineWidth` 字段已落，见 CLAUDE.md 15.4）、
+ * 导出下单（Canvas 合成 + 摄像头区镂空）待做
  */
 export function useEditorNewLogic() {
   /** 抽屉「去制作」带过来的机型 + 磁吸 */
@@ -225,7 +311,7 @@ export function useEditorNewLogic() {
 
   /** 当前场景的图层（数组顺序 = 从下到上） */
   const layers = layersByScene[tab];
-  /** 当前场景有没有图层（原单图层版本的 hasImage 就是这个语义） */
+  /** 当前场景有没有图层：工作区、线稿图、图层抽屉、✓ 等按它显隐/启用 */
   const hasLayers = layers.length > 0;
   /** 前景图能不能用：必须先有背景图（app 的流程也是先做背景图再做前景图） */
   const canUseForeground = layersByScene.bg.length > 0;
@@ -315,6 +401,8 @@ export function useEditorNewLogic() {
   const handleToolClick = useCallback(
     (next: EditTool) => {
       if (!focused && next !== 'text') return;
+      // 「描边」只作用于**图片**图层：选中文字图层时点它无效（视图里也同步置灰）
+      if (next === 'stroke' && activeLayer?.type !== 'image') return;
 
       if (next === 'text') {
         // 到上限就别建了（也不切工具，免得切到文字却没有新图层出来）
@@ -331,7 +419,9 @@ export function useEditorNewLogic() {
           type: 'text',
           text: '', // 空串 → 画布上显示「点击编辑文字」占位
           fontSize: TEXT_DEFAULT_FONT_SIZE,
-          color: '#000000',
+          color: TEXT_DEFAULT_COLOR,
+          fontPresetKey: TEXT_FONT_PRESETS[0].key,
+          fontWeight: TEXT_WEIGHT_DEFAULT,
           // 先估一个（让虚线框和文字同一帧出现），下一帧量尺节点会回写真实宽高覆盖它
           base: estimateTextSize('', TEXT_DEFAULT_FONT_SIZE),
           transform: { ...DEFAULT_TRANSFORM, x: step, y: step },
@@ -344,12 +434,30 @@ export function useEditorNewLogic() {
 
       setTool(next);
     },
-    [focused, layers, updateLayers, showLayerLimitHint],
+    [focused, layers, activeLayer, updateLayers, showLayerLimitHint],
   );
+  /**
+   * 焦点换到**另一种类型**的图层时，底部工具跟着类型走（双向）
+   *
+   * - 选中**文字**图层 → 切到「文字」：「字体 / 样式」这两个右侧操作项只在文字工具下才有
+   * - 选中**图片**图层 → 工具若停在「文字」就退回「缩放」（图片没有字体/样式，不能让用户点到）
+   *
+   * ⚠️ 判断的是**类型变化**（`activeLayerType`），不是 `activeLayer` 对象：
+   * 拖动、缩放、改文案都会让图层对象换新，用对象做依赖会导致用户拖一半工具自己跳掉。
+   */
+  const activeLayerType = activeLayer?.type ?? null;
+  const lastLayerTypeRef = useRef<EditorLayer['type'] | null>(null);
+  useEffect(() => {
+    if (activeLayerType === lastLayerTypeRef.current) return;
+    lastLayerTypeRef.current = activeLayerType;
+    if (activeLayerType === 'text') setTool('text');
+    else if (activeLayerType === 'image' && tool === 'text') setTool('zoom');
+  }, [activeLayerType, tool]);
+
   const panelItems = PANEL_BY_TOOL[tool];
 
   /**
-   * 右侧操作区的四个真实现（其余如「字体 / 样式」还是占位 toast）
+   * 右侧操作区的真实现（「字体 / 样式」按当前工具打开对应弹层，见 CLAUDE.md 15.3 / 15.4）
    * - 复制：新 id + 偏移 +12/+12（与 app 一致），放到最上层并选中它
    * - 置顶：移到数组末尾（= 视觉最上层，数组顺序从下到上）
    * - 水平/垂直：flipX / flipY **镜像**（app 里也是镜像，不是转 180°）
@@ -478,7 +586,76 @@ export function useEditorNewLogic() {
   /** 文字输入条里的值（空串时输入框显示「点击编辑文字」占位） */
   const textValue = activeTextLayer?.text ?? '';
 
-  /** 右侧操作项：能吃到的走真实现，没做的（字体 / 样式）继续 toast 占位 */
+  // ========== 文字弹层（字体 / 样式；色板是「样式」里的二级视图） ==========
+
+  /** null = 关闭；打开哪个一级视图由右侧面板点的是「字体」还是「样式」决定 */
+  const [textSheet, setTextSheet] = useState<TextSheetMode | null>(null);
+
+  /** 弹层用的当前值（= 弹层里草稿的初值）；没选中文字图层时给默认值 */
+  const textSheetValue = useMemo(
+    () => ({
+      color: activeTextLayer?.color ?? TEXT_DEFAULT_COLOR,
+      fontPresetKey: activeTextLayer?.fontPresetKey ?? TEXT_FONT_PRESETS[0].key,
+      fontWeight: activeTextLayer?.fontWeight ?? TEXT_WEIGHT_DEFAULT,
+    }),
+    [activeTextLayer],
+  );
+
+  const handleTextSheetClose = useCallback(() => setTextSheet(null), []);
+
+  /** 弹层点 ✓：把草稿（颜色 / 字体 key / 字重）写回当前文字图层 */
+  const handleTextSheetConfirm = useCallback(
+    (value: { color: string; fontPresetKey: string; fontWeight: number }) => {
+      // 兜底：只往文字图层写（弹层是模态的，正常路径下选中项不会变）
+      if (activeLayer?.type === 'text') {
+        updateLayers((prev) =>
+          prev.map((layer) => (layer.id === activeLayer.id ? { ...layer, ...value } : layer)),
+        );
+      }
+      setTextSheet(null);
+    },
+    [activeLayer, updateLayers],
+  );
+
+  /** 打开弹层前先收起键盘输入条，别让两层叠在一起 */
+  const openTextSheet = useCallback((mode: TextSheetMode) => {
+    setTextEditing(false);
+    setTextSheet(mode);
+  }, []);
+
+  // ========== 描边弹层（只有「样式」视图：颜色 + 粗细） ==========
+
+  const [strokeSheetVisible, setStrokeSheetVisible] = useState(false);
+
+  /** 弹层初值 = 当前图片图层的描边；没设置过就用默认（白 + 4），和 app 一致 */
+  const strokeSheetValue = useMemo(
+    () => ({
+      color: activeLayer?.outlineColor ?? STROKE_DEFAULT_COLOR,
+      width: activeLayer?.outlineWidth ?? STROKE_DEFAULT_WIDTH,
+    }),
+    [activeLayer],
+  );
+
+  const handleStrokeSheetClose = useCallback(() => setStrokeSheetVisible(false), []);
+
+  /** 弹层点 ✓：把草稿写回当前图片图层（是 outlineColor / outlineWidth 两个字段，别直接展开） */
+  const handleStrokeSheetConfirm = useCallback(
+    (value: { color: string; width: number }) => {
+      if (activeLayer?.type === 'image') {
+        updateLayers((prev) =>
+          prev.map((layer) =>
+            layer.id === activeLayer.id
+              ? { ...layer, outlineColor: value.color, outlineWidth: value.width }
+              : layer,
+          ),
+        );
+      }
+      setStrokeSheetVisible(false);
+    },
+    [activeLayer, updateLayers],
+  );
+
+  /** 右侧操作项：都走真实现（「字体 / 样式」按当前工具打开对应弹层，见 CLAUDE.md 15.3 / 15.4） */
   const handlePanelItem = useCallback(
     (id: string, label: string) => {
       switch (id) {
@@ -494,11 +671,22 @@ export function useEditorNewLogic() {
         case 'vertical':
           handleFlip('y');
           return;
+        case 'font':
+          // 字体弹层只对文字图层有意义（这条本来就只出现在文字工具的右侧面板里）
+          if (activeLayer?.type === 'text') openTextSheet('font');
+          else Taro.showToast({ title: '请先选中文字图层', icon: 'none' });
+          return;
+        case 'style':
+          // 文字工具 → 文字样式弹层（颜色）；描边工具 → 描边样式弹层（颜色 + 粗细）
+          if (tool === 'text' && activeLayer?.type === 'text') openTextSheet('style');
+          else if (tool === 'stroke' && activeLayer?.type === 'image') setStrokeSheetVisible(true);
+          else Taro.showToast({ title: `${label}开发中`, icon: 'none' });
+          return;
         default:
           Taro.showToast({ title: `${label}开发中`, icon: 'none' });
       }
     },
-    [handleDuplicateLayer, handleBringToFront, handleFlip],
+    [handleDuplicateLayer, handleBringToFront, handleFlip, activeLayer, tool, openTextSheet],
   );
 
   /**
@@ -998,5 +1186,15 @@ export function useEditorNewLogic() {
     keyboardHeight,
     handleTextChange,
     handleTextEditDone,
+    // 文字弹层（字体 / 样式 / 色板）
+    textSheet,
+    textSheetValue,
+    handleTextSheetClose,
+    handleTextSheetConfirm,
+    // 描边弹层（样式：颜色 + 粗细）
+    strokeSheetVisible,
+    strokeSheetValue,
+    handleStrokeSheetClose,
+    handleStrokeSheetConfirm,
   };
 }

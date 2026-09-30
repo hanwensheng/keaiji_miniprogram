@@ -7,7 +7,7 @@ export const WORKSPACE_HEIGHT = 430;
 export interface ModelArt {
   /** 机型 id，与规格抽屉 `phone-models.ts` 的 `PhoneModel.id` 对齐 */
   id: string;
-  /** 线稿图：透明=可印区、四周灰色描边=壳边、**摄像头区域不透明**（天然挡住下层照片） */
+  /** 线稿图：透明=可印区、四周灰色描边=壳边、**摄像头区域不透明**（天然挡住下层图层） */
   src: string;
   /** 线稿图原始宽高（壳体贴合画布） */
   w: number;

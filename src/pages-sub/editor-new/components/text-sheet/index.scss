@@ -1,0 +1,363 @@
+/* 文字弹层（字体 / 样式 / 色板）
+   结构照抄页面内的 layer-drawer：自定义遮罩切 opacity + NutUI Popup
+   注意：NutUI 隐藏弹层时写的是内联 display:none，所以 display:flex 只在显示态生效 */
+
+/* ⚠️ 这里**不能**写 position: relative —— NutUI 的 .nut-popup 本身就是
+   position: fixed（.nut-popup-bottom 贴屏幕底），而页面 wxss 在 app.wxss 之后加载，
+   写 relative 会把它覆盖掉、弹层脱离贴底（footer 直接跑到视野外）。
+   fixed 的弹层自己就是「绝对定位 footer」的参照，不用额外加定位。 */
+.text-sheet {
+  padding: 0 20px 38px;
+  border-radius: 24px 24px 0 0 !important;
+}
+
+/* 三个视图共用同一高度 290（内容不一样高，不锁高度切视图弹层会跳）；
+   ⚠️ 必须 border-box：项目没有全局 border-box reset，不加的话这里还有 38 的底部内边距，
+   实际会变成 290 + 38 = 328 高 */
+.text-sheet-visible {
+  display: flex !important;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 290px;
+}
+
+/* 表头：高 62，标题左对齐 */
+.text-sheet-header {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 62px;
+}
+
+/* 顶部关闭 ✕：自己画（不用 NutUI 的 closeable —— 它内部有"已关闭"状态，
+   在"只是切视图、不关弹层"的场景里会先播一次关闭动画再失效，第二次点就没反应了）。
+   62 高的表头里上下居中：(62-16)/2 = 23；右对齐到内容右边界 */
+.text-sheet-close {
+  position: absolute;
+  top: 23px;
+  right: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.text-sheet-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  color: #000000;
+}
+
+.text-sheet-body {
+  flex: none;
+}
+
+/* ---------------- 字体视图 ---------------- */
+
+/* 字体名图片横向滚动：scroll-view 必须有确定高度才滚得起来 */
+.text-sheet-fonts {
+  height: 38px;
+  white-space: nowrap;
+}
+
+.text-sheet-font-item {
+  display: inline-block;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 10px;
+  margin-right: 10px;
+  line-height: 34px;
+  border: 1px solid rgba(34, 34, 34, 0.1);
+  border-radius: 8px;
+}
+
+.text-sheet-font-item--active {
+  border-color: #222;
+}
+
+/* 高度固定 16、宽度按比例（mode=heightFix）；max-width 兜底：万一读不到比例也不会撑破 */
+.text-sheet-font-img {
+  display: inline-block;
+  height: 16px;
+  max-width: 110px;
+  vertical-align: middle;
+}
+
+/* 字重刻度：2px 灰线 + 5 个越来越大的圆点（越大 = 越粗）
+   首尾两个圆点**压在线的两端**上（不是放在等宽格子里居中）——
+   线 / 点 / 标签在同一个坐标系里用 left 百分比定位；
+   track 左右各留 7px（= 最大圆点 14 的一半），首尾圆点才不会被裁掉 */
+.text-sheet-weight {
+  position: relative;
+  margin-top: 26px;
+  padding: 0 14px;
+}
+
+/* 高 34 是为了手感（圆点本体只有 6~14）；线/点都按 50% 垂直居中，不受内边距影响 */
+.text-sheet-weight-track {
+  position: relative;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 10px 0;
+  margin: 0 7px;
+}
+
+.text-sheet-weight-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: #d9d9d9;
+}
+
+/* 圆点：left 百分比 + translate(-50%,-50%) 居中，尺寸由内联 style 按档位给 */
+.text-sheet-weight-dot {
+  position: absolute;
+  top: 50%;
+  border-radius: 100px;
+  background: #d9d9d9;
+  transform: translate(-50%, -50%);
+}
+
+/* 选中的那个：白底 + 2px #222 边框；**尺寸由内联 style 给**（比它本档位的尺寸更醒目）——
+   文字弹层固定 14、描边弹层固定 16，两处不一样，见各自组件的 ACTIVE 常量 */
+.text-sheet-weight-dot--active {
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 2px solid #222222;
+}
+
+/* 标签：位置与上面的圆点一一对应（同一个 left 百分比 + translateX(-50%) 居中） */
+.text-sheet-weight-labels {
+  position: relative;
+  height: 12px;
+  margin: 2px 7px 0;
+}
+
+.text-sheet-weight-label {
+  position: absolute;
+  top: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: #000000;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* ---------------- 样式视图 ---------------- */
+
+/* 一行：「颜色」两个字 + 色盘（色块之间 12px） */
+.text-sheet-row {
+  display: flex;
+  align-items: center;
+}
+
+.text-sheet-row-label {
+  flex: none;
+  font-size: 12px;
+  line-height: 1;
+  color: #000;
+}
+
+.text-sheet-colors {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 20px;
+}
+
+/* 色块 22×22（含 1px 边框，border-box）+ 1px rgba(0,0,0,.1) 边框；
+   选中 = 黑边 + 对勾（对勾颜色按底色调亮/调暗） */
+.text-sheet-color {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 100px;
+  overflow: hidden;
+}
+
+/* 「自定义」色盘图标：44×44 的 2 倍图铺满 22×22 的圆 */
+.text-sheet-color-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 选中的对勾：用图（icon_color_y.svg，本身是 12×8 的黑勾），居中压在色块上 */
+.text-sheet-color-check {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 8px;
+  transform: translate(-50%, -50%);
+}
+
+/* 深色底（亮度 < 96）上黑勾看不见 → 反成白色 */
+.text-sheet-color-check--light {
+  filter: invert(1);
+}
+
+/* ---------------- 色板视图 ---------------- */
+
+/* 底色 = 当前色相的纯色，上面叠白（左→右透明）+ 黑（上→下）两层渐变 */
+.text-sheet-picker {
+  position: relative;
+  height: 80px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.text-sheet-picker-white,
+.text-sheet-picker-black {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.text-sheet-picker-white {
+  background: linear-gradient(to right, #ffffff, rgba(255, 255, 255, 0));
+}
+
+.text-sheet-picker-black {
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), #000000);
+}
+
+.text-sheet-picker-dot {
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #ffffff;
+  border-radius: 100px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+}
+
+/* 色相条：左右各内缩 7px（= 滑块 14 的一半），否则滑块在两端会顶出弹层的 20px 内边距 */
+.text-sheet-hue {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 14px;
+  margin: 20px 7px 0;
+}
+
+.text-sheet-hue-track {
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    #ff0000 0%,
+    #ffff00 17%,
+    #00ff00 33%,
+    #00ffff 50%,
+    #0000ff 67%,
+    #ff00ff 83%,
+    #ff0000 100%
+  );
+}
+
+.text-sheet-hue-dot {
+  position: absolute;
+  top: 50%;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #222;
+  border-radius: 100px;
+  transform: translate(-50%, -50%);
+  background: white !important;
+}
+
+/* ---------------- 底部 X / ✓ ---------------- */
+
+/* 底部两个按钮：**绝对定位到「距弹层底部 38px」**，不跟内容高度走 ——
+   这样三个弹层（字体 / 样式 / 色板）的 footer 位置完全一致，也不会因为内容多少而漂
+   （尺寸和编辑区底栏那两个圆按钮同一套：52 外壳 + 46 圆环（3px 边）+ 24 图标） */
+.text-sheet-footer {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.text-sheet-round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 100px;
+  background: #f7f7f7;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+}
+
+.text-sheet-round-border {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  border: 3px solid rgba(0, 0, 0, 0.1);
+  border-radius: 100px;
+}
+
+.text-sheet-round-img {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---------------- 描边弹层专用（样式与文字弹层共用，这里只加它多出来的几块） ---------------- */
+
+/* 颜色行：色盘 + 横向滚动的色块列表（描边有 10 个预设，一行放不下）
+   scroll-view 必须有确定高度才滚得起来；子项用 inline-flex 排在一条线上 */
+.text-sheet-colors-scroll {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
+.text-sheet-colors-scroll .text-sheet-color {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 12px;
+}
+
+/* 粗细行：左边「粗细」二字 + 占满剩余宽度的刻度条 */
+.text-sheet-width {
+  display: flex;
+  align-items: center;
+  margin-top: 38px;
+}
+
+.text-sheet-width-label {
+  flex: none;
+  margin-right: 20px;
+  font-size: 12px;
+  line-height: 1;
+  color: #000000;
+}
+
+/* 刻度条在这一行里撑满剩余宽度（左右仍各留 7px 给首尾圆点） */
+.text-sheet-weight-track--inline {
+  flex: 1;
+  min-width: 0;
+}

@@ -22,6 +22,8 @@ import {
 } from './index.logic';
 import type { EditorLayer } from './index.logic';
 import LayerDrawer from './components/layer-drawer';
+import TextSheet from './components/text-sheet';
+import StrokeSheet from './components/stroke-sheet';
 import './index.scss';
 
 /** 刻度尺中间那根 */
@@ -78,6 +80,14 @@ export default function EditorNew() {
     keyboardHeight,
     handleTextChange,
     handleTextEditDone,
+    textSheet,
+    textSheetValue,
+    handleTextSheetClose,
+    handleTextSheetConfirm,
+    strokeSheetVisible,
+    strokeSheetValue,
+    handleStrokeSheetClose,
+    handleStrokeSheetConfirm,
   } = useEditorNewLogic();
 
   // 刻度线是静态的：缓存成同一批 element，拖动时 React 直接跳过这 201 个节点的 diff
@@ -153,8 +163,10 @@ export default function EditorNew() {
 
       <View className='edit-tools'>
         {EDIT_TOOLS.map((item) => {
-          // 文字和 app 一样不受"必须先选中图层"限制（点它就能新建一个文字图层）
-          const enabled = focused || item.id === 'text';
+          // 「文字」和 app 一样不受"必须先选中图层"限制（点它就能新建一个文字图层）；
+          // 「描边」只作用于图片图层 —— 选中文字图层时置灰禁用（逻辑里也拦了一道）
+          const enabled =
+            item.id === 'text' || (item.id === 'stroke' ? activeLayer?.type === 'image' : focused);
           const active = enabled && tool === item.id;
           return (
             <View
@@ -190,7 +202,7 @@ export default function EditorNew() {
 
         <Image className='edit-link' src={IconEditLink} />
 
-        {/* 图层 / ✓：失焦也能点（和「上传图片」一样常驻可用），只是没传图时禁用 */}
+        {/* 图层 / ✓：失焦也能点（和「上传图片」一样常驻可用），没有图层时禁用 */}
         <View
           className='edit-action'
           data-role='ui'
@@ -227,7 +239,7 @@ export default function EditorNew() {
     >
       {/* 整页承接触摸：点空白（不只是线稿图内）就失焦 */}
       <View className='edit-content' onClick={handleStageTap}>
-        {/* 背景图 / 前景图：外层 80×36 白底 + 内层 74×30 描边；只有前景图在未传图时禁用 */}
+        {/* 背景图 / 前景图：外层 80×36 白底 + 内层 74×30 描边；背景图场景还没有图层时前景图禁用 */}
         <View className='edit-segment'>
           <View className='edit-segment-item'>
             <View
@@ -450,6 +462,24 @@ export default function EditorNew() {
         layers={layerItems}
         onReorder={handleReorder}
         onDelete={handleDeleteLayer}
+      />
+
+      {/* 文字弹层：右侧面板点「字体」/「样式」打开；样式里的「自定义」再进色板
+          （visible 用 textSheet 是否为空控制，openMode 决定打开哪个一级视图） */}
+      <TextSheet
+        visible={textSheet !== null}
+        openMode={textSheet ?? 'font'}
+        value={textSheetValue}
+        onClose={handleTextSheetClose}
+        onConfirm={handleTextSheetConfirm}
+      />
+
+      {/* 描边弹层：描边工具下点右侧「样式」打开（只作用于图片图层） */}
+      <StrokeSheet
+        visible={strokeSheetVisible}
+        value={strokeSheetValue}
+        onClose={handleStrokeSheetClose}
+        onConfirm={handleStrokeSheetConfirm}
       />
 
       {/* 文字编辑条：固定在键盘上方（keyboardHeight 来自 onKeyboardHeightChange），
