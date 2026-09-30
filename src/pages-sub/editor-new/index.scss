@@ -97,6 +97,35 @@
   transform-origin: center center;
 }
 
+/* 图片图层的描边（app 同款**外描边**）：整圈画在图片**外侧**，可见宽度 = outlineWidth。
+   `content-box` + `border` 是关键：元素自身宽高仍是图层尺寸（和 .edit-photo 完全重合），
+   边框往外长一整圈 → 等价 app 的 SVG 口径（`Rect` 外扩 strokeWidth/2 + 居中 stroke）。
+   **直角**（用户 2026-09-30：虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角）；
+   超出壳面的部分由 .edit-workspace-canvas 裁掉；
+   transform-origin 与 .edit-photo 一致，所以两层在位移/旋转/镜像/缩放下永远重合。 */
+.edit-photo-outline {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: content-box;
+  transform-origin: center center;
+  background: transparent;
+}
+
+/* 壳外那层（30% 半透明）的**描边**：宽度与壳内那条同一个值（`getImageOutlineWidth`），
+   **直角**（与壳内那条、与虚线框一致 —— 2026-09-30 用户要求全部取消圆角）。
+   `content-box + border` 和壳内那条同样是"外描边"；opacity 与 ghost 图片保持一致取 0.3。 */
+.edit-photo-overflow-outline {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: content-box;
+  opacity: 0.3;
+  transform-origin: center center;
+  pointer-events: none;
+  background: transparent;
+}
+
 /* 超出壳面的那部分：不裁剪、30% 透明度（同裁剪页的 overflow 层） */
 .edit-photo-overflow {
   position: absolute;
@@ -123,8 +152,8 @@
   pointer-events: none;
 }
 
-/* 选中虚线框：圆角固定 8px（不随缩放变化；壳外那层 30% 半透明图层也按它做圆角，
-   常量在 index.logic.ts 的 FRAME_RADIUS，改这里记得两边一起改） */
+/* 选中虚线框：**直角**（用户 2026-09-30：虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角；
+   原先的固定 8px 圆角、以及跟着它算的图片/描边/ghost 圆角都已删除） */
 .edit-frame {
   position: absolute;
   left: 0;
@@ -134,7 +163,6 @@
   /* border-box：2px 的边框不会把框撑大（宽高仍然等于图层尺寸 × 缩放） */
   box-sizing: border-box;
   border: 2px dashed rgba(28, 28, 30, 0.5);
-  border-radius: 8px;
 }
 
 /* 三个手柄：压在虚线框的角上（删除 / 放大缩小 / 旋转） */
@@ -188,6 +216,19 @@
   /* 1.2 必须和 index.logic.ts 的 TEXT_LINE_HEIGHT 一致（新建文字图层按它估初始高度） */
   line-height: 1.2;
   color: #000000;
+}
+
+/* 有描边时的**填充层**：脱离文档流压在描边层之上（描边层留在流内）。
+   ⚠️ 方向不能反：绝对定位元素画在流内元素之上，所以必须"填充层绝对定位"；
+   反过来让描边层绝对定位，它会被流内的填充层盖住，描边就白画了。
+   为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认** ——
+   单层时整个字会被描边色糊掉（用户 2026-09-30 实测）。
+   两层共用 `.edit-text` 的换行/居中规则，所以字形完全重合。 */
+.edit-text--over-stroke {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
 }
 
 /* 还没输入内容：显示「点击编辑文字」占位（灰） */

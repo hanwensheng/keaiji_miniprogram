@@ -184,6 +184,14 @@
   overflow: hidden;
 }
 
+/* 色盘（最左边那个圆形"缩略图"，点它打开色板）：**不描边**
+   —— 用户 2026-09-30："自定义色板那个小的缩略图是没有边框的"。它原先继承
+   `.text-sheet-color` 的 1px 边框，所以看起来被描了一圈；预设色块的边框保留。
+   `box-sizing: border-box` 下改 border 不会改变 22×22 的外形尺寸。 */
+.text-sheet-color--custom {
+  border: 0;
+}
+
 /* 「自定义」色盘图标：44×44 的 2 倍图铺满 22×22 的圆 */
 .text-sheet-color-img {
   display: block;
@@ -333,11 +341,16 @@
   height: 22px;
   margin-left: 12px;
   white-space: nowrap;
+  /* ⚠️ line-height: 0：ScrollView 里的色块是 inline-flex，默认行高（字体 strut）会把行盒撑得比 22px 更高，
+     色块再按 `vertical-align: middle`（依赖 x-height）对齐 → 微信开发者工具里圆形色块底部会被容器裁掉
+     （真机字体度量不同、看不出来）。用户 2026-09-30 反馈。 */
+  line-height: 0;
 }
 
 .text-sheet-colors-scroll .text-sheet-color {
   display: inline-flex;
-  vertical-align: middle;
+  /* 用 top 而不是 middle：贴行盒顶部，行盒再高也不会把 22×22 的色块推出去被裁 */
+  vertical-align: top;
   margin-right: 12px;
 }
 

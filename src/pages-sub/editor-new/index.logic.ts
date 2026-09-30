@@ -126,9 +126,19 @@ export interface EditorLayer {
   fontPresetKey?: string;
   /** 文字图层的字重（见 `TEXT_WEIGHT_OPTIONS`：超细 200 / 细 300 / 正常 400 / 中 500 / 加粗 700） */
   fontWeight?: number;
-  /** **图片**图层的描边颜色（`STROKE_COLOR_PRESETS`；没设置过时用 `STROKE_DEFAULT_COLOR`） */
+  /**
+   * 描边颜色（**图片 / 文字**图层都支持；`STROKE_COLOR_PRESETS`，没设置过时用 `STROKE_DEFAULT_COLOR`）
+   *
+   * 渲染方式按图层类型分：图片 = 矩形外描边（`.edit-photo-outline`）；
+   * 文字 = 跟着**字形**描边（`-webkit-text-stroke`，异形）—— 两者共用同一个描边弹层与字段
+   */
   outlineColor?: string;
-  /** **图片**图层的描边粗细（`STROKE_WIDTH_OPTIONS`，0 = 关闭；没设置过时用 `STROKE_DEFAULT_WIDTH`） */
+  /**
+   * 描边粗细（`STROKE_WIDTH_OPTIONS`，0 = 关闭；没设置过时用 `STROKE_DEFAULT_WIDTH`）
+   *
+   * ⚠️ 是"逻辑单位"：渲染时**不乘图层自身的 `transform.scale`**（同 app 口径，放大图层描边不会变粗），
+   * 换算系数见 `OUTLINE_WIDTH_SCALE`
+   */
   outlineWidth?: number;
   /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它）
       图片图层由 getImageInfo 得出；文字图层渲染后由量尺节点量出来回写 */
@@ -221,6 +231,55 @@ export const STROKE_WIDTH_OPTIONS = [0, 2, 4, 6, 8, 10];
 
 export const STROKE_DEFAULT_COLOR = '#FFFFFF';
 export const STROKE_DEFAULT_WIDTH = 4;
+/**
+ * 描边宽度的 px 换算系数（⚠️ 写进样式的值**不要乘图层自身的 `transform.scale`**）
+ *
+ * app 里描边宽度是"逻辑画布单位"，渲染时只乘画布的 `renderScale` —— 所以这边就取 `outlineWidth` px
+ * （本页 `base` 与 `layout` 是同一坐标空间，即壳面 px）。真机若观感和 app 差一档（偏粗/偏细）只改这个数。
+ *
+ * ⚠️ 注意"不乘 scale"说的只是**写进样式的数值**：描边元素本身就套在图层那层 `transform: scale()` 里，
+ * 所以**视觉上描边仍会随图层一起等比放大**（描边与图层内容的比例保持不变）。
+ * app 那边缩放是靠改元素 width/height、描边是绝对逻辑值 → 放大后描边相对更细，这边和它不一样。
+ */
+export const OUTLINE_WIDTH_SCALE = 1;
+/**
+ * 文字描边的"可见宽度补偿系数"：**×2**
+ *
+ * `-webkit-text-stroke` 是**跨着字形轮廓**画的（内侧一半 + 外侧一半），而 `.edit-text` 的
+ * `paint-order: stroke fill` 会让填充盖住内侧那一半 —— 所以屏幕上看得到的只有 `w / 2`。
+ * 乘 2 之后"看得见的宽度"才等于 `outlineWidth`，和图片的外描边同口径。
+ *
+ * 同 app 抠图描边的做法（`strokeWidth = (outlineWidth * 2) / scale`，
+ * 注释原文："原图盖住内侧一半，故画两倍"）。
+ */
+export const TEXT_STROKE_WIDTH_SCALE = 2;
+/**
+ * 文字描边的"可见宽度基准"（px）：**可见宽度 = `outlineWidth` + 这个值**
+ *
+ * 文字笔画本身只有 1~2px，不垫基准的话最细那一档（2）看不出来；但垫多了又会显得粗
+ * （用户 2026-09-30 实测：+2 时"最细也挺粗"，所以取 1 → 最细档可见约 3px）。
+ * 只影响文字图层；调这个数就能整体加粗/减细文字描边。
+ */
+export const TEXT_STROKE_EXTRA_PX = 1;
+/**
+ * 图片描边的"可见宽度基准"（px）：**可见宽度 = `outlineWidth` + 这个值**
+ *
+ * 图片是"外描边"，可见宽度本来就等于 `outlineWidth` —— 但最细档（2）在真机上仍然看不出来
+ * （用户 2026-09-30：文字的能看见了，图片的还看不到），所以同样垫一点。
+ * ⚠️ 只在 `outlineWidth > 0` 时垫，0 = 关闭描边必须真的是 0。
+ */
+export const IMAGE_STROKE_EXTRA_PX = 2;
+/**
+ * 图片图层的**可见描边宽度**（px）：`outlineWidth`（逻辑单位，不乘图层 scale）+ 基准
+ *
+ * 抽成函数是为了让「壳内那条描边」和「壳外 30% 那层的描边」永远取同一个值 ——
+ * 用户 2026-09-30 明确要求两边一致（含圆角）。
+ * ⚠️ `0` = 关闭描边，必须真的是 0：基准只在 `outlineWidth > 0` 时垫。
+ */
+export function getImageOutlineWidth(layer: EditorLayer) {
+  const ow = layer.outlineWidth ?? 0;
+  return ow > 0 ? ow * OUTLINE_WIDTH_SCALE + IMAGE_STROKE_EXTRA_PX : 0;
+}
 
 /** 字重档位（label 给刻度下面显示；weight 写进图层，等真字体接上后作用到渲染） */
 export const TEXT_WEIGHT_OPTIONS: { label: string; weight: number }[] = [
@@ -238,15 +297,9 @@ export const TEXT_WEIGHT_DEFAULT = 400;
 export const MAX_LAYERS = 20;
 /** 量文字尺寸用的节点 id（虚线框要贴合文字，必须量真实宽高） */
 export const TEXT_MEASURE_ID = 'edit-text-measure';
-/**
- * 选中虚线框的圆角（px）
- *
- * 固定值、**不随缩放变**（框的 transform 里没有 scale）。
- * 必须和 `index.scss` 里 `.edit-frame { border-radius }` 一致；
- * 壳外那层 30% 半透明图层要跟着它做圆角，因为那层的 transform **带 scale**，
- * 所以用的时候得除以 `transform.scale`，才能在屏幕上同样是 8px。
- */
-export const FRAME_RADIUS = 8;
+// 注：这里原来有 `FRAME_RADIUS = 8`（虚线框圆角），2026-09-30 用户要求
+// 「虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角」后已删除；
+// 若以后要恢复圆角：屏幕上的 8px 得写成 `FRAME_RADIUS / transform.scale`（那几层都带 scale）。
 
 let layerSeq = 0;
 const createLayerId = () => `layer-${Date.now()}-${(layerSeq += 1)}`;
@@ -401,8 +454,14 @@ export function useEditorNewLogic() {
   const handleToolClick = useCallback(
     (next: EditTool) => {
       if (!focused && next !== 'text') return;
-      // 「描边」只作用于**图片**图层：选中文字图层时点它无效（视图里也同步置灰）
-      if (next === 'stroke' && activeLayer?.type !== 'image') return;
+
+      // 「描边」= 描边样式弹层：点这个 tab **直接弹层**（和右侧操作区的「样式」是同一个功能，见 CLAUDE.md 15.4）
+      // 图片 / 文字图层都支持 —— 图片是矩形外描边，文字跟着**字形**描边（异形）
+      if (next === 'stroke') {
+        setTool(next);
+        setStrokeSheetVisible(true);
+        return;
+      }
 
       if (next === 'text') {
         // 到上限就别建了（也不切工具，免得切到文字却没有新图层出来）
@@ -434,7 +493,7 @@ export function useEditorNewLogic() {
 
       setTool(next);
     },
-    [focused, layers, activeLayer, updateLayers, showLayerLimitHint],
+    [focused, layers, updateLayers, showLayerLimitHint],
   );
   /**
    * 焦点换到**另一种类型**的图层时，底部工具跟着类型走（双向）
@@ -627,7 +686,7 @@ export function useEditorNewLogic() {
 
   const [strokeSheetVisible, setStrokeSheetVisible] = useState(false);
 
-  /** 弹层初值 = 当前图片图层的描边；没设置过就用默认（白 + 4），和 app 一致 */
+  /** 弹层初值 = 当前图层（图片 / 文字）的描边；没设置过就用默认（白 + 4），和 app 一致 */
   const strokeSheetValue = useMemo(
     () => ({
       color: activeLayer?.outlineColor ?? STROKE_DEFAULT_COLOR,
@@ -638,10 +697,10 @@ export function useEditorNewLogic() {
 
   const handleStrokeSheetClose = useCallback(() => setStrokeSheetVisible(false), []);
 
-  /** 弹层点 ✓：把草稿写回当前图片图层（是 outlineColor / outlineWidth 两个字段，别直接展开） */
+  /** 弹层点 ✓：把草稿写回**当前图层**（图片 / 文字都支持；只写 outlineColor / outlineWidth，别直接展开） */
   const handleStrokeSheetConfirm = useCallback(
     (value: { color: string; width: number }) => {
-      if (activeLayer?.type === 'image') {
+      if (activeLayer) {
         updateLayers((prev) =>
           prev.map((layer) =>
             layer.id === activeLayer.id
@@ -678,8 +737,9 @@ export function useEditorNewLogic() {
           return;
         case 'style':
           // 文字工具 → 文字样式弹层（颜色）；描边工具 → 描边样式弹层（颜色 + 粗细）
+          // 描边对图片 / 文字都生效，所以这里只看「有没有选中图层」
           if (tool === 'text' && activeLayer?.type === 'text') openTextSheet('style');
-          else if (tool === 'stroke' && activeLayer?.type === 'image') setStrokeSheetVisible(true);
+          else if (tool === 'stroke' && activeLayer) setStrokeSheetVisible(true);
           else Taro.showToast({ title: `${label}开发中`, icon: 'none' });
           return;
         default:

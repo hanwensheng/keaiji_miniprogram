@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import { View, Text, Image, Textarea } from '@tarojs/components';
 import BasePage from '@/components/base-page';
 import PreviewImg from '@/assets/edit/icon_edit_img.png';
@@ -12,12 +12,16 @@ import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
 import {
   EDIT_TOOLS,
-  FRAME_RADIUS,
+  getImageOutlineWidth,
   MARK_COUNT,
+  OUTLINE_WIDTH_SCALE,
+  STROKE_DEFAULT_COLOR,
   TEXT_DEFAULT_FONT_SIZE,
   TEXT_MAX_LENGTH,
   TEXT_MEASURE_ID,
   TEXT_PLACEHOLDER,
+  TEXT_STROKE_EXTRA_PX,
+  TEXT_STROKE_WIDTH_SCALE,
   useEditorNewLogic,
 } from './index.logic';
 import type { EditorLayer } from './index.logic';
@@ -135,6 +139,13 @@ export default function EditorNew() {
     return { width: `${layer.base.w}px`, height: `${layer.base.h}px`, transform: transformCss };
   };
 
+  /** 当前选中图片图层的**可见描边宽度**：壳内那条 + 壳外 30% 那条共用，保证两边完全一致 */
+  const activeImageOutline = activeLayer?.type === 'image' ? getImageOutlineWidth(activeLayer) : 0;
+
+  // 注：这里原来有 `frameRadiusOf(layer)`（图片/描边/ghost 四层共用的屏幕 8px 圆角），
+  // 2026-09-30 用户要求「虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角」后已删除。
+  // 若以后要恢复：`FRAME_RADIUS / Math.max(layer.transform.scale, 0.01)`（这几层都带 scale）。
+
   // 底部固定区：刻度尺（选中图层后才出现）+ 工具行 + 按钮行
   const bottomBar = (
     <View className='edit-bottom' onClick={handleStageTap}>
@@ -164,9 +175,8 @@ export default function EditorNew() {
       <View className='edit-tools'>
         {EDIT_TOOLS.map((item) => {
           // 「文字」和 app 一样不受"必须先选中图层"限制（点它就能新建一个文字图层）；
-          // 「描边」只作用于图片图层 —— 选中文字图层时置灰禁用（逻辑里也拦了一道）
-          const enabled =
-            item.id === 'text' || (item.id === 'stroke' ? activeLayer?.type === 'image' : focused);
+          // 缩放 / 旋转 / 描边都要求先选中图层 —— 描边**图片和文字都支持**（文字跟字形描边）
+          const enabled = item.id === 'text' || focused;
           const active = enabled && tool === item.id;
           return (
             <View
@@ -270,17 +280,29 @@ export default function EditorNew() {
         <View className='edit-stage'>
           <View className='edit-workspace'>
             {/* 选中图层超出壳面的部分：不裁剪 + 30% 透明度显示（同裁剪页的 overflow 层）
-                圆角要跟选中虚线框一致（8px）；这层带 scale，所以要**除以缩放**才是屏幕上的 8px */}
+                形状与壳内那两层完全一致（现在都是直角，唯一区别就是这里的 30% 透明） */}
             {activeLayer?.type === 'image' && activeLayer.src && activeLayer.base.w > 0 && (
-              <Image
-                className='edit-photo-overflow'
-                src={activeLayer.src}
-                mode='aspectFill'
-                style={{
-                  ...layerStyle(activeLayer),
-                  borderRadius: `${FRAME_RADIUS / Math.max(activeLayer.transform.scale, 0.01)}px`,
-                }}
-              />
+              <Fragment>
+                <Image
+                  className='edit-photo-overflow'
+                  src={activeLayer.src}
+                  mode='aspectFill'
+                  style={layerStyle(activeLayer)}
+                />
+                {/* 壳外这层**也要显示描边**（用户 2026-09-30 要求：30% 半透明区也要有描边），
+                    宽度与壳内那条同一个口径（`activeImageOutline`），同样直角。 */}
+                {activeImageOutline > 0 && (
+                  <View
+                    className='edit-photo-overflow-outline'
+                    style={{
+                      ...layerStyle(activeLayer),
+                      border: `${activeImageOutline}px solid ${
+                        activeLayer.outlineColor ?? STROKE_DEFAULT_COLOR
+                      }`,
+                    }}
+                  />
+                )}
+              </Fragment>
             )}
 
             {/* 壳面：按壳型裁切所有图层；没图层时显示预览图 */}
@@ -309,21 +331,60 @@ export default function EditorNew() {
                   data-role / data-layer-id 用于「点哪个图层就选中哪个」 */}
               {layers.map((layer) => {
                 if (layer.type === 'image' && layer.src) {
+                  // 描边可见宽度：口径统一在 index.logic 的 getImageOutlineWidth（壳外那层也用它）
+                  const outlineWidth = getImageOutlineWidth(layer);
                   return (
-                    <Image
-                      className='edit-photo'
-                      key={layer.id}
-                      src={layer.src}
-                      mode='aspectFill'
-                      style={layerStyle(layer)}
-                      data-role='layer'
-                      data-layer-id={layer.id}
-                    />
+                    <Fragment key={layer.id}>
+                      <Image
+                        className='edit-photo'
+                        src={layer.src}
+                        mode='aspectFill'
+                        style={layerStyle(layer)}
+                        data-role='layer'
+                        data-layer-id={layer.id}
+                      />
+                      {/* 图片描边（app 同款**外描边**）：整圈画在图片外侧，宽 = outlineWidth；
+                          与图片同变换同层序（直角，无圆角），带 data-role → 点/拖描边等价于点/拖图片。
+                          抠图（v1 不做）以后只需把这一块换成「按 alpha 轮廓画」，其余都不用动。 */}
+                      {outlineWidth > 0 && (
+                        <View
+                          className='edit-photo-outline'
+                          style={{
+                            ...layerStyle(layer),
+                            border: `${outlineWidth}px solid ${
+                              layer.outlineColor ?? STROKE_DEFAULT_COLOR
+                            }`,
+                          }}
+                          data-role='layer'
+                          data-layer-id={layer.id}
+                        />
+                      )}
+                    </Fragment>
                   );
                 }
 
                 if (layer.type === 'text') {
                   const empty = !layer.text;
+                  /**
+                   * 文字描边（异形描边）—— **两层渲染**，不依赖 `paint-order`：
+                   * - 描边层（留在文档流里、在下）：`-webkit-text-stroke` 跟着**字形**描边，字色也取描边色
+                   * - 填充层（绝对定位、在上）：只填字色，盖住描边内侧那一半
+                   *
+                   * ⚠️ 为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认**，
+                   * 单层时整个字会被描边色糊掉（实测）。两层方案任何渲染器都对。
+                   * 宽度：`outlineWidth + TEXT_STROKE_EXTRA_PX` 是**可见宽度**（文字笔画细，垫一个基准，
+                   * 否则最细档看不出来），再 × `TEXT_STROKE_WIDTH_SCALE` = 2 —— text-stroke 跨着字形轮廓画、
+                   * 内侧一半会被填充层盖住，所以写进样式的值要翻倍。占位文案只是提示、不描边。
+                   */
+                  // ⚠️ 基准只在"开着描边"（`ow > 0`）时垫 —— 0 档 = 关闭必须真的是 0，
+                  // 否则 `(0 + 基准) × 2` 会在关闭时也画出描边来（上一版就是这个 bug）
+                  const ow = layer.outlineWidth ?? 0;
+                  const strokeCss =
+                    empty || ow <= 0
+                      ? 0
+                      : (ow * OUTLINE_WIDTH_SCALE + TEXT_STROKE_EXTRA_PX) * TEXT_STROKE_WIDTH_SCALE;
+                  const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
+                  const fontSize = `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`;
                   return (
                     // 外壳：宽度 = 壳内宽（折行宽度），内部文字居中；变换套在外壳上
                     <View
@@ -336,12 +397,28 @@ export default function EditorNew() {
                       data-role='layer'
                       data-layer-id={layer.id}
                     >
+                      {/* 描边层：在下 —— 字形和描边都用描边色，露在字形之外的那半圈就是描边 */}
+                      {strokeCss > 0 && (
+                        <Text
+                          className='edit-text'
+                          style={{
+                            fontSize,
+                            color: strokeColor,
+                            WebkitTextStrokeWidth: `${strokeCss}px`,
+                            WebkitTextStrokeColor: strokeColor,
+                          }}
+                          data-role='layer'
+                          data-layer-id={layer.id}
+                        >
+                          {layer.text}
+                        </Text>
+                      )}
+                      {/* 填充层：在上 —— 只填字色，盖住描边内侧那一半（有描边时脱离文档流压上去） */}
                       <Text
-                        className={`edit-text${empty ? ' edit-text--placeholder' : ''}`}
-                        style={{
-                          fontSize: `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`,
-                          color: empty ? undefined : layer.color,
-                        }}
+                        className={`edit-text${empty ? ' edit-text--placeholder' : ''}${
+                          strokeCss > 0 ? ' edit-text--over-stroke' : ''
+                        }`}
+                        style={{ fontSize, color: empty ? undefined : layer.color }}
                         data-role='layer'
                         data-layer-id={layer.id}
                       >
