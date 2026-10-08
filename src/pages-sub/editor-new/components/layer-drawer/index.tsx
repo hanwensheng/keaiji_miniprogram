@@ -178,19 +178,24 @@ export default function LayerDrawer({
   return (
     // 掐断冒泡：抽屉里的点击（含行内的两个小图标）不该被编辑页的「点空白失焦」接走
     <View onClick={(e) => e.stopPropagation()}>
-      {/* 自定义遮罩：始终存在于 DOM 中，仅通过 opacity 控制显示/隐藏，避免 DOM 增删导致的闪烁 */}
+      {/* 自定义遮罩：铺满全屏、常驻 DOM（只切 display，不增删节点）
+          ⚠️ **不能写 Tailwind 的 `inset-0`** —— 小程序 wxss 不认 `inset` 简写，遮罩会退化成 0×0、
+          挡不住任何点击（曾导致"浮层开着还能点底部 tab → 两个浮层叠在一起，关掉上面那个时下面那个闪一下"）。
+          用 display 显隐（比 pointerEvents 稳），`top/right/bottom/left` 四个工具类都要写。 */}
       <View
-        className='fixed inset-0'
+        className='fixed top-0 right-0 bottom-0 left-0'
         style={{
           zIndex: 1001,
           backgroundColor: 'rgba(0,0,0,0.5)',
-          opacity: visible ? 1 : 0,
-          pointerEvents: visible ? 'auto' : 'none',
-          transition: 'opacity 0.3s',
+          display: visible ? 'block' : 'none',
         }}
         onClick={onClose}
       />
 
+      {/* 抽屉本体：⚠️ `transition='none'` 关掉 NutUI 自带的滑入动画 —— 它的动画挂在 `-enter-active`
+          的 keyframes 上，而元素**没有动画类时**的静止位置就是终态，小程序里 `display: block` 会先落地一帧
+          （抽屉先在最终位置画出来），下一帧动画才把它拉到屏幕外 → 看起来"闪一下、瞬间收起又展开"。
+          滑入改成写在 `.layer-drawer-visible` 上（`layer-drawer-slide-in`），见 index.scss。 */}
       <Popup
         visible={visible}
         position='bottom'
@@ -198,6 +203,7 @@ export default function LayerDrawer({
         round
         closeable
         overlay={false}
+        transition='none'
         closeIcon={<Image src={CloseIcon} className='w-[16PX] h-[16PX]' />}
         className={`layer-drawer${visible ? ' layer-drawer-visible' : ''}`}
         style={{ backgroundColor: '#ffffff' }}

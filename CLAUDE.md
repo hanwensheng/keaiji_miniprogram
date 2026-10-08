@@ -485,6 +485,21 @@ TabBar 在两端有不同的注入方式，但共享同一套 UI 实现：
 - 页面级组件**不直接引用 TabBar**，TabBar 的全局显示/隐藏由框架级逻辑统一控制。
 - TabBar 高度与安全区处理遵循与 BasePage 一致的逻辑，避免重复计算。
 
+### 9.5 浮层（底部弹层 / 抽屉）的遮罩约定
+
+本项目所有底部浮层（`components/spec-drawer`、`pages-sub/editor-new/components/layer-drawer` / `text-sheet` / `stroke-sheet`）都是同一套壳：**自绘遮罩（常驻 DOM、只切显隐）+ NutUI `Popup overlay={false}`**（遮罩 `zIndex: 1001`、弹层 `1002`）。写遮罩必须遵守：
+
+- ⚠️ **尺寸只能用 `top/right/bottom/left`（工具类或 scss），绝对不要用 Tailwind 的 `inset-0`**：Tailwind 输出的是 `inset: 0rpx`，而**小程序 wxss 不认 `inset` 简写** → 遮罩退化成 0×0，`position: fixed` 还在但**完全挡不住点击**。2026-10-08 就是踩了这个：弹层开着还能点到底部 tab → 两个弹层同时打开 → 关掉上面那个时下面那个"闪一下"；顺带"点遮罩关闭"也一直是失效的。
+- 显隐用**内联 `display: visible ? 'block' : 'none'`**（最稳）。别依赖内联 `pointerEvents`（不保证被序列化），也不需要淡入淡出 —— NutUI 弹层本身就是即时 `display: none`，没有退场动画，遮罩跟着即时切才一致。
+- 遮罩上的 `onClick={onClose}` = 点遮罩关闭（尺寸修好后才真的生效）。
+- ⚠️ **滑入动画必须写在我们自己的「打开态类」上，并把 NutUI 自带的动画关掉（`<Popup transition='none'>`）**：
+  NutUI 的底部滑入是挂在 `-enter-active` 上的 **keyframes**（它**没有** `-enter` 规则），而元素**没有动画类时的静止位置就是"终态"** —— 小程序里 `display: block` 与动画类的添加**不在同一帧**，于是：
+  ① 第一帧元素以终态画出来（抽屉瞬间出现在最终位置）→ ② 第二帧动画类上来、keyframes 的 `from` 把它拉到屏幕外（看起来"瞬间关闭"）→ ③ 再动画回 `to`（"又正常展开"）。用户报的就是这个"抽屉闪一下"（2026-10-08）。
+  改法：`<Popup transition='none'>` + 在打开态类（`.text-sheet-visible` / `.layer-drawer-visible` / `.spec-drawer-visible`）上写
+  `animation: xxx-slide-in 0.3s both;` 配 `@keyframes xxx-slide-in { from { transform: translate3d(0,100%,0) } to { transform: translate3d(0,0,0) } }`
+  —— `from` 保证**首帧就在屏幕外**，不存在中间态；关闭时类被移除，下次打开动画重跑（`display:none → block` 也会让动画重新开始）。
+- 浮层之间**不存在"同时打开"的合法场景**：新增浮层入口时，打开之前先把其它浮层关掉，别只依赖遮罩挡住入口。
+
 ## 10. 代码规范
 
 ### 10.1 ESLint
@@ -700,8 +715,9 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **点整个屏幕的任意空白 = 失焦**（不只是线稿图范围内）：以上全部隐藏，并且**除「上传图片 / 图层 / ✓」外全部禁用**（工具行、X、刻度尺、右侧操作区），拖动、双指缩放、手柄一律无效 —— **必须先点图层重新获取焦点**。
 - 空白判定：`e.target.dataset.role` 为 `layer` / `handle` / `ui` 的不算空白；控件除了打 `data-role` 还要在回调里 `stopPropagation()`，否则点到控件内层节点会被判成"点空白"。
 - 拖动/双指松手后那一次 click 不算点空白（否则刚缩放完就失焦）。
-- **工具随选中图层类型双向切换**（不是提示，是直接改）：选中**文字**图层 → 切到「文字」（「字体 / 样式」只在文字工具下才有）；选中**图片**图层 → 工具若停在「文字」就退回「缩放」（图片没有字体/样式，不能让用户点到）。
+- **工具随选中图层类型双向切换**（不是提示，是直接改）：选中**文字**图层 → 切到「文字」（「字体 / 样式」只在文字工具下才有）；选中项**不是文字图层**（图片图层，**或没选中**）而工具停在「文字」→ 退回「缩放」（图片没有字体/样式，不能让用户点到）。
   - ⚠️ 判断依据是**图层类型变化**，不是 `activeLayer` 对象 —— 拖动、缩放、改文案都会让图层对象换新，拿对象做依赖会导致用户拖到一半工具自己跳。
+  - ⚠️ **「没选中」这一档不能少**（2026-10-08 修）：删掉最后一个文字图层（或删掉后选中落到 `null`）时工具必须退回「缩放」，否则「文字」tab 会**一直高亮**。原因是「文字」是唯一**失焦也保持可用**的 tab（`enabled = item.id === 'text' || focused`），其余三个 tab 失焦时 `enabled=false` 会自然失去高亮 —— 所以只有「文字」会露出"没有任何选中却还亮着"的状态。
   - 同类型内换图层**不重置**工具：文字图层上手动切到「缩放」不会被拉回去。
   - **「描边」对图片和文字图层都可用**（2026-09-30 需求变更：文字也要支持描边）—— 所以「文字图层 + 描边工具」这个组合现在**会**出现。点「描边」tab **直接弹出描边样式弹层**（和右侧操作区的「样式」是同一个功能），不再是"选中项变了才弹"。
 
@@ -713,9 +729,9 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - 文字虚线框比文字**大一圈内边距**（文字贴框太局促）；框的宽高来自"量尺节点"量出的真实文字尺寸。
 - **文字描边（2026-09-30 新增，app 没有这个能力）**：字段复用 `outlineColor` / `outlineWidth`（和图片同一套档位、同一个弹层），渲染用 `-webkit-text-stroke`（**跟着字形走** = 异形，矩形边框做不到）。**必须是"两层文字"**：描边层（留在文档流里、在下，字色也取描边色）+ 填充层（**绝对定位**、在上，只填字色）→ 由填充层盖住描边内侧那一半。⚠️ **不要用单层 + `paint-order: stroke fill`**：真机认、**微信开发者工具不认**，工具里整个字会被描边色糊掉（用户实测）。两层共用 `.edit-text` 的换行/居中规则，字形完全重合；量尺节点**不需要**同步（text-stroke 不改变布局盒）。
   - **宽度算式**：写进样式的 `-webkit-text-stroke-width` = `(outlineWidth × OUTLINE_WIDTH_SCALE + TEXT_STROKE_EXTRA_PX) × TEXT_STROKE_WIDTH_SCALE`
-    - `TEXT_STROKE_EXTRA_PX = 1`：**可见宽度 = `outlineWidth` + 1**。文字笔画本身只有 1~2px，不垫基准的话最细档（2）看不出来；但垫 2 又会显粗（用户实测"最细也挺粗"），故取 1（最细档可见约 3px）。只影响文字图层。
+    - `TEXT_STROKE_EXTRA_PX = 0`：**可见宽度严格等于 `outlineWidth`**（2026-10-08 用户要求"屏幕上量出来的就是档位值 0/2/4/6/8/10"，此前取 1 让最细档更明显，已推翻）。只在 `outlineWidth > 0` 时垫，0 档必须真是 0。
     - `TEXT_STROKE_WIDTH_SCALE = 2`：text-stroke 跨着字形轮廓画、内侧一半被填充层盖住 → 可见只有一半，×2 后可见宽度才等于上面那个值。**同 app 抠图描边的做法**（`strokeWidth = outlineWidth * 2`，注释："原图盖住内侧一半，故画两倍"）。
-  - 占位文案（还没输入内容时）不描边。
+  - **占位文案（还没输入内容时的「点击编辑文字」）和真文字一模一样地渲染**（2026-10-08 用户要求）：吃图层自己的 `color`、也照常描边，**不是**灰色提示文案 —— 它是"这段文字还没写内容"时的样子，所以默认色就跟着图层默认色 `#000000`（原来是灰的 `rgba(28,28,30,.35)`，已删除 `.edit-text--placeholder` 那个 class 与样式）。两层（描边层 + 填充层）渲染的都是 `layer.text || TEXT_PLACEHOLDER`，别只给填充层换成占位。
 - **文字弹层**（右侧面板点「字体」/「样式」打开，组件 `components/text-sheet/`）：
   - **弹层壳**：三个视图共用 **290 高**（`box-sizing: border-box` —— ⚠️ 项目没有全局 border-box reset，不加会变成 290+底部内边距）、标题 62 高、内容区左右 20 内边距。
   - **底部 X / ✓ 用绝对定位 `bottom: 38px`**（不是 `margin-top: auto`）：这样字体 / 样式 / 色板三个弹层的 footer 位置完全一致，也不会随内容多少漂。
@@ -744,7 +760,8 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **画布渲染（2026-09-30 已做，矩形版）**：所有图片图层**常显**（不看是否选中），`outlineWidth > 0` 才画，颜色 hex 直用 —— 这三条和 app 一致。具体行为：
   - **外描边**：整圈画在图片**外侧**，可见宽度 = `outlineWidth`（等价 app 的 SVG 口径：`Rect` 外扩 `strokeWidth/2` + 居中 stroke）。⚠️ app 的 iOS 分支是"边框内绘 + inset -w/2"，可见宽只有一半，**不要照抄 iOS 那条**。
   - **宽度写的是逻辑值，不乘 `transform.scale`**：app 里描边是"逻辑画布单位"，改图层尺寸是写 `width/height`，描边始终是那个逻辑常量 → 这边就取 `outlineWidth` px。校准系数是 `OUTLINE_WIDTH_SCALE`。⚠️ 但**视觉上描边仍会随图层等比放大** —— 描边元素套在图层那层 `transform: scale()` 里，CSS 会把边框一起缩放（描边∶内容 的比例不变）；app 是靠改元素 width/height 缩放、描边是绝对逻辑值，所以它放大后描边相对更细，**两边在这一点上不一样**。
-  - `IMAGE_STROKE_EXTRA_PX = 2`：**可见宽度 = `outlineWidth` + 2** —— 图片虽然本来就是外描边（可见 = `outlineWidth`），但最细档（2）在真机上还是看不出来（用户：文字的能看见了、图片的还看不到）。只在 `outlineWidth > 0` 时垫，0 档必须真是 0。口径统一在 `getImageOutlineWidth(layer)` 里，**壳内那条和壳外 30% 那条都走它**。
+  - `IMAGE_STROKE_EXTRA_PX = 0`：**可见宽度严格等于 `outlineWidth`**（2026-10-08 用户要求"屏幕上量出来的就是档位值 0/2/4/6/8/10"，此前取 2 让最细档更明显，已推翻）。只在 `outlineWidth > 0` 时垫，0 档必须真是 0。口径统一在 `getImageOutlineWidth(layer)` 里，**壳内那条和壳外 30% 那条都走它**。
+  - ⚠️ **"最细档（2）在手机上看不见"不要靠加基准解决**：描边宽度写的是 **inline style 的 `border: Npx`**，不过 postcss、`pxtransform` **不转 rpx**，固定整数 CSS px（dpr3 = 6 物理像素）任何手机都画得出来。✅ **2026-10-08 真机确认：基准归零后 2 档正常可见**，"2px 太细看不见"这个前提不成立。若以后再现"看不见"，排查方向（本次未复现）：① 默认描边色 `#FFFFFF` 画在浅色照片上看不出来；② 图片是**外描边**、落在 `.edit-workspace-canvas`（`overflow: hidden`）之外被裁，壳外补偿层 `.edit-photo-overflow-outline` 只有 `opacity: .3` → 贴边的照片 2px 描边可能等于没有（文字在画布内部不贴边，所以一直看得见 —— 对上过 2026-09-30"文字的能看见、图片的看不到"）。
   - **壳外 30% 那层（选中图层溢出壳面的部分）也要显示描边**：`.edit-photo-overflow-outline` ＝ 与 ghost 图片同样的 transform + `content-box + border` 的同一宽度描边，`opacity: 0.3`（与 ghost 一致）。
   - **描边弹层的颜色行必须处理好行高**：它的色块在 `ScrollView.text-sheet-colors-scroll`（`height: 22px`）里，色块是 `inline-flex` —— 容器要 `line-height: 0`、色块要 `vertical-align: top`，**不能用 `middle`**（middle 依赖字体 x-height，微信开发者工具里会把 22×22 的圆形色块往下推、底部被裁；真机看不出来）。
   - **圆角：全部取消，直角（2026-09-30 用户要求）**：虚线框 / 壳内图片本体 / 壳内描边 / 壳外 30% ghost / 壳外描边 —— **一律直角**，`FRAME_RADIUS` 常量与 `frameRadiusOf()` 都已删除。⚠️（历史：曾要求过"四层共用虚线框的 8px 圆角"，公式是 `FRAME_RADIUS / scale`，因为这几层都套在 `transform: scale()` 里、CSS 会把圆角一起放大；若以后要恢复圆角可直接照这个思路。）四层唯一的差异只剩壳外那两层 `opacity: 0.3`。
@@ -774,3 +791,36 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - 刻度尺是本页自己一套参数（401 根 / 4px 间距 / 缩放每倍频 100px / 旋转 1.25px 每度 / 0.1~10 倍），**不要照搬 editor-crop（那套是 201 根）**。
 - 右侧操作区语义：「复制」= 新图层 + 偏移 12/12 并选中；「置顶」= 移到数组末尾；「水平 / 垂直」= **镜像翻转**（flipX / flipY，不是转 180°）。
 - 导出/合成：工厂要求的 `2367×5000` 不可改，**小程序本地 Canvas 做不了**（iOS canvas 边长上限 4096、单张 backing store 47MB、峰值内存 150MB+）→ 必须走后端（或后端分块拼接）。
+
+### 15.8 前景图场景：背景同屏参照（2026-10-08）
+
+> 用户 2026-10-08："背景图跟前景图是两个独立的，所有的操作按钮都是独立负责当前的图层……切换到前景图的时候，我在设置不能影响背景图的功能"，并选定：编辑前景图时**同屏淡化显示背景图**当参照。
+
+- **操作隔离（本来就成立，别破坏）**：两个场景各一份图层（`layersByScene[tab]`），所有增删改都走 `updateLayers` → **只写当前场景**；选中项 / 虚线框 / 手柄 / 右侧操作面板 / 刻度尺 / 弹层取值全部从"当前场景 + 当前选中图层"派生。切场景只改 `tab` + 选中该场景最上层。
+- **显示不隔离**：切到前景图时，背景图图层仍**同屏显示在下面**，**默认淡化到 50%**（`BACKDROP_OPACITY`，同 app 的 `DIY_DEFAULT_DUAL_BACKGROUND_OPACITY`；可用左侧「背景透明」滑块实时调，见下）—— 否则在空白壳上摆前景图完全没法对位。前景层在上，中间没有任何夹层（磁环/线稿图在本项目里是画在最上层的线稿图）。
+- 参照层**只读**：外层 `.edit-scene-backdrop`（铺满画布同尺寸 + `pointer-events: none`），里面的图层**不带 `data-role` / `data-layer-id`** → 点它等于点空白（取消选中），永远不会被选中、不参与手势。
+- 参照层渲染**复用当前场景那套 JSX**（`index.tsx` 的 `renderLayer(layer, interactive)`）—— 图片外描边、文字两层描边这些口径只维护一份。
+- 画布的显隐条件从「当前场景有没有图层」改成「**当前场景有图层 或 有背景参照层**」（`hasCanvasContent`，管预览图 / 线稿图 / 壳型圆角）：前景图场景为空时显示「线稿图 + 50% 背景」而不是空态预览图（`icon_edit_img`）。⚠️ `hasLayers`（= 当前场景有图层）语义不变，**仍管禁用态**（工具行 / 刻度尺 / 图层 / 手势）—— **只把「✓」除外**（改用 `canConfirm`，见 15.9）。
+- **左侧「背景透明」滑块**（2026-10-08 新增，**只在前景图场景渲染**）：`position: fixed; left: 20px; top: 50%` + 垂直居中，纵向 flex、各元素都以**轨道轴线**水平居中（量过设计图：图标/文案/轨道/百分比的中轴在同一条线上）。自上而下：12×12 的 `icon_edit_hint.svg` → 文案 → 轨道 → 百分比，间距 6 / 9 / 6（量自设计图）。
+  - 文案是**两行**（「背景」/「透明」——字符串里带一个换行符，配 `white-space: pre-wrap` 才保留；设计图就是两行，别改成一行）；文案与百分比同规格 **10px / `line-height: 14px` / `#222`**。
+    - ⚠️ **整列必须固定列宽（`.edit-backdrop { width: 20px }`）、百分比文字固定 `width: 24px` + `text-align: center`**：不固定的话列宽 = 最宽子元素，百分比从「50%」变「100%」（多一位、宽约 5px）时整列被撑宽，而 `left: 20px` 固定 → **整列往右挤一下**（2026-10-08 用户报的）。固定后超宽文字只是以列中心**对称溢出**，其它元素纹丝不动。
+  - 轨道分两层：**视觉条** `.edit-backdrop-bar` = 4×140、`#D9D9D9`、`border-radius: 4px`；**外层 `.edit-backdrop-track` 是 20 宽的命中区**（轨道只有 4px 宽，直接拿它当热区按不住），⚠️ **命中区高度必须与视觉条一致**，否则换算出来的值不准。
+  - 已选段 `.edit-backdrop-fill`：`bottom: 0` + `height: 值×100%` + `#262629`；把手 `.edit-backdrop-dot`：8×8、白底、`1PX #222` 边框（`box-sizing: border-box`）、`bottom: 值×100%` + `translate(-50%, 50%)`（把自身中心对到比例位置）。
+  - **语义：值就是参照层的 `opacity`**（1 = 背景原样），滑块显示的百分比 = 值 × 100 —— 所以默认 0.5 显示「50%」，与 app 的 `backgroundOpacity` 同口径（**不是**"越透明数字越大"）。⚠️ **下限 10%**（`BACKDROP_OPACITY_MIN = 0.1`，用户 2026-10-08：不能把背景压到完全看不见）—— 拖到底会停在 10%，把手/已选段/百分比都按这个值算。
+  - 交互：`onTouchStart` / `onTouchMove` 共用 `handleBackdropTouch`（绝对定位，不需要拖动基准点）：`clamp((rect.bottom - y) / rect.height, 0, 1)`。轨道位置在切到前景图后用 `createSelectorQuery` 量（30ms + 400ms 各一次，同 stroke-sheet）；容器要 `catchMove` + touch/click 都 `stopPropagation`（否则这一下会被判成"点空白"而取消选中）。
+- **磁环线稿**（2026-10-08，**只在前景图场景**渲染）：首页选了「有磁吸」（`selection.magnet === 'magnetic'`）**且**该机型有素材时才出现，位置**夹在背景参照层与前景图层之间** —— app 的语义原文是"磁环线稿显示在背景图和前景图之间"（接口字段 **`modelRingImg`** → app 的 `caseRingImageUri`，app 的显示条件还多一条"材质是 mag-safe"）。⚠️ **背景图场景不显示**（用户 2026-10-08 明确）。
+  - 素材是**整张画布、与机型线稿图同坐标系**（用户确认按这个给图）→ 渲染时直接按 `layout` 的宽高铺满、`left/top: 0`，**不需要任何定位**（摄像头位置不用管）。
+  - 素材位：`src/assets/edit/models/<机型id>-ring.png`，在 `model-art.ts` 的 `ModelArt.ringSrc` 里按机型配；**当前是两个 2×2 全透明占位文件** —— 真图**覆盖同名文件即生效、不用改代码**（会从"内联 data URL"变成独立资源，都正常）。
+  - 纯视觉层：`pointer-events: none`，不参与点选/手势；**不跟左侧「背景透明」滑杆淡化**（滑杆只管背景参照层）。
+- 本次**未做**：前景图 ✓ 走到"提交制作"这步仍是占位 toast（`前景图保存开发中`）；滑块的透明度**不持久化**（离开页面就回默认 0.5）。
+- 背景参照层里的**文字图层**用的是它在背景场景里已经量好并回写过的 `base`，不重新量（量尺只服务当前选中图层）。
+
+### 15.9 前景图缺失确认弹窗（2026-10-08）
+
+- **背景图 ✓** 要求当前场景有图层（`!hasLayers` 时按钮本来就是禁用态）；**前景图 ✓ 常驻可点** —— 用户 2026-10-08："前景图的底部对号默认没图片也是可以点击的，点击弹窗"。判据是 `canConfirm = hasLayers || tab === 'fg'`（视图的 `onClick` 与 `disabledCls` 都改用它）。
+- 前景图**没图层**点 ✓ → 弹「前景图缺失」确认弹窗（组件 `components/missing-foreground-dialog/`，同 app 的 `DiyMissingForegroundDialog`）；**有图层**点 ✓ → 仍是占位 toast（提交制作未做）。
+- 弹窗尺寸/颜色**以 `components/missing-foreground-dialog/index.scss` 为准**：初版是 2026-10-08 用 `tools/png-measure.mjs` 量用户的设计图得到的（标尺 = 卡片宽 300 → 缩放比 ≈ 1.307），**用户当天就自己手调了一轮**，当前值 = 卡片 300 宽 / `padding: 20px` / 圆角 **8** / 白底；标题 18px `#1E1E1E` + `icon_edit_warn.svg` **20×20**（间距 10，✕ 用 `margin-right: auto` 顶到最右）；正文 14px `rgba(30,30,30,.5)` + `margin: 12px 0 20px`（**原来的 flex `gap: 20px` 被用户去掉了**，靠这个 margin 撑纵向间距）；右下两个 **68×38 胶囊**（radius 19、文字 14px、间距 16）—— 取消 = 白底 + 3PX `#E5E5E5` 描边 + `#1E1E1E` 字，确认 = `#262628` 底 + 白字（文字色由按钮 `color` 继承，别在子 `Text` 里写死）；遮罩 `rgba(0,0,0,.5)`，`z-index: 1004`（盖住底部文字输入条 1003 / 图层抽屉 1002 / TabBar 999）。⚠️ **不要按设计图量出来的旧值（圆角 16 / 正文 `#8E8E8E` / 69×38 / 2PX / gap）改回去** —— 同 spec-drawer 那条惯例。
+- ⚠️ **点遮罩不关闭**：出口只有 ✕ / 取消 / 确认（用户没要求点遮罩关，确认类弹窗避免误触）。
+- ⚠️ **边框要写大写 `PX`**（当前 `3PX`）：本项目的既有惯例 = 大写 `PX` 是"固定整数 CSS px、不被 pxtransform 转 rpx"（rpx 会落在小数设备像素上，Android 上细线/边框会画得更细更淡）。prettier 会把单位小写化，所以 scss 里必须写成声明上一行 `/* prettier-ignore */` 再写 `border: 3PX solid #e5e5e5` —— 已实测：`prettier --check` 通过，产物 wxss 里 `PX` 保持原样、没有被转成 rpx。
+- 实现是**自绘的 fixed 遮罩 + 卡片**（`return null` 控制显隐、无动画），没有用 NutUI Popup —— 居中确认框用不上抽屉那套常驻挂载/动画。
+- 状态在 `index.logic.ts`：`missingDialogVisible` / `handleMissingDialogClose` / `handleMissingDialogConfirm`（「确认」目前只给占位 toast，等提交制作接上再改这里）。

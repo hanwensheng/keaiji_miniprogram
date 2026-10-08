@@ -13,12 +13,29 @@
 
 /* 三个视图共用同一高度 290（内容不一样高，不锁高度切视图弹层会跳）；
    ⚠️ 必须 border-box：项目没有全局 border-box reset，不加的话这里还有 38 的底部内边距，
-   实际会变成 290 + 38 = 328 高 */
+   实际会变成 290 + 38 = 328 高
+
+   ⚠️ **滑入动画写在这里，不要用 NutUI Popup 自带的**（Popup 上已传 `transition='none'`）：
+   NutUI 的动画是挂在 `-enter-active` 类上的 keyframes，而元素在**没有动画类时**的静止位置就是"终态"——
+   小程序里 `display: block` 会先落地一帧（抽屉先在最终位置画出来），下一帧动画类才上来把它拉到屏幕外，
+   看起来就是"抽屉先闪一下、瞬间收起又展开"（2026-10-08 用户报的）。
+   挂在打开态类上、由 `from` 保证**首帧就在屏幕外**，就不存在这个中间态；关掉时 class 被移除，
+   下次打开动画会重新播（display:none → block 也会让动画重跑）。 */
 .text-sheet-visible {
   display: flex !important;
   flex-direction: column;
   box-sizing: border-box;
   height: 290px;
+  animation: text-sheet-slide-in 0.3s both;
+}
+
+@keyframes text-sheet-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 /* 表头：高 62，标题左对齐 */

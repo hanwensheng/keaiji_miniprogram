@@ -92,15 +92,16 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
 
   return (
     <>
-      {/* 自定义遮罩：始终存在于 DOM 中，仅通过 opacity 控制显示/隐藏，避免 DOM 增删导致的闪烁 */}
+      {/* 自定义遮罩：铺满全屏、常驻 DOM（只切 display，不增删节点）
+          ⚠️ **不能写 Tailwind 的 `inset-0`** —— 小程序 wxss 不认 `inset` 简写，遮罩会退化成 0×0、
+          挡不住任何点击（会让"点遮罩关闭"失效、也能点到背后的东西）。
+          用 display 显隐（比 pointerEvents 稳），`top/right/bottom/left` 四个工具类都要写。 */}
       <View
-        className='fixed inset-0'
+        className='fixed top-0 right-0 bottom-0 left-0'
         style={{
           zIndex: 1001,
           backgroundColor: 'rgba(0,0,0,0.5)',
-          opacity: visible ? 1 : 0,
-          pointerEvents: visible ? 'auto' : 'none',
-          transition: 'opacity 0.3s',
+          display: visible ? 'block' : 'none',
         }}
         onClick={onClose}
       />
@@ -115,6 +116,9 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
         className={`spec-drawer${visible ? ' spec-drawer-visible' : ''}`}
         style={{ backgroundColor: '#F2F2F2' }}
         zIndex={1002}
+        /* ⚠️ 关掉 NutUI 自带的滑入动画（它在 `-enter-active` 的 keyframes 上，小程序里会先渲染一帧终态
+           → 抽屉"闪一下、瞬间收起又展开"）；滑入动画由 .spec-drawer-visible 提供，见 index.scss */
+        transition='none'
       >
         <View className='spec-drawer-header'>
           <Text className='spec-drawer-title'>选择规格</Text>

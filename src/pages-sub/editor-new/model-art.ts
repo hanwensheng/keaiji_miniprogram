@@ -1,5 +1,10 @@
 import ArtApple17Pro from '@/assets/edit/models/apple-17-pro.png';
 import ArtHuaweiMate70ProPlus from '@/assets/edit/models/huawei-mate-70-pro-plus.png';
+// 磁环线稿（带磁吸规格用）：**整张画布、与机型线稿同坐标系**（用户 2026-10-08）
+// ⚠️ 目前这两个文件是 **2×2 的全透明占位图** —— 真图到位后**直接覆盖同名文件即可**（代码不用改）；
+//    以后走机型接口 `modelRingImg`（app 里对应 `caseRingImageUri`）。
+import RingApple17Pro from '@/assets/edit/models/apple-17-pro-ring.png';
+import RingHuaweiMate70ProPlus from '@/assets/edit/models/huawei-mate-70-pro-plus-ring.png';
 
 /** 工作区展示高度（设计稿 px，用户 2026-09-28 定的），宽度按线稿图比例自适应 */
 export const WORKSPACE_HEIGHT = 430;
@@ -12,6 +17,15 @@ export interface ModelArt {
   /** 线稿图原始宽高（壳体贴合画布） */
   w: number;
   h: number;
+  /**
+   * 磁环线稿（**仅"有磁吸"规格**、且**只在前景图场景**渲染）
+   *
+   * 用户 2026-10-08：素材是"整张画布的线稿"、与 `src`（机型线稿图）**同尺寸同坐标系**，
+   * 所以渲染时按 `layout` 的宽高铺满就行、**不需要任何定位**（摄像头位置不用管）。
+   * TODO(接口)：走机型字段 `modelRingImg`；本地按机型放 `src/assets/edit/models/<机型id>-ring.png`。
+   * ⚠️ 现在是 2×2 全透明占位，真图覆盖同名文件即生效。
+   */
+  ringSrc?: string;
   /**
    * 壳体圆角（原图像素）——**按 45° 对角线量出来的等效圆角**，不是切线点的值
    *
@@ -32,9 +46,16 @@ export interface ModelArt {
  */
 export const MODEL_ARTS: ModelArt[] = [
   // 对角线交点 d≈12.5 → R≈42.7，再 +3 安全余量（盖住超椭圆/圆形的差值 + 抗锯齿）
-  { id: 'apple-17-pro', src: ArtApple17Pro, w: 243, h: 500, radius: 46 },
+  { id: 'apple-17-pro', src: ArtApple17Pro, ringSrc: RingApple17Pro, w: 243, h: 500, radius: 46 },
   // 对角线交点 d≈8 → R≈27.3，同样 +3
-  { id: 'huawei-mate-70-pro-plus', src: ArtHuaweiMate70ProPlus, w: 244, h: 500, radius: 30 },
+  {
+    id: 'huawei-mate-70-pro-plus',
+    src: ArtHuaweiMate70ProPlus,
+    ringSrc: RingHuaweiMate70ProPlus,
+    w: 244,
+    h: 500,
+    radius: 30,
+  },
 ];
 
 /** 取机型线稿图；命中不了时退化成第一张（接口就绪前本地只有 iPhone 17 Pro / Mate 70 Pro+） */

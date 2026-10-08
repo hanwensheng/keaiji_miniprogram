@@ -175,20 +175,25 @@ export default function TextSheet({
   /** 色板的 hsv（拖动中独立维护，✓ 时才并回草稿） */
   const [picker, setPicker] = useState(() => hexToHsv(value.color));
 
-  /** 只在**打开那一瞬间**重置草稿与视图（不能每次 render 都重置，否则拖到一半会被冲掉） */
-  const openedRef = useRef(false);
-  useEffect(() => {
-    if (!visible) {
-      openedRef.current = false;
-      return;
+  /**
+   * 打开那一瞬间重置视图 + 草稿
+   *
+   * ⚠️ **必须写在渲染期（"props 变化时就地调整 state"，React 官方模式），不能放进 `useEffect`**：
+   * effect 在 paint 之后才跑，弹层打开的首帧会先按**上一次**的 `mode` / `draft` / `picker` 渲染出来，
+   * 下一帧才跳到该显示的视图 —— 表现就是"在字体/样式/描边之间切换时，前一个抽屉的内容闪一下"
+   * （2026-10-08 用户报的）。渲染期 setState 会让 React 立刻用新值重渲染，**中间态不会提交到屏幕**。
+   * ⚠️ 只在 `visible` 由 false 变 true 那一次重置（不能每次 render 都重置，否则拖到一半会被冲掉）。
+   */
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) {
+      setMode(openMode);
+      // 打开时按"图层当前的色不在预设里"推导自定义色（和 app 的 openColor 一致）
+      setDraft({ ...value, customColor: isPresetColor(value.color) ? undefined : value.color });
+      setPicker(hexToHsv(value.color));
     }
-    if (openedRef.current) return;
-    openedRef.current = true;
-    setMode(openMode);
-    // 打开时按"图层当前的色不在预设里"推导自定义色（和 app 的 openColor 一致）
-    setDraft({ ...value, customColor: isPresetColor(value.color) ? undefined : value.color });
-    setPicker(hexToHsv(value.color));
-  }, [visible, openMode, value]);
+  }
 
   /**
    * 量三个可拖区域的位置尺寸（视图切换后要重新量）
@@ -454,25 +459,31 @@ export default function TextSheet({
   return (
     // 掐断冒泡：弹层里的点击不该被编辑页的「点空白失焦」接走（否则选中的图层会掉）
     <View onClick={(e) => e.stopPropagation()}>
-      {/* 自定义遮罩：常驻 DOM 只切 opacity/pointerEvents，避免增删节点闪烁 */}
+      {/* 自定义遮罩：铺满全屏、常驻 DOM（只切 display，不增删节点）
+          ⚠️ **不能写 Tailwind 的 `inset-0`** —— 小程序 wxss 不认 `inset` 简写，遮罩会退化成 0×0、
+          挡不住任何点击（曾导致"弹层开着还能点底部 tab → 两个弹层叠在一起，关掉上面那个时下面那个闪一下"）。
+          用 display 显隐（比 pointerEvents 稳），`top/right/bottom/left` 四个工具类都要写。 */}
       <View
-        className='fixed inset-0'
+        className='fixed top-0 right-0 bottom-0 left-0'
         style={{
           zIndex: 1001,
           backgroundColor: 'rgba(0,0,0,0.5)',
-          opacity: visible ? 1 : 0,
-          pointerEvents: visible ? 'auto' : 'none',
-          transition: 'opacity 0.3s',
+          display: visible ? 'block' : 'none',
         }}
         onClick={onClose}
       />
 
+      {/* 弹层本体：⚠️ `transition='none'` 关掉 NutUI 自带的滑入动画 —— 它的动画挂在 `-enter-active`
+          的 keyframes 上，而元素**没有动画类时**的静止位置就是终态，小程序里 `display: block` 会先落地一帧
+          （抽屉先在最终位置画出来），下一帧动画才把它拉到屏幕外 → 看起来"闪一下、瞬间收起又展开"
+          （2026-10-08 用户报的）。滑入动画改成写在 `.text-sheet-visible` 上（`text-sheet-slide-in`），见 index.scss。 */}
       <Popup
         visible={visible}
         position='bottom'
         onClose={handleCancel}
         round
         overlay={false}
+        transition='none'
         className={`text-sheet${visible ? ' text-sheet-visible' : ''}`}
         style={{ backgroundColor: '#ffffff' }}
         zIndex={1002}

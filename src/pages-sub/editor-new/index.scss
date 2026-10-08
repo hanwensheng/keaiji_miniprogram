@@ -89,6 +89,115 @@
   /* 宽/高/圆角由逻辑按机型线稿图算（高固定 430，宽与圆角按比例） */
 }
 
+/* 前景图场景左侧的「背景透明」滑块：贴屏幕左边 20px、垂直居中
+   （规格量自用户 2026-10-08 的设计图：轨道 4×140、已选段 #262629、把手 8×8 白底 1PX #222、
+   文案 10px/14px #222；图标 12×12。各元素都以轨道轴线水平居中） */
+.edit-backdrop {
+  position: fixed;
+  left: 20px;
+  top: 50%;
+  /* 与右侧操作区同层（.edit-panel 也是 10） */
+  z-index: 10;
+  display: flex;
+  /* ⚠️ **必须固定列宽**：不写的话列宽 = 最宽子元素，百分比从「50%」变「100%」（多一位、宽约 5px）时
+     整列会被撑宽，而 left 固定 20 → 整列往右挤一下（用户 2026-10-08 报的）。
+     固定成 20（= 文案「背景」两字宽）后，超宽的百分比只是以列中心**对称溢出**，其它元素纹丝不动。 */
+  width: 20px;
+  transform: translateY(-50%);
+  flex-direction: column;
+  align-items: center;
+}
+
+.edit-backdrop-hint {
+  width: 12px;
+  height: 12px;
+}
+
+.edit-backdrop-label {
+  margin-top: 5px;
+  /* 文案里带换行（「背景」/「透明」两行，同设计图）+ pre-wrap 保留 —— 别改成一行 */
+  white-space: pre-wrap;
+  text-align: center;
+  font-size: 10px;
+  line-height: 14px;
+  color: #222222;
+}
+
+/* 命中区：轨道只有 4px 宽，这里给足 20px 好按住；**高度必须与轨道一致**，换算才准 */
+.edit-backdrop-track {
+  display: flex;
+  width: 20px;
+  height: 140px;
+  margin-top: 10px;
+  justify-content: center;
+}
+
+.edit-backdrop-bar {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  border-radius: 4px;
+  background: #d9d9d9;
+}
+
+/* 已选段：从轨道**底部**往上长，高度 = 不透明度比例（把手就在它的顶端） */
+.edit-backdrop-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: #262629;
+}
+
+/* 把手：bottom = 比例（相对轨道底），translate 把它自己的中心对到那个位置上 */
+.edit-backdrop-dot {
+  position: absolute;
+  left: 50%;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: translate(-50%, 50%);
+  /* prettier-ignore */
+  border: 1PX solid #222222;
+}
+
+.edit-backdrop-value {
+  margin-top: 8px;
+  /* 固定 24px（够放三位数的「100%」）+ 居中：比列宽多出的部分左右对称溢出，
+     所以「10%」~「100%」之间切换时文字位置和列宽都不变（见 .edit-backdrop 的注释） */
+  width: 24px;
+  text-align: center;
+  font-size: 10px;
+  line-height: 14px;
+  color: #222222;
+}
+
+/* 磁环线稿（带磁吸规格、且**只在前景图场景**）：整张画布尺寸、与机型线稿图**同坐标系**
+   （left/top:0 → 渲染时按 layout 宽高铺满即可，不需要定位），夹在**背景参照层与前景图层之间**。
+   纯视觉层：`pointer-events: none`（不参与点选/手势），也不跟左侧「背景透明」滑杆淡化。 */
+.edit-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* 前景图场景的**背景参照层**（用户 2026-10-08）：整层铺满画布，好让里面的图层沿用同一套
+   `left:50%; top:50%` 定位（换个容器也不会偏）；不透明度由逻辑给
+   （`backdropOpacity` 状态，默认 `BACKDROP_OPACITY` = 0.5，左侧「背景透明」滑块可调）。
+   `pointer-events: none` = 只作视觉参照：点不到里面的图层，它也就永远不会被选中。 */
+.edit-scene-backdrop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* 图片图层（可拖拽 / 缩放 / 旋转） */
 .edit-photo {
   position: absolute;
@@ -229,11 +338,6 @@
   left: 0;
   right: 0;
   top: 0;
-}
-
-/* 还没输入内容：显示「点击编辑文字」占位（灰） */
-.edit-text--placeholder {
-  color: rgba(28, 28, 30, 0.35);
 }
 
 /* 量尺容器：宽度约束必须和画布上的文字**完全一致**，否则量出来的是不折行的单行宽度 */

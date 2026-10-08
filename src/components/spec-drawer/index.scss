@@ -18,9 +18,23 @@
   }
 }
 
+/* ⚠️ 滑入动画写在这里、不要用 NutUI Popup 自带的（Popup 上已传 `transition='none'`）：
+   NutUI 的动画挂在 `-enter-active` 上，而元素无动画类时的静止位置就是终态 —— 小程序里 `display: block`
+   会先落地一帧（抽屉先在最终位置画出来），下一帧才被动画拉到屏幕外 → "闪一下、瞬间收起又展开"。
+   挂在打开态类上、由 `from` 保证首帧就在屏幕外，就没有中间态。详见 editor-new/components/text-sheet/index.scss。 */
 .spec-drawer-visible {
   display: flex !important;
   flex-direction: column;
+  animation: spec-drawer-slide-in 0.3s both;
+}
+
+@keyframes spec-drawer-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 /* 标题行：高 64，文字左对齐 */

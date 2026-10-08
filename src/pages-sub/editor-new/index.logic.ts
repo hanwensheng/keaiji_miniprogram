@@ -295,6 +295,24 @@ export const TEXT_WEIGHT_DEFAULT = 400;
  * 注意是**按场景**算：背景图 / 前景图各自最多 20 个（它们是两份独立的设计）
  */
 export const MAX_LAYERS = 20;
+/**
+ * 前景图场景里**背景参照层**不透明度的**默认值**（同 app 的 `DIY_DEFAULT_DUAL_BACKGROUND_OPACITY`）
+ *
+ * 用户 2026-10-08：切到前景图时背景图要**同屏显示在下面**当参照（否则在空白壳上摆前景完全没法对位），
+ * 淡化到 50% 让前景更醒目；参照层只读、不可点选。
+ * 现在它只是**初值** —— 前景图左侧那个「背景透明」滑块（`backdropOpacity`）可以改，
+ * 范围是 `BACKDROP_OPACITY_MIN`(0.1) ~ 1。
+ */
+export const BACKDROP_OPACITY = 0.5;
+/**
+ * 「背景透明」滑块的**最低值 10%**（用户 2026-10-08：不能把背景压到看不见）
+ *
+ * 值就是背景参照层的 `opacity`，所以 0.1 = 背景最淡也保留一成的可见度；滑块的把手、已选段、
+ * 显示的百分比全都由这个值算，拉到最低会停在 10% 这一档（不会贴到轨道底端）。
+ */
+export const BACKDROP_OPACITY_MIN = 0.1;
+/** 「背景透明」滑块的**轨道** id（拖动时用它量屏幕位置，见 `backdropRectRef`） */
+export const BACKDROP_TRACK_ID = 'edit-backdrop-track';
 /** 量文字尺寸用的节点 id（虚线框要贴合文字，必须量真实宽高） */
 export const TEXT_MEASURE_ID = 'edit-text-measure';
 // 注：这里原来有 `FRAME_RADIUS = 8`（虚线框圆角），2026-09-30 用户要求
@@ -364,8 +382,36 @@ export function useEditorNewLogic() {
 
   /** 当前场景的图层（数组顺序 = 从下到上） */
   const layers = layersByScene[tab];
-  /** 当前场景有没有图层：工作区、线稿图、图层抽屉、✓ 等按它显隐/启用 */
+  /** 当前场景有没有图层：工作区、图层抽屉、✓、禁用态、手势等按它算（**语义不变**） */
   const hasLayers = layers.length > 0;
+  /**
+   * 前景图场景下、同屏显示在下面的**背景参照层**（背景图场景时为空）
+   *
+   * 用户 2026-10-08：切到前景图时背景图仍要在画布上看得见（淡化 `BACKDROP_OPACITY`）当参照。
+   * 只读：渲染时不带 `data-role`，外层 `pointer-events: none` → 点不到、选不中、不参与手势。
+   */
+  const backdropLayers = tab === 'fg' ? layersByScene.bg : [];
+  /**
+   * 画布上有没有东西可显示（当前场景图层 **或** 背景参照层）——
+   * 预览图 / 线稿图 / 壳型圆角按它算。
+   * ⚠️ 和 `hasLayers` 不是一个语义：`hasLayers` 管的是**禁用态**，这个只管**视觉**。
+   */
+  const hasCanvasContent = hasLayers || backdropLayers.length > 0;
+  /**
+   * 底部「✓」能不能点（用户 2026-10-08）：**背景图**要求先有图层（没东西可下一步）；
+   * **前景图常驻可点** —— 没图层也能点，点了弹「前景图缺失」确认弹窗
+   * （app 的 `DiyMissingForegroundDialog` 同款，比"纯透明前景"的弱提示更明确）。
+   */
+  const canConfirm = hasLayers || tab === 'fg';
+  /**
+   * 磁环线稿（首页选了「有磁吸」**且**该机型有素材时才有值）
+   *
+   * 用户 2026-10-08：**只在前景图场景**渲染，位置夹在**背景参照层与前景图层之间**
+   * （app 的语义原文："磁环线稿显示在背景图和前景图之间"）；素材与机型线稿**同坐标系**，
+   * 所以渲染时按 `layout` 的宽高铺满即可、不需要定位。⚠️ 背景图场景**不显示**（用户确认）。
+   * TODO(接口)：素材以后走机型字段 `modelRingImg`（见 `model-art.ts`）。
+   */
+  const ringSrc = tab === 'fg' && selection?.magnet === 'magnetic' ? art.ringSrc : undefined;
   /** 前景图能不能用：必须先有背景图（app 的流程也是先做背景图再做前景图） */
   const canUseForeground = layersByScene.bg.length > 0;
   /** 当前选中的图层 */
@@ -499,7 +545,11 @@ export function useEditorNewLogic() {
    * 焦点换到**另一种类型**的图层时，底部工具跟着类型走（双向）
    *
    * - 选中**文字**图层 → 切到「文字」：「字体 / 样式」这两个右侧操作项只在文字工具下才有
-   * - 选中**图片**图层 → 工具若停在「文字」就退回「缩放」（图片没有字体/样式，不能让用户点到）
+   * - 选中项**不是文字图层**（图片图层 **或没选中**）而工具停在「文字」→ 退回「缩放」
+   *   ⚠️「没选中」这一档不能少（用户 2026-10-08 报的 bug）：删掉最后一个文字图层后选中变 `null`，
+   *   工具若不退回，「文字」tab 会**一直高亮** —— 它是唯一**失焦也保持可用**的 tab
+   *   （`enabled = item.id === 'text' || focused`），其余三个 tab 失焦时 `enabled=false`、
+   *   高亮自然消失，所以只有「文字」会露出"没有任何选中却还亮着"的状态。
    *
    * ⚠️ 判断的是**类型变化**（`activeLayerType`），不是 `activeLayer` 对象：
    * 拖动、缩放、改文案都会让图层对象换新，用对象做依赖会导致用户拖一半工具自己跳掉。
@@ -510,7 +560,7 @@ export function useEditorNewLogic() {
     if (activeLayerType === lastLayerTypeRef.current) return;
     lastLayerTypeRef.current = activeLayerType;
     if (activeLayerType === 'text') setTool('text');
-    else if (activeLayerType === 'image' && tool === 'text') setTool('zoom');
+    else if (tool === 'text') setTool('zoom');
   }, [activeLayerType, tool]);
 
   const panelItems = PANEL_BY_TOOL[tool];
@@ -1111,13 +1161,82 @@ export function useEditorNewLogic() {
     rulerDrag.current.dragging = false;
   }, []);
 
+  // ========== 背景透明度滑块（只在**前景图**场景出现） ==========
+
+  /**
+   * 背景参照层的不透明度（`BACKDROP_OPACITY_MIN` ~ 1；1 = 背景原样）
+   *
+   * 用户 2026-10-08：前景图左侧放一个竖向滑块控制它（设计图规格见 `CLAUDE.md` 15.8）。
+   * 滑块上显示的百分比就是这个值 ——「50%」= 背景淡化到 50%，与 app 的 `backgroundOpacity` 同口径。
+   * 下限是 10%（`BACKDROP_OPACITY_MIN`）：用户要求不能把背景压到完全看不见。
+   */
+  const [backdropOpacity, setBackdropOpacity] = useState(BACKDROP_OPACITY);
+
+  /** 轨道的屏幕位置尺寸（触摸点换算成比例要用；量不到就这一下不动） */
+  const backdropRectRef = useRef<any>(null);
+
+  // 切到前景图后量一次（真机/模拟器上布局落定要时间，早、晚各量一次 —— 同 stroke-sheet 的取尺做法）
+  useEffect(() => {
+    if (tab !== 'fg') return;
+    const measure = () => {
+      Taro.createSelectorQuery()
+        .select(`#${BACKDROP_TRACK_ID}`)
+        .boundingClientRect()
+        .exec((res: any[]) => {
+          backdropRectRef.current = res?.[0] || null;
+        });
+    };
+    const early = setTimeout(measure, 30);
+    const settled = setTimeout(measure, 400);
+    return () => {
+      clearTimeout(early);
+      clearTimeout(settled);
+    };
+  }, [tab]);
+
+  /**
+   * 点 / 拖滑块：把触摸点换成**距轨道底部的高度比例**直接写进 `backdropOpacity`
+   * （是绝对值定位、不需要拖动基准点，所以 start / move 共用这一个 handler）
+   */
+  const handleBackdropTouch = useCallback((e: any) => {
+    // 阻止冒泡：否则这一下会被当成"点空白"取消选中，也可能带着画布里的图层一起动
+    e.stopPropagation();
+    const rect = backdropRectRef.current;
+    const touch = e.touches?.[0];
+    if (!rect?.height || !touch) return;
+    const y = touch.clientY ?? touch.y;
+    setBackdropOpacity(clamp((rect.bottom - y) / rect.height, BACKDROP_OPACITY_MIN, 1));
+  }, []);
+
   // ========== 底部按钮 ==========
 
-  /** ✓：背景图点确认 → 切到前景图；失焦也能点，当前场景没图层才拦 */
+  /** 「前景图缺失」确认弹窗的显隐（前景图没图层时点 ✓ 弹出；组件见 components/missing-foreground-dialog） */
+  const [missingDialogVisible, setMissingDialogVisible] = useState(false);
+
+  const handleMissingDialogClose = useCallback(() => setMissingDialogVisible(false), []);
+
+  /**
+   * 弹窗点「确认」= 允许前景图留空继续制作
+   * ⚠️ 提交制作还没做（用户 2026-10-08 选的是「✓ 仍先占位」），所以这里仍只给占位提示
+   */
+  const handleMissingDialogConfirm = useCallback(() => {
+    setMissingDialogVisible(false);
+    Taro.showToast({ title: '前景图保存开发中', icon: 'none' });
+  }, []);
+
+  /**
+   * ✓（失焦也能点，见 `canConfirm`）：
+   * - 背景图：有图层 → 切到前景图；没图层不响应（按钮本来就是禁用态）
+   * - 前景图：没图层 → 弹「前景图缺失」确认弹窗；有图层 → 占位提示（提交制作未做）
+   */
   const handleConfirm = useCallback(() => {
-    if (!hasLayers) return;
     if (tab === 'bg') {
+      if (!hasLayers) return;
       handleTabClick('fg');
+      return;
+    }
+    if (!hasLayers) {
+      setMissingDialogVisible(true);
       return;
     }
     Taro.showToast({ title: '前景图保存开发中', icon: 'none' });
@@ -1210,6 +1329,11 @@ export function useEditorNewLogic() {
     frameSize,
     frameReady,
     hasLayers,
+    backdropLayers,
+    backdropOpacity,
+    hasCanvasContent,
+    canConfirm,
+    ringSrc,
     canUseForeground,
     focused,
     handleStageTap,
@@ -1225,6 +1349,7 @@ export function useEditorNewLogic() {
     handleRulerTouchStart,
     handleRulerTouchMove,
     handleRulerTouchEnd,
+    handleBackdropTouch,
     onTouchStart,
     onTouchMove,
     onTouchEnd,
@@ -1233,6 +1358,9 @@ export function useEditorNewLogic() {
     onRotateHandleStart,
     onRotateHandleMove,
     handleConfirm,
+    missingDialogVisible,
+    handleMissingDialogClose,
+    handleMissingDialogConfirm,
     handleDeleteLayer,
     handleLayerClick,
     layerDrawerVisible,
