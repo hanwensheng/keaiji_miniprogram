@@ -372,9 +372,9 @@ export default function EditorNew() {
                    *
                    * ⚠️ 为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认**，
                    * 单层时整个字会被描边色糊掉（实测）。两层方案任何渲染器都对。
-                   * 宽度：`outlineWidth + TEXT_STROKE_EXTRA_PX` 是**可见宽度**（文字笔画细，垫一个基准，
-                   * 否则最细档看不出来），再 × `TEXT_STROKE_WIDTH_SCALE` = 2 —— text-stroke 跨着字形轮廓画、
-                   * 内侧一半会被填充层盖住，所以写进样式的值要翻倍。占位文案只是提示、不描边。
+                   * 宽度：`outlineWidth + TEXT_STROKE_EXTRA_PX` 是**可见宽度**（基准当前为 0，即可见宽度 = 档位值），
+                   * 再 × `TEXT_STROKE_WIDTH_SCALE` = 2 —— text-stroke 跨着字形轮廓画、内侧一半会被填充层盖住，
+                   * 所以写进样式的值要翻倍。占位文案只是提示、不描边。
                    */
                   // ⚠️ 基准只在"开着描边"（`ow > 0`）时垫 —— 0 档 = 关闭必须真的是 0，
                   // 否则 `(0 + 基准) × 2` 会在关闭时也画出描边来（上一版就是这个 bug）
