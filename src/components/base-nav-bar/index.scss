@@ -59,15 +59,15 @@
     border-radius: 50%;
     transition: background-color 0.2s;
 
-    &:active {
-      background-color: rgba(0, 0, 0, 0.05);
-    }
+    // &:active {
+    //   background-color: rgba(0, 0, 0, 0.05);
+    // }
   }
 
   /** 返回按钮图标 */
   &__back-icon {
-    width: 40px;
-    height: 40px;
+    width: 20px;
+    height: 20px;
   }
 
   /** 标题区域 */
