@@ -4,6 +4,7 @@ import { addressApi } from '@/api/modules/address';
 import type { AddressItem } from '@/api/modules/address';
 import { MAGNET_OPTIONS } from '@/components/spec-drawer/phone-models';
 import { removeDesignDraft } from '@/utils/design-draft';
+import { clearWorkingDesign } from '@/utils/design-working';
 import { readDesignPreview } from '@/utils/design-preview';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { buildSpecText, findModelName } from '@/utils/product';
@@ -146,6 +147,8 @@ export function useOrderConfirmNewLogic() {
    */
   const handlePaySuccess = useCallback(() => {
     if (design?.fromDraftId) removeDesignDraft(design.fromDraftId);
+    // 下单成功也是"正常出口" → 清掉工作快照，首页不会再弹「意外退出」
+    clearWorkingDesign();
     setPayPopupVisible(true);
   }, [design]);
 

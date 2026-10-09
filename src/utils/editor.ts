@@ -34,3 +34,13 @@ export function navigateToEditor(selection: SpecSelection) {
 export function navigateToDraftEditor(draftId: string) {
   Taro.navigateTo({ url: `${EDITOR_PAGE_PATH}?draftId=${encodeURIComponent(draftId)}` });
 }
+
+/**
+ * 首页「意外退出」弹窗点**重新打开** → 回编辑页接着做
+ *
+ * 带 `?resume=1`：编辑页据此从**工作快照**（`utils/design-working.ts`）恢复画布 ——
+ * 和草稿箱那条路（`draftId`）是两个来源，恢复逻辑共用。
+ */
+export function navigateToResumeEditor() {
+  Taro.navigateTo({ url: `${EDITOR_PAGE_PATH}?resume=1` });
+}

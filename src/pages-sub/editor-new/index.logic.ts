@@ -1,4 +1,4 @@
-import Taro, { useReady } from '@tarojs/taro';
+import Taro, { useDidHide, useReady, useUnload } from '@tarojs/taro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import IconCopy from '@/assets/edit/icon_edit_copy.svg';
 import IconColor from '@/assets/edit/icon_edit_color.svg';
@@ -26,6 +26,13 @@ import {
   getImageOutlineWidth,
 } from '@/components/design-stage/layer';
 import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
+import {
+  clearWorkingDesign,
+  hasDesignContent,
+  readWorkingDesign,
+  rescuePendingWorkingDesign,
+  saveWorkingDesign,
+} from '@/utils/design-working';
 import { readDesignDraft, saveDesignDraft } from '@/utils/design-draft';
 import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
 import type { DesignPreviewData } from '@/utils/design-preview';
@@ -275,27 +282,35 @@ const estimateTextSize = (text: string, fontSize: number) => {
 export function useEditorNewLogic() {
   /** 从草稿箱进来的草稿 id（`?draftId=xxx`）；从首页 / 抽屉进来时没有 */
   const draftId = readRouterParam('draftId');
-  /** 那条草稿：两组图层当 `layersByScene` 的**初值**恢复；存草稿时用它顶掉旧记录 */
+  /** 首页「意外退出」弹窗点「重新打开」进来的（`?resume=1`） */
+  const resuming = readRouterParam('resume') === '1';
+
+  /** 草稿箱那条草稿：两组图层当 `layersByScene` 的**初值**恢复；存草稿时用它顶掉旧记录 */
   const draft = useMemo(() => (draftId ? readDesignDraft(draftId) : null), [draftId]);
+  /** 「重新打开」时读的工作快照（`utils/design-working.ts`，意外退出前边做边存的那份） */
+  const working = useMemo(() => (resuming ? readWorkingDesign() : null), [resuming]);
+
+  /** 要恢复进画布的那份设计：草稿箱那条（`?draftId`）或工作快照（`?resume=1`），两者只会有一个 */
+  const restoreDesign = draft?.design ?? working?.design ?? null;
 
   /**
    * 抽屉「去制作」带过来的机型 + 磁吸
    *
-   * 从草稿箱进来时路由也会带同一套参数；万一只有 `draftId`，就用草稿里记的机型兜底。
+   * 恢复场景（草稿箱 / 意外退出）路由不一定带机型参数，缺了就用要恢复的那份设计里的机型兜底。
    */
   const selection = useMemo<SpecSelection | null>(() => {
-    const modelId = readRouterParam('modelId') || draft?.design.modelId || '';
+    const modelId = readRouterParam('modelId') || restoreDesign?.modelId || '';
     if (!modelId) return null;
 
     return {
       brandId: readRouterParam('brandId'),
       brandName: readRouterParam('brandName'),
       modelId,
-      modelName: readRouterParam('modelName') || draft?.design.modelName || '',
+      modelName: readRouterParam('modelName') || restoreDesign?.modelName || '',
       magnet:
-        (readRouterParam('magnet') || draft?.design.magnet) === 'magnetic' ? 'magnetic' : 'none',
+        (readRouterParam('magnet') || restoreDesign?.magnet) === 'magnetic' ? 'magnetic' : 'none',
     };
-  }, [draft]);
+  }, [restoreDesign]);
 
   /** 当前机型线稿图 + 工作区展示尺寸（高固定 430，宽/圆角按线稿图比例） */
   const art = useMemo(() => getModelArt(selection?.modelId), [selection]);
@@ -307,9 +322,9 @@ export function useEditorNewLogic() {
    * 两者都受 `MAX_LAYERS` 约束
    */
   const [layersByScene, setLayersByScene] = useState<Record<EditorTab, EditorLayer[]>>(() => ({
-    // 从草稿箱进来的：把草稿里的两组图层当**初值**恢复（之后照常编辑）
-    bg: draft?.design.bg ?? [],
-    fg: draft?.design.fg ?? [],
+    // 恢复场景（草稿箱 / 意外退出「重新打开」）：把那份设计的两组图层当**初值**恢复
+    bg: restoreDesign?.bg ?? [],
+    fg: restoreDesign?.fg ?? [],
   }));
   /** 当前选中的图层 id（null = 没选中 → 虚线框/操作图标隐藏、操作禁用） */
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
@@ -801,11 +816,11 @@ export function useEditorNewLogic() {
   /**
    * 进页面（从抽屉「去制作」过来）直接调起相册并把图片带入
    *
-   * ⚠️ **从草稿箱进来不调起**（用户 2026-10-09）：草稿里本来就有图层，再弹一次相册莫名其妙
-   * —— 判据就是路由里有没有 `draftId`。
+   * ⚠️ **从草稿箱 / 「重新打开」进来不调起**（用户 2026-10-09）：那两种场景画布本来就有图层，
+   * 再弹一次相册莫名其妙 —— 判据就是路由里有没有 `draftId` / `resume`。
    */
   useReady(() => {
-    if (draftId) return;
+    if (draftId || resuming) return;
     handleChooseImage();
   });
 
@@ -1173,6 +1188,75 @@ export function useEditorNewLogic() {
   );
 
   /**
+   * 工作快照：**设计一变就防抖写一份**（1s），切后台再补写一次
+   *
+   * ⚠️ 小程序**拿不到"被杀掉"的回调**（上滑杀进程 / 侧滑 / 系统回收都不执行代码），所以只能
+   * "边做边存"—— 详见 `utils/design-working.ts`。正常出口（保存草稿并退出 / 直接退出 / 下单成功）
+   * 会把它清掉；只有没走出口才留下"意外退出"的痕迹，首页据此弹一次弹窗。
+   *
+   * 用 ref 读最新设计：`useDidHide` 的回调只注册一次，直接闭包会拿到旧值。
+   */
+  const designRef = useRef(currentDesign);
+  designRef.current = currentDesign;
+
+  /** 画布"本来有东西"过没有 —— 用来区分**用户把图层删光了**和**页面刚挂载本来就是空的** */
+  const hadLayersRef = useRef(false);
+
+  useEffect(() => {
+    const empty = !hasDesignContent(currentDesign);
+
+    if (!empty) {
+      hadLayersRef.current = true;
+      const timer = setTimeout(() => saveWorkingDesign(designRef.current), 1000);
+      return () => clearTimeout(timer);
+    }
+
+    /**
+     * 本来是有的、现在被**删空**了 → 这份设计确实没内容了，把残留清掉
+     * （用户 2026-10-09："没有图层还保留意外不太理解"）。
+     *
+     * ⚠️ **只在"从有到无"时清**：页面刚挂载时本来就可能是空的（比如冷启动直接落进编辑页），
+     * 那时清会把一份**还没弹过窗**的残留误删掉（首页再没机会弹，就真丢了）。
+     */
+    if (hadLayersRef.current) clearWorkingDesign();
+  }, [currentDesign]);
+
+  /**
+   * 进**全新**设计（不是草稿箱、也不是「重新打开」）时兜底一次：还躺着一份"没问过"的残留就先
+   * 落成草稿 —— 极端路径（冷启动直接落在编辑页、首页那次弹窗没机会出现）下不会丢东西。
+   */
+  useEffect(() => {
+    if (draftId || resuming) return;
+    rescuePendingWorkingDesign();
+  }, [draftId, resuming]);
+
+  useDidHide(() => {
+    saveWorkingDesign(designRef.current);
+  });
+
+  /**
+   * 页面卸载 = **系统返回**（iOS 侧滑 / Android 物理返回键，这两种我们拦不住）→ **静默存成草稿**
+   *
+   * 用户 2026-10-09 选的方案：**侧滑不算"意外"、默认保存草稿** —— 数据不丢，也不再用首页那个
+   * 「意外退出」弹窗打扰（所以这里顺手把工作快照清掉）。
+   *
+   * ⚠️ 判据是"**工作快照还在不在**"，这样就不会和别的出口打架：
+   * - 保存草稿并退出 / 直接退出 / 下单成功 → 都已经清过快照了 → 这里直接 return（**不会多存一条**，
+   *   「直接退出」也不会被这里偷偷存回来）；
+   * - 下单后弹窗引起的 `switchTab` / `reLaunch` 会连带卸载编辑页 → 那时快照也已被清 → 同样不存。
+   */
+  useUnload(() => {
+    if (!readWorkingDesign()) return;
+    clearWorkingDesign();
+
+    // 存**最新**状态（防抖可能还没落盘）；**没有任何图层就不存草稿**（用户 2026-10-09：
+    // "如果是没有任何图层的侧滑返回也不需要保存草稿"）
+    const latest = designRef.current;
+    if (!hasDesignContent(latest)) return;
+    saveDesignDraft(latest, draftId || undefined);
+  });
+
+  /**
    * 进**预览页**（用户 2026-10-09）：先把设计写成跨页快照，再 `navigateTo`。
    *
    * 快照走 storage（见 `utils/design-preview.ts`）；预览页只读它 ——
@@ -1214,15 +1298,21 @@ export function useEditorNewLogic() {
 
   const closeExitPopup = useCallback(() => setExitPopupVisible(false), []);
 
-  /** 「保存草稿并退出」：写一条草稿（从草稿箱进来时顶掉旧那条）再返回 */
+  /**
+   * 「保存草稿并退出」：写一条草稿（从草稿箱进来时顶掉旧那条）再返回
+   *
+   * 这是个**正常出口** → 顺手清掉工作快照（否则首页会以为"意外退出"过，弹一次提示）。
+   */
   const handleSaveDraftAndExit = useCallback(() => {
     saveDesignDraft(currentDesign, draftId || undefined);
+    clearWorkingDesign();
     setExitPopupVisible(false);
     Taro.navigateBack().catch(() => {});
   }, [currentDesign, draftId]);
 
-  /** 「直接退出」：不存草稿（从草稿箱进来的那条**原样留着**，不会被清掉） */
+  /** 「直接退出」：不存草稿（从草稿箱进来的那条**原样留着**，不会被清掉）；也是正常出口 → 清工作快照 */
   const handleDirectExit = useCallback(() => {
+    clearWorkingDesign();
     setExitPopupVisible(false);
     Taro.navigateBack().catch(() => {});
   }, []);

@@ -1,6 +1,7 @@
 import { View, Text, Image } from '@tarojs/components';
 import { Swiper } from '@nutui/nutui-react-taro';
 import BasePage from '@/components/base-page';
+import ConfirmDialog from '@/components/confirm-dialog';
 import SpecDrawer from '@/components/spec-drawer';
 import { useTabBar } from '@/hooks/useTabBar';
 import Icon360 from '@/assets/svgs/icon_360.svg';
@@ -15,6 +16,9 @@ export default function Index() {
 
   const {
     draftCount,
+    resumeDesign,
+    handleResumeIgnore,
+    handleResumeReopen,
     popupVisible,
     previewIndex,
     previewImages,
@@ -82,6 +86,18 @@ export default function Index() {
         </View>
 
         <SpecDrawer visible={popupVisible} onClose={handlePopupClose} onConfirm={handleConfirm} />
+
+        {/* 「意外退出」：上次在编辑页没走正常出口（保存草稿并退出 / 直接退出 / 下单成功）留下的残留。
+            「忽略 / ✕」= 存进草稿箱，「重新打开」= 回编辑页接着做 —— 一次意外只问一次（见 utils/design-working.ts） */}
+        <ConfirmDialog
+          visible={!!resumeDesign}
+          title='意外退出'
+          content='点击"重新打开"以再次打开未完成的定制流程，若忽略提醒该定制会保存至草稿箱。'
+          cancelText='忽略'
+          confirmText='重新打开'
+          onClose={handleResumeIgnore}
+          onConfirm={handleResumeReopen}
+        />
       </View>
     </BasePage>
   );
