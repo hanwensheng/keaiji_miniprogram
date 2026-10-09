@@ -1269,6 +1269,29 @@ export function useEditorNewLogic() {
     [activeLayerId, layers, updateLayers],
   );
 
+  /**
+   * 底部 ✕ 的**可点条件**（用户 2026-10-09）
+   *
+   * - 有选中图层 → 删掉它（原来的行为）
+   * - **前景图场景且一个图层都没有** → 这个 ✕ 变成"退回背景图"（空场景里"删除"没意义，退回去才是想干的）
+   * - 其余情况（**有图层但没焦点**）→ 仍然禁用
+   */
+  const canRoundX = focused || (tab === 'fg' && !hasLayers);
+
+  /**
+   * 底部 ✕ 的动作：删选中图层 / 前景图空场景下**退回背景图场景**
+   *
+   * 用 `handleTabClick('bg')` 而不是只 `setTab` —— 它顺手把选中落到背景图场景最上面那个图层，
+   * 和点上方 tab 切回去的行为**完全一致**（上面的 tab 也就跟着回到「背景图」）。
+   */
+  const handleRoundX = useCallback(() => {
+    if (focused) {
+      handleDeleteLayer();
+      return;
+    }
+    if (tab === 'fg' && !hasLayers) handleTabClick('bg');
+  }, [focused, tab, hasLayers, handleDeleteLayer, handleTabClick]);
+
   /** 图层：打开底部图层抽屉；失焦也能点，当前场景没图层才拦 */
   const handleLayerClick = useCallback(() => {
     if (!hasLayers) return;
@@ -1364,6 +1387,9 @@ export function useEditorNewLogic() {
     missingDialogVisible,
     handleMissingDialogClose,
     handleMissingDialogConfirm,
+    // 底部 ✕（前景图空场景 = 退回背景图）
+    canRoundX,
+    handleRoundX,
     // 返回拦截 + 草稿
     exitPopupVisible,
     handleNavLeftClick,

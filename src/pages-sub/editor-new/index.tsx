@@ -102,6 +102,9 @@ export default function EditorNew() {
     strokeSheetValue,
     handleStrokeSheetClose,
     handleStrokeSheetConfirm,
+    // 底部 ✕（前景图空场景 = 退回背景图）
+    canRoundX,
+    handleRoundX,
     // 返回拦截 + 草稿
     exitPopupVisible,
     handleNavLeftClick,
@@ -193,13 +196,15 @@ export default function EditorNew() {
       </View>
 
       <View className='edit-actions'>
+        {/* ✕：有选中图层 = 删除；**前景图场景一个图层都没有** = 退回背景图场景（见 canRoundX / handleRoundX）；
+            有图层但没焦点仍是禁用 */}
         <View
           className='edit-round'
           data-role='ui'
-          onClick={focused ? stopAnd(() => handleDeleteLayer()) : undefined}
+          onClick={canRoundX ? stopAnd(handleRoundX) : undefined}
         >
           <View className='edit-round-border'>
-            <Image className={`edit-round-img${disabledCls('round')}`} src={IconEditX} />
+            <Image className={`edit-round-img${disabledCls('round', canRoundX)}`} src={IconEditX} />
           </View>
         </View>
 
