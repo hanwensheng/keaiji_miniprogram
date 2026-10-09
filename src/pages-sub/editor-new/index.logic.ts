@@ -12,7 +12,38 @@ import Font3 from '@/assets/edit/icon_edit_ttf3.svg';
 import Font4 from '@/assets/edit/icon_edit_ttf4.svg';
 import Font5 from '@/assets/edit/icon_edit_ttf5.svg';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
-import { getArtLayout, getModelArt } from './model-art';
+import {
+  type EditorLayer,
+  type Transform,
+  IMAGE_STROKE_EXTRA_PX,
+  OUTLINE_WIDTH_SCALE,
+  STROKE_DEFAULT_COLOR,
+  TEXT_DEFAULT_FONT_SIZE,
+  TEXT_LINE_HEIGHT,
+  TEXT_PLACEHOLDER,
+  TEXT_STROKE_EXTRA_PX,
+  TEXT_STROKE_WIDTH_SCALE,
+  getImageOutlineWidth,
+} from '@/components/design-stage/layer';
+import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
+import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
+
+// 图层模型（`EditorLayer` / `Transform`）与渲染口径（描边/文字的常量 + `getImageOutlineWidth`）
+// 2026-10-09 搬到共享组件 `components/design-stage/layer.ts` —— 预览页也要渲染同一套图层，
+// 口径只能留一份。这里**原样再导出**，老的引用方（index.tsx / stroke-sheet / text-sheet /
+// layer-drawer）不用改 import 路径。
+export type { EditorLayer, Transform };
+export {
+  IMAGE_STROKE_EXTRA_PX,
+  OUTLINE_WIDTH_SCALE,
+  STROKE_DEFAULT_COLOR,
+  TEXT_DEFAULT_FONT_SIZE,
+  TEXT_LINE_HEIGHT,
+  TEXT_PLACEHOLDER,
+  TEXT_STROKE_EXTRA_PX,
+  TEXT_STROKE_WIDTH_SCALE,
+  getImageOutlineWidth,
+};
 
 export type EditorTab = 'bg' | 'fg';
 export type EditTool = 'zoom' | 'rotate' | 'text' | 'stroke';
@@ -82,17 +113,6 @@ const normalizeRotate = (r: number) => ((r % 360) + 360) % 360;
 const angleOf = (cx: number, cy: number, c: { x: number; y: number }) =>
   (Math.atan2(cy - c.y, cx - c.x) * 180) / Math.PI;
 
-interface Transform {
-  scale: number;
-  x: number;
-  y: number;
-  rotate: number;
-  /** 水平镜像（右侧面板的「水平」）；app 里也是 flip，不是转 180° */
-  flipX?: boolean;
-  /** 垂直镜像（右侧面板的「垂直」） */
-  flipY?: boolean;
-}
-
 /** 读取路由参数（发送端 encodeURIComponent，这里容错解码） */
 function readRouterParam(key: string): string {
   const raw = Taro.getCurrentInstance().router?.params?.[key];
@@ -105,47 +125,6 @@ function readRouterParam(key: string): string {
   }
 }
 
-/**
- * 编辑区里的一个图层
- *
- * 用户 2026-09-29 明确了最终形态：**每一次上传图片 / 加文字都追加一个图层**，
- * 每个图层被选中时各自带虚线工作区 + 操作图标（不是只有唯一那张照片才有）。
- */
-export interface EditorLayer {
-  id: string;
-  type: 'image' | 'text';
-  /** 图片图层的图片地址 */
-  src?: string;
-  /** 文字图层的文案（空串 = 还没输入，界面上显示「点击编辑文字」占位） */
-  text?: string;
-  /** 文字图层的字号（px，app 默认 24、范围 12~72） */
-  fontSize?: number;
-  /** 文字图层的颜色 */
-  color?: string;
-  /** 文字图层的字体预设 key（见 `TEXT_FONT_PRESETS`；字体接口接上后按它拉真字体） */
-  fontPresetKey?: string;
-  /** 文字图层的字重（见 `TEXT_WEIGHT_OPTIONS`：超细 200 / 细 300 / 正常 400 / 中 500 / 加粗 700） */
-  fontWeight?: number;
-  /**
-   * 描边颜色（**图片 / 文字**图层都支持；`STROKE_COLOR_PRESETS`，没设置过时用 `STROKE_DEFAULT_COLOR`）
-   *
-   * 渲染方式按图层类型分：图片 = 矩形外描边（`.edit-photo-outline`）；
-   * 文字 = 跟着**字形**描边（`-webkit-text-stroke`，异形）—— 两者共用同一个描边弹层与字段
-   */
-  outlineColor?: string;
-  /**
-   * 描边粗细（`STROKE_WIDTH_OPTIONS`，0 = 关闭；没设置过时用 `STROKE_DEFAULT_WIDTH`）
-   *
-   * ⚠️ 是"逻辑单位"：渲染时**不乘图层自身的 `transform.scale`**（同 app 口径，放大图层描边不会变粗），
-   * 换算系数见 `OUTLINE_WIDTH_SCALE`
-   */
-  outlineWidth?: number;
-  /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它）
-      图片图层由 getImageInfo 得出；文字图层渲染后由量尺节点量出来回写 */
-  base: { w: number; h: number };
-  transform: Transform;
-}
-
 /** 默认变换（scale=1 = 默认适配尺寸，整图放进壳内且手柄点得到） */
 const DEFAULT_TRANSFORM: Transform = { scale: 1, x: 0, y: 0, rotate: 0 };
 const EMPTY_SIZE = { w: 0, h: 0 };
@@ -153,10 +132,6 @@ const EMPTY_SIZE = { w: 0, h: 0 };
 const COPY_OFFSET = 12;
 /** 连续新建文字图层时逐个错开的步长（px）：免得几个空文字图层完全叠在一起 */
 const LAYER_OFFSET_STEP = 12;
-/** 新文字图层的默认字号（app：12~72，默认 24） */
-export const TEXT_DEFAULT_FONT_SIZE = 24;
-/** 文字行高倍数（必须和 `index.scss` 里 `.edit-text { line-height }` 一致） */
-export const TEXT_LINE_HEIGHT = 1.2;
 /**
  * 文字图层虚线框的内边距（设计稿 px）
  *
@@ -166,8 +141,6 @@ export const TEXT_LINE_HEIGHT = 1.2;
  * TODO: 字号做成可调之后，这里可以改成按字号的比例（比如 fontSize * 0.3）
  */
 export const TEXT_FRAME_PADDING = 8;
-/** 文字图层还没输入内容时显示的占位文案（也是点「文字」后看到的那个"可点的工作区"） */
-export const TEXT_PLACEHOLDER = '点击编辑文字';
 /** 文字字数上限（和 app 一致：100） */
 export const TEXT_MAX_LENGTH = 100;
 
@@ -230,56 +203,7 @@ export const STROKE_COLOR_PRESETS = [
 /** 描边粗细档位（0 = 关闭描边） */
 export const STROKE_WIDTH_OPTIONS = [0, 2, 4, 6, 8, 10];
 
-export const STROKE_DEFAULT_COLOR = '#FFFFFF';
 export const STROKE_DEFAULT_WIDTH = 4;
-/**
- * 描边宽度的 px 换算系数（⚠️ 写进样式的值**不要乘图层自身的 `transform.scale`**）
- *
- * app 里描边宽度是"逻辑画布单位"，渲染时只乘画布的 `renderScale` —— 所以这边就取 `outlineWidth` px
- * （本页 `base` 与 `layout` 是同一坐标空间，即壳面 px）。真机若观感和 app 差一档（偏粗/偏细）只改这个数。
- *
- * ⚠️ 注意"不乘 scale"说的只是**写进样式的数值**：描边元素本身就套在图层那层 `transform: scale()` 里，
- * 所以**视觉上描边仍会随图层一起等比放大**（描边与图层内容的比例保持不变）。
- * app 那边缩放是靠改元素 width/height、描边是绝对逻辑值 → 放大后描边相对更细，这边和它不一样。
- */
-export const OUTLINE_WIDTH_SCALE = 1;
-/**
- * 文字描边的"可见宽度补偿系数"：**×2**
- *
- * `-webkit-text-stroke` 是**跨着字形轮廓**画的（内侧一半 + 外侧一半），而 `.edit-text` 的
- * `paint-order: stroke fill` 会让填充盖住内侧那一半 —— 所以屏幕上看得到的只有 `w / 2`。
- * 乘 2 之后"看得见的宽度"才等于 `outlineWidth`，和图片的外描边同口径。
- *
- * 同 app 抠图描边的做法（`strokeWidth = (outlineWidth * 2) / scale`，
- * 注释原文："原图盖住内侧一半，故画两倍"）。
- */
-export const TEXT_STROKE_WIDTH_SCALE = 2;
-/**
- * 文字描边的"可见宽度基准"（px）：**当前为 0 —— 可见宽度严格等于 `outlineWidth`**
- *
- * 2026-10-08 用户要求「屏幕上量的就是档位值 0/2/4/6/8/10、不要额外垫基准」，故归零
- * （历史：2026-09-30 曾取 1，让最细档更明显。要整体加减文字描边仍只调这个数。）
- */
-export const TEXT_STROKE_EXTRA_PX = 0;
-/**
- * 图片描边的"可见宽度基准"（px）：**当前为 0 —— 可见宽度严格等于 `outlineWidth`**
- *
- * 2026-10-08 用户要求「屏幕上量的就是档位值 0/2/4/6/8/10、不要额外垫基准」，故归零
- * （历史：2026-09-30 曾取 2，让最细档更明显）。
- * ⚠️ 只在 `outlineWidth > 0` 时垫，0 = 关闭描边必须真的是 0。
- */
-export const IMAGE_STROKE_EXTRA_PX = 0;
-/**
- * 图片图层的**可见描边宽度**（px）= `outlineWidth`（逻辑单位，不乘图层 scale）+ 基准（当前 0）
- *
- * 抽成函数是为了让「壳内那条描边」和「壳外 30% 那层的描边」永远取同一个值 ——
- * 用户 2026-09-30 明确要求两边一致（含圆角）。
- * ⚠️ `0` = 关闭描边，必须真的是 0：基准只在 `outlineWidth > 0` 时垫。
- */
-export function getImageOutlineWidth(layer: EditorLayer) {
-  const ow = layer.outlineWidth ?? 0;
-  return ow > 0 ? ow * OUTLINE_WIDTH_SCALE + IMAGE_STROKE_EXTRA_PX : 0;
-}
 
 /** 字重档位（label 给刻度下面显示；weight 写进图层，等真字体接上后作用到渲染） */
 export const TEXT_WEIGHT_OPTIONS: { label: string; weight: number }[] = [
@@ -1216,18 +1140,33 @@ export function useEditorNewLogic() {
   const handleMissingDialogClose = useCallback(() => setMissingDialogVisible(false), []);
 
   /**
-   * 弹窗点「确认」= 允许前景图留空继续制作
-   * ⚠️ 提交制作还没做（用户 2026-10-08 选的是「✓ 仍先占位」），所以这里仍只给占位提示
+   * 进**预览页**（用户 2026-10-09）：先把两份设计写成跨页快照，再 `navigateTo`。
+   *
+   * 快照走 storage（见 `utils/design-preview.ts`，同老编辑器 `orderData` 那套先例）；
+   * 预览页只读快照 —— 回编辑页改完再点一次 ✓ 会重新写一遍。
+   */
+  const goPreview = useCallback(() => {
+    saveDesignPreview({
+      modelId: art.id,
+      magnet: selection?.magnet === 'magnetic' ? 'magnetic' : 'none',
+      bg: layersByScene.bg,
+      fg: layersByScene.fg,
+    });
+    Taro.navigateTo({ url: PREVIEW_PAGE_URL });
+  }, [art, selection, layersByScene]);
+
+  /**
+   * 弹窗点「确认」= 允许前景图留空继续制作（用户 2026-10-08 选的就是"允许留空"）→ 直接进预览页
    */
   const handleMissingDialogConfirm = useCallback(() => {
     setMissingDialogVisible(false);
-    Taro.showToast({ title: '前景图保存开发中', icon: 'none' });
-  }, []);
+    goPreview();
+  }, [goPreview]);
 
   /**
    * ✓（失焦也能点，见 `canConfirm`）：
    * - 背景图：有图层 → 切到前景图；没图层不响应（按钮本来就是禁用态）
-   * - 前景图：没图层 → 弹「前景图缺失」确认弹窗；有图层 → 占位提示（提交制作未做）
+   * - 前景图：没图层 → 弹「前景图缺失」确认弹窗；有图层 → **进预览页**（`goPreview`）
    */
   const handleConfirm = useCallback(() => {
     if (tab === 'bg') {
@@ -1239,8 +1178,8 @@ export function useEditorNewLogic() {
       setMissingDialogVisible(true);
       return;
     }
-    Taro.showToast({ title: '前景图保存开发中', icon: 'none' });
-  }, [hasLayers, tab, handleTabClick]);
+    goPreview();
+  }, [hasLayers, tab, handleTabClick, goPreview]);
 
   /**
    * 删除图层（画布上的 X 手柄 / 底部 X 按钮 / 抽屉里的 ⊖ 共用）

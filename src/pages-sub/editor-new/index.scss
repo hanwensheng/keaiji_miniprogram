@@ -81,14 +81,6 @@
   position: relative;
 }
 
-/* 壳面：只负责按壳型裁切**所有图层**（不设底色）。
-   线稿图刻意不放这个容器里（它自带圆角 + 灰边，会被这里再裁一次），见 index.tsx 的注释 */
-.edit-workspace-canvas {
-  position: relative;
-  overflow: hidden;
-  /* 宽/高/圆角由逻辑按机型线稿图算（高固定 430，宽与圆角按比例） */
-}
-
 /* 前景图场景左侧的「背景透明」滑块：贴屏幕左边 20px、垂直居中
    （规格量自用户 2026-10-08 的设计图：轨道 4×140、已选段 #262629、把手 8×8 白底 1PX #222、
    文案 10px/14px #222；图标 12×12。各元素都以轨道轴线水平居中） */
@@ -175,52 +167,6 @@
   color: #222222;
 }
 
-/* 磁环线稿（带磁吸规格、且**只在前景图场景**）：整张画布尺寸、与机型线稿图**同坐标系**
-   （left/top:0 → 渲染时按 layout 宽高铺满即可，不需要定位），夹在**背景参照层与前景图层之间**。
-   纯视觉层：`pointer-events: none`（不参与点选/手势），也不跟左侧「背景透明」滑杆淡化。 */
-.edit-ring {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-
-/* 前景图场景的**背景参照层**（用户 2026-10-08）：整层铺满画布，好让里面的图层沿用同一套
-   `left:50%; top:50%` 定位（换个容器也不会偏）；不透明度由逻辑给
-   （`backdropOpacity` 状态，默认 `BACKDROP_OPACITY` = 0.5，左侧「背景透明」滑块可调）。
-   `pointer-events: none` = 只作视觉参照：点不到里面的图层，它也就永远不会被选中。 */
-.edit-scene-backdrop {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-/* 图片图层（可拖拽 / 缩放 / 旋转） */
-.edit-photo {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform-origin: center center;
-}
-
-/* 图片图层的描边（app 同款**外描边**）：整圈画在图片**外侧**，可见宽度 = outlineWidth。
-   `content-box` + `border` 是关键：元素自身宽高仍是图层尺寸（和 .edit-photo 完全重合），
-   边框往外长一整圈 → 等价 app 的 SVG 口径（`Rect` 外扩 strokeWidth/2 + 居中 stroke）。
-   **直角**（用户 2026-09-30：虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角）；
-   超出壳面的部分由 .edit-workspace-canvas 裁掉；
-   transform-origin 与 .edit-photo 一致，所以两层在位移/旋转/镜像/缩放下永远重合。 */
-.edit-photo-outline {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  box-sizing: content-box;
-  transform-origin: center center;
-  background: transparent;
-}
-
 /* 壳外那层（30% 半透明）的**描边**：宽度与壳内那条同一个值（`getImageOutlineWidth`），
    **直角**（与壳内那条、与虚线框一致 —— 2026-09-30 用户要求全部取消圆角）。
    `content-box + border` 和壳内那条同样是"外描边"；opacity 与 ghost 图片保持一致取 0.3。 */
@@ -242,14 +188,6 @@
   top: 50%;
   opacity: 0.3;
   transform-origin: center center;
-  pointer-events: none;
-}
-
-/* 线稿图：透明=可印区、摄像头不透明（挡住下层图层）；不参与交互，手势靠内层画布容器冒泡 */
-.edit-art {
-  position: absolute;
-  left: 0;
-  top: 0;
   pointer-events: none;
 }
 
@@ -303,42 +241,6 @@
 }
 
 /* ---------------- 文字图层 ---------------- */
-
-/* 文字图层外壳：定宽（= 壳内宽，也就是折行宽度）+ 水平居中；
-   变换（位移/缩放/旋转/镜像）套在外壳上，和图片图层同一套定位语义 */
-.edit-text-wrap {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform-origin: center center;
-  text-align: center;
-}
-
-/* 文字本体：inline-block 按内容收缩 —— 短文字贴字、长文字折行到外壳宽度（不会撑满整行） */
-.edit-text {
-  display: inline-block;
-  max-width: 100%;
-  /* pre-wrap：既保留手动回车换行，又能在超宽时自动折行（normal 会把回车吃掉） */
-  white-space: pre-wrap;
-  /* 中文本来就能断，这里保证长英文单词也能断 */
-  word-break: break-all;
-  /* 1.2 必须和 index.logic.ts 的 TEXT_LINE_HEIGHT 一致（新建文字图层按它估初始高度） */
-  line-height: 1.2;
-  color: #000000;
-}
-
-/* 有描边时的**填充层**：脱离文档流压在描边层之上（描边层留在流内）。
-   ⚠️ 方向不能反：绝对定位元素画在流内元素之上，所以必须"填充层绝对定位"；
-   反过来让描边层绝对定位，它会被流内的填充层盖住，描边就白画了。
-   为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认** ——
-   单层时整个字会被描边色糊掉（用户 2026-09-30 实测）。
-   两层共用 `.edit-text` 的换行/居中规则，所以字形完全重合。 */
-.edit-text--over-stroke {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-}
 
 /* 量尺容器：宽度约束必须和画布上的文字**完全一致**，否则量出来的是不折行的单行宽度 */
 .edit-text-measure-wrap {

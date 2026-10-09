@@ -798,8 +798,8 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 - **操作隔离（本来就成立，别破坏）**：两个场景各一份图层（`layersByScene[tab]`），所有增删改都走 `updateLayers` → **只写当前场景**；选中项 / 虚线框 / 手柄 / 右侧操作面板 / 刻度尺 / 弹层取值全部从"当前场景 + 当前选中图层"派生。切场景只改 `tab` + 选中该场景最上层。
 - **显示不隔离**：切到前景图时，背景图图层仍**同屏显示在下面**，**默认淡化到 50%**（`BACKDROP_OPACITY`，同 app 的 `DIY_DEFAULT_DUAL_BACKGROUND_OPACITY`；可用左侧「背景透明」滑块实时调，见下）—— 否则在空白壳上摆前景图完全没法对位。前景层在上，中间没有任何夹层（磁环/线稿图在本项目里是画在最上层的线稿图）。
-- 参照层**只读**：外层 `.edit-scene-backdrop`（铺满画布同尺寸 + `pointer-events: none`），里面的图层**不带 `data-role` / `data-layer-id`** → 点它等于点空白（取消选中），永远不会被选中、不参与手势。
-- 参照层渲染**复用当前场景那套 JSX**（`index.tsx` 的 `renderLayer(layer, interactive)`）—— 图片外描边、文字两层描边这些口径只维护一份。
+- 参照层**只读**：整组套 `.design-stage-group--readonly`（铺满画布 + `pointer-events: none`），里面的图层**不带 `data-role` / `data-layer-id`** → 点它等于点空白（取消选中），永远不会被选中、不参与手势。
+- 渲染口径**只有一份**：画布与图层渲染（含参照层）统一走共享组件 `src/components/design-stage/`（2026-10-09 抽出去的，预览页也用它，见 15.10）—— 编辑页只是把两组图层交给它（`groups={[{ layers: backdropLayers, opacity: backdropOpacity, readonly: true }, { layers, interactive: true }]}`）。
 - 画布的显隐条件从「当前场景有没有图层」改成「**当前场景有图层 或 有背景参照层**」（`hasCanvasContent`，管预览图 / 线稿图 / 壳型圆角）：前景图场景为空时显示「线稿图 + 50% 背景」而不是空态预览图（`icon_edit_img`）。⚠️ `hasLayers`（= 当前场景有图层）语义不变，**仍管禁用态**（工具行 / 刻度尺 / 图层 / 手势）—— **只把「✓」除外**（改用 `canConfirm`，见 15.9）。
 - **左侧「背景透明」滑块**（2026-10-08 新增，**只在前景图场景渲染**）：`position: fixed; left: 20px; top: 50%` + 垂直居中，纵向 flex、各元素都以**轨道轴线**水平居中（量过设计图：图标/文案/轨道/百分比的中轴在同一条线上）。自上而下：12×12 的 `icon_edit_hint.svg` → 文案 → 轨道 → 百分比，间距 6 / 9 / 6（量自设计图）。
   - 文案是**两行**（「背景」/「透明」——字符串里带一个换行符，配 `white-space: pre-wrap` 才保留；设计图就是两行，别改成一行）；文案与百分比同规格 **10px / `line-height: 14px` / `#222`**。
@@ -818,9 +818,23 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 ### 15.9 前景图缺失确认弹窗（2026-10-08）
 
 - **背景图 ✓** 要求当前场景有图层（`!hasLayers` 时按钮本来就是禁用态）；**前景图 ✓ 常驻可点** —— 用户 2026-10-08："前景图的底部对号默认没图片也是可以点击的，点击弹窗"。判据是 `canConfirm = hasLayers || tab === 'fg'`（视图的 `onClick` 与 `disabledCls` 都改用它）。
-- 前景图**没图层**点 ✓ → 弹「前景图缺失」确认弹窗（组件 `components/missing-foreground-dialog/`，同 app 的 `DiyMissingForegroundDialog`）；**有图层**点 ✓ → 仍是占位 toast（提交制作未做）。
+- 前景图**没图层**点 ✓ → 弹「前景图缺失」确认弹窗（组件 `components/missing-foreground-dialog/`，同 app 的 `DiyMissingForegroundDialog`）；**有图层**点 ✓ → **进预览页**（见 15.10）。
 - 弹窗尺寸/颜色**以 `components/missing-foreground-dialog/index.scss` 为准**：初版是 2026-10-08 用 `tools/png-measure.mjs` 量用户的设计图得到的（标尺 = 卡片宽 300 → 缩放比 ≈ 1.307），**用户当天就自己手调了一轮**，当前值 = 卡片 300 宽 / `padding: 20px` / 圆角 **8** / 白底；标题 18px `#1E1E1E` + `icon_edit_warn.svg` **20×20**（间距 10，✕ 用 `margin-right: auto` 顶到最右）；正文 14px `rgba(30,30,30,.5)` + `margin: 12px 0 20px`（**原来的 flex `gap: 20px` 被用户去掉了**，靠这个 margin 撑纵向间距）；右下两个 **68×38 胶囊**（radius 19、文字 14px、间距 16）—— 取消 = 白底 + 3PX `#E5E5E5` 描边 + `#1E1E1E` 字，确认 = `#262628` 底 + 白字（文字色由按钮 `color` 继承，别在子 `Text` 里写死）；遮罩 `rgba(0,0,0,.5)`，`z-index: 1004`（盖住底部文字输入条 1003 / 图层抽屉 1002 / TabBar 999）。⚠️ **不要按设计图量出来的旧值（圆角 16 / 正文 `#8E8E8E` / 69×38 / 2PX / gap）改回去** —— 同 spec-drawer 那条惯例。
 - ⚠️ **点遮罩不关闭**：出口只有 ✕ / 取消 / 确认（用户没要求点遮罩关，确认类弹窗避免误触）。
 - ⚠️ **边框要写大写 `PX`**（当前 `3PX`）：本项目的既有惯例 = 大写 `PX` 是"固定整数 CSS px、不被 pxtransform 转 rpx"（rpx 会落在小数设备像素上，Android 上细线/边框会画得更细更淡）。prettier 会把单位小写化，所以 scss 里必须写成声明上一行 `/* prettier-ignore */` 再写 `border: 3PX solid #e5e5e5` —— 已实测：`prettier --check` 通过，产物 wxss 里 `PX` 保持原样、没有被转成 rpx。
 - 实现是**自绘的 fixed 遮罩 + 卡片**（`return null` 控制显隐、无动画），没有用 NutUI Popup —— 居中确认框用不上抽屉那套常驻挂载/动画。
-- 状态在 `index.logic.ts`：`missingDialogVisible` / `handleMissingDialogClose` / `handleMissingDialogConfirm`（「确认」目前只给占位 toast，等提交制作接上再改这里）。
+- 状态在 `index.logic.ts`：`missingDialogVisible` / `handleMissingDialogClose` / `handleMissingDialogConfirm`（「确认」= 允许前景图留空 → **进预览页**，见 15.10）。
+
+### 15.10 预览页（`pages-sub/preview`，2026-10-09）
+
+> 用户 2026-10-09："现在需要做下一步就是预览页面，可以是新页面，也可以在当前页面，你感觉怎么合适都行。导航标题是预览，展示内容就是背景加前景的设计，线稿图也要存在，如果有磁环也需要都展示，基于高度 540px；margin-top：24px；底部固定有一个提交订单按钮（335×56 胶囊…）"
+
+- **做成独立页面**（不是编辑页里的浮层）：导航标题「预览」、返回键回编辑页、底部固定按钮 + 安全区都直接吃 `BasePage` 的现成设施（`navTitle` / `bottomBarComponent`），返回栈也干净（编辑 → 预览 → 以后接 `order-confirm`）。
+- **入口 = 编辑页前景图的 ✓**（背景图 ✓ 仍是切场景）：没图层时走「前景图缺失」弹窗，弹窗「确认」= 允许留空 → **同样进预览**。
+- **跨页数据用 storage 快照**（key `designPreview`），同老编辑器的 `orderData`（`pages-sub/editor/index.logic.ts` 写、`order-confirm` 读）那条先例。快照 = `{ modelId, magnet, bg, fg }`（两组 `EditorLayer`），编辑页跳转前 `Taro.setStorageSync`，预览页读一次；读不到 → 页面上给一句兜底文案（不自动返回）。图层里的图片 `src` 是 `chooseMedia` 的临时路径，同一会话内有效。⚠️ **快照不主动清理**（只在编辑页点 ✓ 时被覆盖）：它就是"最近一次提交的设计"，以后「提交订单」/下单页还要读同一份，别在预览页读完就删。
+- **画布等比放大、不重排**：`540` 是**显示高**；内部仍按编辑区那套（`getArtLayout` → 高 `430` + 该机型宽/圆角）渲染，外层套 `transform: scale(540 / 430)` 居中。图层变换的 px 全是按 430 算的 —— 重排要逐个换算（位置/字号/描边宽度都得乘系数，漏一个就偏），缩放则是"和编辑区像素级一致"的所见即所得。
+- **背景层不淡化**：预览是**最终效果**，背景图层照原样（`opacity: 1`）铺在下面，**不是**编辑时那个 50% 参照；左侧「背景透明」滑杆只影响编辑时的参照显示。
+- **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` 是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
+- **渲染口径只有一份**：图层渲染（图片外描边、文字两层描边、磁环、线稿图、壳型裁切）、机型素材配置（`model-art.ts`）、描边/文字的渲染常量都搬到共享组件 **`src/components/design-stage/`**，编辑页与预览页都用它 —— 改口径只改这一处。
+- 底部按钮（`BasePage` 的 `bottomBarComponent`）：**335×56** 胶囊（`border-radius: 100px`、`#262629`、两个阴影、白字 16px/700）。⚠️ **距底部 38px 是"含安全区"的**（用户 2026-10-09 明确）：`BasePage` 会在这一层**下面**再垫一条安全区（有底部栏时兜底 34），所以组件内只写 **4px**（38 − 34）—— 和编辑页 `.edit-bottom { padding-bottom: 4px }` 同一个口径，别写成 38。
+- 本次**未做**：「提交订单」仍是占位 toast（下单要等设计数据上传 / 后端合成）。

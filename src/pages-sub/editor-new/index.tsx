@@ -11,22 +11,19 @@ import IconEditUpload from '@/assets/edit/icon_edit_upload.svg';
 import IconEditHint from '@/assets/edit/icon_edit_hint.svg';
 import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
+import DesignStage, { layerTransform } from '@/components/design-stage';
 import {
   BACKDROP_TRACK_ID,
   EDIT_TOOLS,
   getImageOutlineWidth,
   MARK_COUNT,
-  OUTLINE_WIDTH_SCALE,
   STROKE_DEFAULT_COLOR,
   TEXT_DEFAULT_FONT_SIZE,
   TEXT_MAX_LENGTH,
   TEXT_MEASURE_ID,
   TEXT_PLACEHOLDER,
-  TEXT_STROKE_EXTRA_PX,
-  TEXT_STROKE_WIDTH_SCALE,
   useEditorNewLogic,
 } from './index.logic';
-import type { EditorLayer } from './index.logic';
 import LayerDrawer from './components/layer-drawer';
 import MissingForegroundDialog from './components/missing-foreground-dialog';
 import TextSheet from './components/text-sheet';
@@ -134,128 +131,6 @@ export default function EditorNew() {
   const stopAnd = (fn: () => void) => (e: any) => {
     e.stopPropagation();
     fn();
-  };
-
-  /**
-   * 某个图层的基准尺寸 + 变换：壳内那层和壳外溢出层共用，保证两层完全重合
-   * 末尾两个 scaleX/scaleY 是「水平 / 垂直」的镜像（围绕元素中心翻，transform-origin: center）
-   * 注意：**文字图层不写宽高**，让它按自身内容撑开（base 是量出来的，只给虚线框用）
-   */
-  const layerStyle = (layer: EditorLayer) => {
-    const { transform: t } = layer;
-    const transformCss = `translate(-50%, -50%) translate(${t.x}px, ${t.y}px) rotate(${t.rotate}deg) scale(${t.scale}) scaleX(${t.flipX ? -1 : 1}) scaleY(${t.flipY ? -1 : 1})`;
-
-    if (layer.type === 'text') {
-      return { transform: transformCss };
-    }
-    return { width: `${layer.base.w}px`, height: `${layer.base.h}px`, transform: transformCss };
-  };
-
-  /**
-   * 渲染一个图层（图片 / 文字）。
-   *
-   * 当前场景的图层和**前景图场景下的背景参照层**共用这一段 —— 图片外描边、文字两层描边这些
-   * 口径只维护一份，改一处两边一起变。
-   *
-   * `interactive`：当前场景的图层传 `true` → 带 `data-role` / `data-layer-id`（点它就是选中它）；
-   * 背景参照层传 `false` → 两个属性都不带（配合外层 `pointer-events: none`：点不到也选不中）。
-   */
-  const renderLayer = (layer: EditorLayer, interactive: boolean) => {
-    const layerAttrs: Record<string, string> = interactive
-      ? { 'data-role': 'layer', 'data-layer-id': layer.id }
-      : {};
-
-    if (layer.type === 'image' && layer.src) {
-      // 描边可见宽度：口径统一在 index.logic 的 getImageOutlineWidth（壳外那层也用它）
-      const outlineWidth = getImageOutlineWidth(layer);
-      return (
-        <Fragment key={layer.id}>
-          <Image
-            className='edit-photo'
-            src={layer.src}
-            mode='aspectFill'
-            style={layerStyle(layer)}
-            {...layerAttrs}
-          />
-          {/* 图片描边（app 同款**外描边**）：整圈画在图片外侧，宽 = outlineWidth；
-              与图片同变换同层序（直角，无圆角），带 data-role → 点/拖描边等价于点/拖图片。
-              抠图（v1 不做）以后只需把这一块换成「按 alpha 轮廓画」，其余都不用动。 */}
-          {outlineWidth > 0 && (
-            <View
-              className='edit-photo-outline'
-              style={{
-                ...layerStyle(layer),
-                border: `${outlineWidth}px solid ${layer.outlineColor ?? STROKE_DEFAULT_COLOR}`,
-              }}
-              {...layerAttrs}
-            />
-          )}
-        </Fragment>
-      );
-    }
-
-    if (layer.type === 'text') {
-      /**
-       * 文字描边（异形描边）—— **两层渲染**，不依赖 `paint-order`：
-       * - 描边层（留在文档流里、在下）：`-webkit-text-stroke` 跟着**字形**描边，字色也取描边色
-       * - 填充层（绝对定位、在上）：只填字色，盖住描边内侧那一半
-       *
-       * ⚠️ 为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认**，
-       * 单层时整个字会被描边色糊掉（实测）。两层方案任何渲染器都对。
-       * 宽度：`outlineWidth + TEXT_STROKE_EXTRA_PX` 是**可见宽度**（基准当前为 0，即可见宽度 = 档位值），
-       * 再 × `TEXT_STROKE_WIDTH_SCALE` = 2 —— text-stroke 跨着字形轮廓画、内侧一半会被填充层盖住，
-       * 所以写进样式的值要翻倍。
-       * ⚠️ **占位文案（还没输入内容时的「点击编辑文字」）和真文字一模一样地渲染**（用户 2026-10-08）：
-       * 吃图层自己的颜色、也照常描边 —— 它是"这段文字还没写内容"时的样子，不是灰色提示文案。
-       */
-      // ⚠️ 基准只在"开着描边"（`ow > 0`）时垫 —— 0 档 = 关闭必须真的是 0，
-      // 否则 `(0 + 基准) × 2` 会在关闭时也画出描边来（上一版就是这个 bug）
-      const ow = layer.outlineWidth ?? 0;
-      const strokeCss =
-        ow <= 0 ? 0 : (ow * OUTLINE_WIDTH_SCALE + TEXT_STROKE_EXTRA_PX) * TEXT_STROKE_WIDTH_SCALE;
-      const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
-      const fontSize = `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`;
-      /** 真正渲染的文案：还没输入内容时用占位 —— **两层都用它**（占位一样要描边） */
-      const content = layer.text || TEXT_PLACEHOLDER;
-      return (
-        // 外壳：宽度 = 壳内宽（折行宽度），内部文字居中；变换套在外壳上
-        <View
-          className='edit-text-wrap'
-          key={layer.id}
-          style={{
-            width: `${layout.width}px`,
-            transform: layerStyle(layer).transform,
-          }}
-          {...layerAttrs}
-        >
-          {/* 描边层：在下 —— 字形和描边都用描边色，露在字形之外的那半圈就是描边 */}
-          {strokeCss > 0 && (
-            <Text
-              className='edit-text'
-              style={{
-                fontSize,
-                color: strokeColor,
-                WebkitTextStrokeWidth: `${strokeCss}px`,
-                WebkitTextStrokeColor: strokeColor,
-              }}
-              {...layerAttrs}
-            >
-              {content}
-            </Text>
-          )}
-          {/* 填充层：在上 —— 只填字色，盖住描边内侧那一半（有描边时脱离文档流压上去） */}
-          <Text
-            className={`edit-text${strokeCss > 0 ? ' edit-text--over-stroke' : ''}`}
-            style={{ fontSize, color: layer.color }}
-            {...layerAttrs}
-          >
-            {content}
-          </Text>
-        </View>
-      );
-    }
-
-    return null;
   };
 
   /** 当前选中图片图层的**可见描边宽度**：壳内那条 + 壳外 30% 那条共用，保证两边完全一致 */
@@ -410,15 +285,22 @@ export default function EditorNew() {
                   className='edit-photo-overflow'
                   src={activeLayer.src}
                   mode='aspectFill'
-                  style={layerStyle(activeLayer)}
+                  style={{
+                    width: `${activeLayer.base.w}px`,
+                    height: `${activeLayer.base.h}px`,
+                    transform: layerTransform(activeLayer),
+                  }}
                 />
                 {/* 壳外这层**也要显示描边**（用户 2026-09-30 要求：30% 半透明区也要有描边），
-                    宽度与壳内那条同一个口径（`activeImageOutline`），同样直角。 */}
+                    宽度与壳内那条同一个口径（`activeImageOutline`），同样直角。
+                    变换用 `layerTransform`（和壳内那层同一个函数）—— 两层必须逐字一致才会重合。 */}
                 {activeImageOutline > 0 && (
                   <View
                     className='edit-photo-overflow-outline'
                     style={{
-                      ...layerStyle(activeLayer),
+                      width: `${activeLayer.base.w}px`,
+                      height: `${activeLayer.base.h}px`,
+                      transform: layerTransform(activeLayer),
                       border: `${activeImageOutline}px solid ${
                         activeLayer.outlineColor ?? STROKE_DEFAULT_COLOR
                       }`,
@@ -428,14 +310,20 @@ export default function EditorNew() {
               </Fragment>
             )}
 
-            {/* 壳面：按壳型裁切所有图层；连参照层都没有（= 空态）才显示预览图 */}
-            <View
-              className='edit-workspace-canvas'
-              style={{
-                width: `${layout.width}px`,
-                height: `${layout.height}px`,
-                borderRadius: hasCanvasContent ? `${layout.radius}px` : '0',
-              }}
+            {/* 壳面 + 图层 + 磁环 + 线稿图：**共用组件**（预览页也渲染它，口径只留一份）。
+                分组从下到上：
+                  ① 背景参照层（只有前景图场景有）—— 淡化到 `backdropOpacity`（左侧滑块可调）、只读
+                  ② 当前场景图层 —— 可点选（带 data-role / data-layer-id）
+                有磁吸时磁环夹在两组之间（组件内部按"第 1、2 组之间"处理）；线稿图组件也一起画。 */}
+            <DesignStage
+              artSrc={art.src}
+              layout={layout}
+              groups={[
+                { layers: backdropLayers, opacity: backdropOpacity, readonly: true },
+                { layers, interactive: true },
+              ]}
+              ringSrc={ringSrc}
+              empty={!hasCanvasContent}
               onTouchStart={onTouchStart}
               onTouchMove={onTouchMove}
               onTouchEnd={onTouchEnd}
@@ -449,45 +337,7 @@ export default function EditorNew() {
                   style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
                 />
               )}
-
-              {/* 前景图场景：背景图**同屏显示在下面**当参照（淡化 `backdropOpacity`，左侧滑块可调）。
-                  只读 —— 不带 data-role，外层 pointer-events:none，点它等于点空白，不会被选中 */}
-              {backdropLayers.length > 0 && (
-                <View className='edit-scene-backdrop' style={{ opacity: backdropOpacity }}>
-                  {backdropLayers.map((layer) => renderLayer(layer, false))}
-                </View>
-              )}
-
-              {/* 磁环线稿（首页选了「有磁吸」+ 该机型有素材时；**只在 fg 场景**）：
-                  夹在**背景参照层与前景图层之间**（app 语义："磁环线稿显示在背景图和前景图之间"）。
-                  素材是整张画布、与机型线稿同坐标系 → 按 layout 宽高铺满即可；纯视觉层（scss 里 pointer-events:none），
-                  也不跟左侧「背景透明」滑杆淡化（滑杆只管背景参照层） */}
-              {ringSrc && (
-                <Image
-                  className='edit-ring'
-                  src={ringSrc}
-                  style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
-                />
-              )}
-
-              {/* 当前场景的所有图层：数组顺序就是从下到上，各自带自己的变换；
-                  data-role / data-layer-id 用于「点哪个图层就选中哪个」；渲染口径见 renderLayer */}
-              {layers.map((layer) => renderLayer(layer, true))}
-            </View>
-
-            {/* 线稿图：**必须放在裁切容器外面**。
-                它自己就带圆角（PNG alpha 边缘 + 灰色描边），如果放进 `.edit-workspace-canvas`，
-                会被壳型圆角（`layout.radius`，那是给照片用的）再裁一次 —— 四个角的灰边就被啃掉 ~1px。
-                几何位置完全一样（`position:absolute; left:0; top:0`，父级 .edit-workspace 定位），
-                但它排在 canvas 之后 → 依然盖在所有图层上面（摄像头不透明区照旧挡住照片）。
-                纯视觉层、pointer-events:none，挪出来不影响手势。 */}
-            {hasCanvasContent && (
-              <Image
-                className='edit-art'
-                src={art.src}
-                style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
-              />
-            )}
+            </DesignStage>
 
             {/* 文字量尺：与画布上的文字**同样的宽度约束 + 同样的折行规则**，但不带任何变换，
                 用来量真实宽高（直接量画布里那个会被缩放/旋转污染，量出来是斜框；

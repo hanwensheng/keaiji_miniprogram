@@ -18,6 +18,7 @@ export default {
         'edit-profile/index',
         'draft/index',
         'product-details/index',
+        'preview/index',
       ],
     },
   ],

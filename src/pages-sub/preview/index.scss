@@ -1,0 +1,58 @@
+/* 预览页（2026-10-09）：把编辑区的画布（高 430）整体等比放大到 540 显示 + 底部固定「提交订单」 */
+
+/* 展示区：显示高 540、上边距 24（都按用户给的规格，内联样式给具体数值，这里只管排布）
+   ⚠️ 里面那层是「编辑区原尺寸（430）」再 `transform: scale(540/430)`：缩放只改**视觉**尺寸，
+   布局盒仍是 430 高，所以这里用 flex 把布局盒居中 —— 缩放绕自身中心，视觉上正好填满 540 高 */
+.preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 等比缩放层：缩放比由内联样式给（`PREVIEW_HEIGHT / layout.height`） */
+.preview-stage-scale {
+  transform-origin: center center;
+}
+
+/* 底部固定区的容器（`BasePage` 的 bottomBarComponent）
+   ⚠️ **38 是"含安全区"的**（用户 2026-10-09：按钮下沿距屏幕底 38）——`BasePage` 会在这一层下面
+   再垫一条安全区（`safeAreaBottom`，有底部栏时兜底 34），所以这里只写 38 - 34 = 4。
+   和编辑页 `.edit-bottom { padding-bottom: 4px }` 是同一个口径，别改成 38。 */
+.preview-bottom {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 4px;
+}
+
+/* 提交订单按钮（规格来自用户 2026-10-09：335×56 胶囊、#262629 底、两个阴影、白字 16px/700） */
+.preview-submit {
+  /* 项目没有全局 border-box reset，带 padding/边框的元素要自己写 */
+  box-sizing: border-box;
+  display: flex;
+  width: 335px;
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 100px;
+  background: #262629;
+  box-shadow:
+    0 8px 10px -6px rgba(0, 0, 0, 0.1),
+    0 20px 25px -5px rgba(0, 0, 0, 0.1);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 快照失效时的兜底（理论进不来：入口只有编辑页的 ✓） */
+.preview-empty {
+  display: flex;
+  padding: 80px 40px 0;
+  justify-content: center;
+}
+
+.preview-empty-text {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(30, 30, 30, 0.5);
+  text-align: center;
+}

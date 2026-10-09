@@ -1,3 +1,9 @@
+/**
+ * 机型素材配置（线稿图 / 圆角 / 磁环线稿）
+ *
+ * 2026-10-09 从 `pages-sub/editor-new/model-art.ts` 搬到这里：编辑页和预览页都要用它
+ * （预览页 = 同一个画布 + 同一张线稿图），放共享目录里两个页面都能引。
+ */
 import ArtApple17Pro from '@/assets/edit/models/apple-17-pro.png';
 import ArtHuaweiMate70ProPlus from '@/assets/edit/models/huawei-mate-70-pro-plus.png';
 // 磁环线稿（带磁吸规格用）：**整张画布、与机型线稿同坐标系**（用户 2026-10-08）
