@@ -1,6 +1,6 @@
-/* 「前景图缺失」确认弹窗（规格量自用户 2026-10-08 的设计图，细节见 index.tsx 注释） */
+/* 通用确认弹窗（尺寸/颜色沿用「前景图缺失」那份，用户手调过的值别按设计图旧值纠正） */
 
-.missing-dialog-mask {
+.confirm-dialog-mask {
   position: fixed;
   left: 0;
   right: 0;
@@ -14,7 +14,7 @@
   background: rgba(0, 0, 0, 0.5);
 }
 
-.missing-dialog {
+.confirm-dialog {
   /* 项目没有全局 border-box reset，带 padding 的卡片必须自己写 */
   box-sizing: border-box;
   display: flex;
@@ -27,20 +27,20 @@
 }
 
 /* 标题行：warn 图标 + 标题 + ✕（✕ 靠标题的 margin-right:auto 顶到最右） */
-.missing-dialog-head {
+.confirm-dialog-head {
   display: flex;
   width: 100%;
   align-items: center;
 }
 
-.missing-dialog-warn,
-.missing-dialog-close {
+.confirm-dialog-warn,
+.confirm-dialog-close {
   width: 20px;
   height: 20px;
   flex: none;
 }
 
-.missing-dialog-title {
+.confirm-dialog-title {
   margin-left: 10px;
   /* 把 ✕ 顶到最右 */
   margin-right: auto;
@@ -49,7 +49,7 @@
   color: #1e1e1e;
 }
 
-.missing-dialog-text {
+.confirm-dialog-text {
   font-size: 14px;
   line-height: 20px;
   color: rgba(30, 30, 30, 0.5);
@@ -57,13 +57,13 @@
 }
 
 /* 按钮行：卡片是 align-items: flex-start，这里靠 align-self 贴右下 */
-.missing-dialog-actions {
+.confirm-dialog-actions {
   align-self: flex-end;
   display: flex;
   gap: 16px;
 }
 
-.missing-dialog-btn {
+.confirm-dialog-btn {
   box-sizing: border-box;
   display: flex;
   width: 68px;
@@ -77,13 +77,13 @@
   border: 3PX solid #e5e5e5;
 }
 
-.missing-dialog-btn--primary {
+.confirm-dialog-btn--primary {
   border-color: transparent;
   background: #262628;
   color: #ffffff;
 }
 
-/* 文字色由按钮继承（黑底按钮的白字靠 .missing-dialog-btn--primary 的 color） */
-.missing-dialog-btn-text {
+/* 文字色由按钮继承（黑底按钮的白字靠 .confirm-dialog-btn--primary 的 color） */
+.confirm-dialog-btn-text {
   font-size: 14px;
 }

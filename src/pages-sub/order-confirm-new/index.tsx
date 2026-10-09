@@ -1,12 +1,10 @@
 import { Image, Text, View } from '@tarojs/components';
 import BasePage from '@/components/base-page';
-import DesignStage from '@/components/design-stage';
+import DesignThumb from '@/components/design-thumb';
 import OrderTotalBar from '@/components/order-total-bar';
 import PaySuccessPopup from '@/components/pay-success-popup';
 import IconAddAddress from '@/assets/svgs/icon_add_addres.svg';
 import IconRight from '@/assets/svgs/icon_right2.svg';
-import { buildDesignStageProps } from '@/utils/design-preview';
-import type { DesignPreviewData } from '@/utils/design-preview';
 import { useOrderConfirmNewLogic } from './index.logic';
 import './index.scss';
 
@@ -19,25 +17,6 @@ import './index.scss';
  * 入口：预览页的「提交订单」。数据：编辑页写的设计快照（`designPreview`）+ 几处占位
  * （单价 / 工艺文案 / 假支付，见 `index.logic.ts` 文件头）。
  */
-
-/** 缩略图的缩放比（**用户 2026-10-09 指定 0.15**；画布 209×430 → 约 31×65，居中放进方框） */
-const THUMB_SCALE = 0.15;
-
-/**
- * 设计缩略图 = **缩放后的画布**，**不带外框**（框由调用方给：商品卡是 `.oc-thumb` 80×80，
- * 支付成功弹窗是组件自带的 `.pay-success-image` 80×80 —— 两处尺寸/底色一致，所以看起来一样大）
- *
- * 用共享组件 `DesignStage` **实时渲染**（不依赖后端合成），所以和预览页所见一致。
- * 画布 209×430 乘 `scale` = 实际显示尺寸；外层的 flex 居中 + `overflow: hidden` 收边。
- */
-function DesignThumb({ design, scale }: { design: DesignPreviewData; scale: number }) {
-  const stage = buildDesignStageProps(design);
-  return (
-    <View className='oc-thumb-scale' style={{ transform: `scale(${scale})` }}>
-      <DesignStage {...stage} />
-    </View>
-  );
-}
 
 export default function OrderConfirmNew() {
   const {
@@ -97,7 +76,7 @@ export default function OrderConfirmNew() {
         {/* 商品卡：缩略图（当前设计实时渲染）+ 机型名 + 规格文案 + 单价 */}
         <View className='oc-card oc-item'>
           <View className='oc-thumb'>
-            <DesignThumb design={design} scale={THUMB_SCALE} />
+            <DesignThumb design={design} />
           </View>
           <View className='oc-item-info'>
             <View className='oc-item-text'>
@@ -138,8 +117,9 @@ export default function OrderConfirmNew() {
         visible={payPopupVisible}
         onClose={closePayPopup}
         address={address}
-        // 商品图用「实时渲染的设计」，缩放比和商品卡一致；外框由弹窗自己的 `.pay-success-image` 给
-        product={<DesignThumb design={design} scale={THUMB_SCALE} />}
+        // 商品图用「实时渲染的设计」，缩放比和商品卡一致（见 components/design-thumb）；
+        // 外框由弹窗自己的 `.pay-success-image` 给
+        product={<DesignThumb design={design} />}
       />
     </BasePage>
   );

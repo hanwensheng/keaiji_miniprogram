@@ -93,7 +93,7 @@
   padding: 16px 12px;
 }
 
-/* 缩略图外框（商品卡）：80×80 圆角方框，里面放缩放后的画布
+/* 缩略图外框（商品卡）：80×80 圆角方框，里面放 `components/design-thumb`（缩放后的画布）
    —— 和支付成功弹窗里的 `.pay-success-image` 同尺寸/同底色，所以两处看起来一样大 */
 .oc-thumb {
   width: 80px;
@@ -105,11 +105,6 @@
   border-radius: 8px;
   background: #e8eaeb;
   flex-shrink: 0;
-}
-
-/* 缩放层：绕自身中心缩，外层 flex 已经把（未缩放的）画布居中，所以视觉上正好落在框中央 */
-.oc-thumb-scale {
-  transform-origin: center center;
 }
 
 .oc-item-info {

@@ -4,6 +4,7 @@ import HomeSwipeImg from '@/assets/images/home_swipe_img.png';
 import ShareBg from '@/assets/images/share_bg.png';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { useSpecDrawer } from '@/hooks/useSpecDrawer';
+import { readDesignDrafts } from '@/utils/design-draft';
 import { navigateToEditor } from '@/utils/editor';
 
 /** 效果预览轮播图（占位：待接口下发真实预览图后替换，数量决定指示器圆点数） */
@@ -22,13 +23,9 @@ export function useIndexLogic() {
   // 预览轮播当前索引
   const [previewIndex, setPreviewIndex] = useState(0);
 
+  /** 草稿角标：口径和草稿箱列表同一个（`readDesignDrafts` 会滤掉不可用的记录） */
   const checkDrafts = useCallback(() => {
-    try {
-      const raw = Taro.getStorageSync('keaiji_editor_drafts');
-      setDraftCount(Array.isArray(raw) ? raw.length : 0);
-    } catch {
-      setDraftCount(0);
-    }
+    setDraftCount(readDesignDrafts().length);
   }, []);
 
   useEffect(() => {

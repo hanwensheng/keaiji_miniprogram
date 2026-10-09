@@ -10,7 +10,7 @@ export const EDITOR_PAGE_PATH = '/pages-sub/editor-new/index';
  *
  * TODO: 未登录时先走微信手机号授权（按钮换 openType='getPhoneNumber'：Taro.login 拿 code +
  *       phoneCode 调 userApi.miniProgramLogin，成功后 setToken/setUserInfo 再继续）
- * TODO: 新编辑器做好后，进页面直接调起相册选择图片
+ * 进编辑页会**直接调起相册**（`editor-new/index.logic.ts` 的 `useReady`）；从草稿箱进来时不调。
  */
 export function navigateToEditor(selection: SpecSelection) {
   // 名字类字段要编码：机型名可能带空格、加号
@@ -23,4 +23,14 @@ export function navigateToEditor(selection: SpecSelection) {
   ].join('&');
 
   Taro.navigateTo({ url: `${EDITOR_PAGE_PATH}?${params}` });
+}
+
+/**
+ * 草稿箱点一条草稿 → 回编辑页**接着改**
+ *
+ * 只带 `draftId`：机型 / 磁吸 / 两组图层都在草稿里（编辑页读草稿恢复，见 `index.logic.ts`
+ * 的 `draft` 与 `selection` 兜底），不用在这里再拼一遍机型参数。
+ */
+export function navigateToDraftEditor(draftId: string) {
+  Taro.navigateTo({ url: `${EDITOR_PAGE_PATH}?draftId=${encodeURIComponent(draftId)}` });
 }

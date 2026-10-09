@@ -11,6 +11,7 @@ import IconEditUpload from '@/assets/edit/icon_edit_upload.svg';
 import IconEditHint from '@/assets/edit/icon_edit_hint.svg';
 import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
+import ConfirmDialog from '@/components/confirm-dialog';
 import DesignStage, { layerTransform } from '@/components/design-stage';
 import {
   BACKDROP_TRACK_ID,
@@ -25,7 +26,7 @@ import {
   useEditorNewLogic,
 } from './index.logic';
 import LayerDrawer from './components/layer-drawer';
-import MissingForegroundDialog from './components/missing-foreground-dialog';
+import ExitPopup from './components/exit-popup';
 import TextSheet from './components/text-sheet';
 import StrokeSheet from './components/stroke-sheet';
 import './index.scss';
@@ -101,6 +102,12 @@ export default function EditorNew() {
     strokeSheetValue,
     handleStrokeSheetClose,
     handleStrokeSheetConfirm,
+    // 返回拦截 + 草稿
+    exitPopupVisible,
+    handleNavLeftClick,
+    handleSaveDraftAndExit,
+    handleDirectExit,
+    closeExitPopup,
   } = useEditorNewLogic();
 
   // 刻度线是静态的：缓存成同一批 element，拖动时 React 直接跳过这 201 个节点的 diff
@@ -244,6 +251,8 @@ export default function EditorNew() {
       paddingBottomSafe={false}
       bottomBarHeight={focused ? 161 : 107}
       bottomBarComponent={bottomBar}
+      // 返回拦截：有图层先弹「保存草稿并退出 / 直接退出 / 取消」（见 index.logic 的 handleNavLeftClick）
+      onNavLeftClick={handleNavLeftClick}
     >
       {/* 整页承接触摸：点空白（不只是线稿图内）就失焦 */}
       <View className='edit-content' onClick={handleStageTap}>
@@ -488,10 +497,20 @@ export default function EditorNew() {
       />
 
       {/* 「前景图缺失」确认弹窗：前景图场景没有图层时点底部 ✓ 弹出（fixed 遮罩，盖在底部固定栏之上） */}
-      <MissingForegroundDialog
+      <ConfirmDialog
         visible={missingDialogVisible}
+        title='前景图缺失'
+        content='您还没有上传前景图，确定提交制作吗?'
         onClose={handleMissingDialogClose}
         onConfirm={handleMissingDialogConfirm}
+      />
+
+      {/* 退出弹层：导航栏返回时拦截（有图层才弹），「保存草稿并退出」会把当前设计写进草稿箱 */}
+      <ExitPopup
+        visible={exitPopupVisible}
+        onSaveAndExit={handleSaveDraftAndExit}
+        onDirectExit={handleDirectExit}
+        onCancel={closeExitPopup}
       />
 
       {/* 文字编辑条：固定在键盘上方（keyboardHeight 来自 onKeyboardHeightChange），

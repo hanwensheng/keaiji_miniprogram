@@ -1,0 +1,4 @@
+/* 缩放层：绕自身中心缩 —— 外层的 flex 已经把（未缩放的）画布居中，所以视觉上正好落在框中央 */
+.design-thumb-scale {
+  transform-origin: center center;
+}

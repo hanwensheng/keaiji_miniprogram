@@ -2,9 +2,11 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import Taro, { useDidShow, useUnload } from '@tarojs/taro';
 import { addressApi } from '@/api/modules/address';
 import type { AddressItem } from '@/api/modules/address';
-import { MAGNET_OPTIONS, PHONE_BRANDS } from '@/components/spec-drawer/phone-models';
+import { MAGNET_OPTIONS } from '@/components/spec-drawer/phone-models';
+import { removeDesignDraft } from '@/utils/design-draft';
 import { readDesignPreview } from '@/utils/design-preview';
 import type { DesignPreviewData } from '@/utils/design-preview';
+import { buildSpecText, findModelName } from '@/utils/product';
 
 /**
  * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 支付。
@@ -13,7 +15,7 @@ import type { DesignPreviewData } from '@/utils/design-preview';
  *
  * ⚠️ 三处**占位**（都等接口，用户 2026-10-09 选定"页面自己凑占位"）：
  *   1. 单价：沿用规格抽屉里那份占位价（`MAGNET_OPTIONS`，无磁吸 109 / 有磁吸 129）
- *   2. 规格行的工艺文案：`CRAFT_TEXT_PLACEHOLDER`（接口就绪后由商品数据下发）
+ *   2. 规格行的工艺文案：见 `utils/product.ts` 的 `CRAFT_TEXT_PLACEHOLDER`（接口就绪后由商品数据下发）
  *   3. 支付：**假支付**（点了直接弹「支付成功」弹窗），真正下单见 `handlePay` 的 TODO
  */
 
@@ -21,13 +23,6 @@ import type { DesignPreviewData } from '@/utils/design-preview';
 const FREE_SHIPPING_AMOUNT = 40;
 /** 未满包邮时的运费（TODO 接口：按 `getPrice().deliveryPrice` 下发，先兜底 10） */
 const DELIVERY_FEE_FALLBACK = 10;
-/**
- * 规格行里的「工艺」文案占位
- *
- * ⚠️ 这行要等商品接口：「机型 × 磁吸 → 商品」的映射还没接，先写死一个占位（设计图上就是这行字），
- * 接口就绪后从商品数据里取、删掉这个常量。
- */
-const CRAFT_TEXT_PLACEHOLDER = '双层精透';
 /** 选地址用的 storage key（`pages-sub/address` 选完写它，本页 `useDidShow` 读） */
 const SELECTED_ADDRESS_KEY = 'selectedAddress';
 /** 地址页（带 `from=order-confirm` 才会进「选地址」模式） */
@@ -69,15 +64,6 @@ export interface OrderConfirmItem {
   quantity: number;
 }
 
-/** 路由参数没带 `modelName` 时，按机型 id 去占位机型表里兜底查展示名 */
-function findModelName(modelId: string) {
-  for (const brand of PHONE_BRANDS) {
-    const hit = brand.models.find((model) => model.id === modelId);
-    if (hit) return hit.name;
-  }
-  return modelId;
-}
-
 /** 单价占位值：沿用规格抽屉那份（TODO 接口按「机型 × 磁吸」下发） */
 function resolvePlaceholderPrice(magnet: DesignPreviewData['magnet']) {
   return MAGNET_OPTIONS.find((option) => option.value === magnet)?.price ?? 0;
@@ -95,12 +81,10 @@ export function useOrderConfirmNewLogic() {
   /** 唯一的商品（单价是占位价） */
   const item = useMemo<OrderConfirmItem | null>(() => {
     if (!design) return null;
-    const magnetOption = MAGNET_OPTIONS.find((option) => option.value === design.magnet);
     return {
       id: design.modelId,
       name: design.modelName || findModelName(design.modelId),
-      // 两个 token 之间用全角空格（设计图里就是分开的两段）
-      spec: `${CRAFT_TEXT_PLACEHOLDER}　${magnetOption?.label ?? ''}`,
+      spec: buildSpecText(design.magnet),
       price: resolvePlaceholderPrice(design.magnet),
       quantity: 1,
     };
@@ -151,15 +135,26 @@ export function useOrderConfirmNewLogic() {
   }, []);
 
   /**
-   * 「微信支付」—— **暂时是假支付**（用户 2026-10-09 选定）
+   * **支付成功**：删掉来源草稿 + 弹「支付成功」弹窗
    *
-   * 直接弹「支付成功」弹窗，先把 UI 流程走通。
-   * TODO(下单)：真下单 = 上传图片（`orderApi.uploadImages`）→ 创建订单（`orderApi.saveSingle`）
-   * → `Taro.requestPayment(payParams)`；前置是「机型 × 磁吸 → 商品 id」的接口（现在没有 goodsId）。
+   * - **只有真的付成功才删草稿**（用户 2026-10-09）：这单已经下成了，草稿箱里再留一条就是脏数据。
+   *   判据是设计快照里的 `fromDraftId`（只有从草稿箱改出来的才有；从首页直接做的什么也不删）。
+   * - TODO(下单)：真支付接上后，**这个函数由 `Taro.requestPayment` 的 success 回调调**
+   *   （前置：上传图片 `orderApi.uploadImages` → 创建订单 `orderApi.saveSingle` →
+   *   前置的"机型 × 磁吸 → 商品 id"接口，现在还没有 goodsId）；
+   *   失败那条路是 `Taro.reLaunch('/pages-sub/my-orders/index?from=cancel-pay')`，**不删草稿**。
+   */
+  const handlePaySuccess = useCallback(() => {
+    if (design?.fromDraftId) removeDesignDraft(design.fromDraftId);
+    setPayPopupVisible(true);
+  }, [design]);
+
+  /**
+   * 「微信支付」—— **暂时是假支付**（用户 2026-10-09 选定）：点一下就当支付成功，先把 UI 流程走通
    */
   const handlePay = useCallback(() => {
-    setPayPopupVisible(true);
-  }, []);
+    handlePaySuccess();
+  }, [handlePaySuccess]);
 
   const closePayPopup = useCallback(() => setPayPopupVisible(false), []);
 

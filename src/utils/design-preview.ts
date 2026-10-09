@@ -12,7 +12,8 @@ import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
  * ⚠️ 图层里的图片 `src` 是 `chooseMedia` 的**临时路径**，同一会话内有效（页面跳转不影响）。
  *
  * ⚠️ **快照不主动清理**：它就是"最近一次提交的设计"，只在编辑页点 ✓ 时被覆盖 —— 以后「提交订单」
- * / 下单流程还要读同一份数据，所以别在预览页读完就删。
+ * / 下单流程还要读同一份数据，所以别在预览页读完就删。**唯一清它的地方是退出登录**
+ * （`store` 的 `logout()`：这是带用户数据的跨页缓存，换账号不该看到上一个人的设计）。
  */
 export interface DesignPreviewData {
   /** 机型 id（`ModelArt.id`）—— 预览页靠它取线稿图、壳型圆角与磁环素材 */
@@ -26,6 +27,13 @@ export interface DesignPreviewData {
   modelName: string;
   /** 有磁吸（首页选的规格）才在画布上叠磁环线稿 */
   magnet: 'magnetic' | 'none';
+  /**
+   * 这份设计是**从草稿箱哪一条**改出来的（`utils/design-draft.ts` 的 id）
+   *
+   * 从首页 / 抽屉直接进编辑页时没有。用途只有一个：**下单成功后把来源草稿删掉**
+   * （见 `order-confirm-new` 的 `handlePaySuccess`）—— 订单已经下了，草稿再留着就是脏数据。
+   */
+  fromDraftId?: string;
   /** 背景图场景的图层（数组顺序 = 从下到上） */
   bg: EditorLayer[];
   /** 前景图场景的图层（数组顺序 = 从下到上） */

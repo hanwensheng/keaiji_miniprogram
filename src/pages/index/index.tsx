@@ -61,12 +61,13 @@ export default function Index() {
 
         {/* 草稿箱入口 + 轮播指示器 */}
         <View className='home-bottom'>
-          {/* TODO: 草稿箱入口暂时常驻显示，确认样式后可改回 draftCount > 0 */}
-          <View className='home-draft' onClick={handleDraftClick}>
-            <Image className='home-draft__icon' src={IconDraft} />
-            {/* TODO: 没有草稿时暂时固定显示 3（对设计稿状态），接入草稿数据后改回 {draftCount} */}
-            <View className='home-draft__badge'>{draftCount > 0 ? draftCount : 3}</View>
-          </View>
+          {/* 草稿箱入口：有草稿才显示，角标 = 真实条数（用户 2026-10-09：接入草稿数据） */}
+          {draftCount > 0 && (
+            <View className='home-draft' onClick={handleDraftClick}>
+              <Image className='home-draft__icon' src={IconDraft} />
+              <View className='home-draft__badge'>{draftCount}</View>
+            </View>
+          )}
 
           <View className='home-indicator'>
             {previewImages.map((_, index) => (

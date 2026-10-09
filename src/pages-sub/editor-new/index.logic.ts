@@ -26,7 +26,9 @@ import {
   getImageOutlineWidth,
 } from '@/components/design-stage/layer';
 import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
+import { readDesignDraft, saveDesignDraft } from '@/utils/design-draft';
 import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
+import type { DesignPreviewData } from '@/utils/design-preview';
 
 // 图层模型（`EditorLayer` / `Transform`）与渲染口径（描边/文字的常量 + `getImageOutlineWidth`）
 // 2026-10-09 搬到共享组件 `components/design-stage/layer.ts` —— 预览页也要渲染同一套图层，
@@ -271,19 +273,29 @@ const estimateTextSize = (text: string, fontSize: number) => {
  * 导出下单（Canvas 合成 + 摄像头区镂空）待做
  */
 export function useEditorNewLogic() {
-  /** 抽屉「去制作」带过来的机型 + 磁吸 */
+  /** 从草稿箱进来的草稿 id（`?draftId=xxx`）；从首页 / 抽屉进来时没有 */
+  const draftId = readRouterParam('draftId');
+  /** 那条草稿：两组图层当 `layersByScene` 的**初值**恢复；存草稿时用它顶掉旧记录 */
+  const draft = useMemo(() => (draftId ? readDesignDraft(draftId) : null), [draftId]);
+
+  /**
+   * 抽屉「去制作」带过来的机型 + 磁吸
+   *
+   * 从草稿箱进来时路由也会带同一套参数；万一只有 `draftId`，就用草稿里记的机型兜底。
+   */
   const selection = useMemo<SpecSelection | null>(() => {
-    const modelId = readRouterParam('modelId');
+    const modelId = readRouterParam('modelId') || draft?.design.modelId || '';
     if (!modelId) return null;
 
     return {
       brandId: readRouterParam('brandId'),
       brandName: readRouterParam('brandName'),
       modelId,
-      modelName: readRouterParam('modelName'),
-      magnet: readRouterParam('magnet') === 'magnetic' ? 'magnetic' : 'none',
+      modelName: readRouterParam('modelName') || draft?.design.modelName || '',
+      magnet:
+        (readRouterParam('magnet') || draft?.design.magnet) === 'magnetic' ? 'magnetic' : 'none',
     };
-  }, []);
+  }, [draft]);
 
   /** 当前机型线稿图 + 工作区展示尺寸（高固定 430，宽/圆角按线稿图比例） */
   const art = useMemo(() => getModelArt(selection?.modelId), [selection]);
@@ -294,10 +306,11 @@ export function useEditorNewLogic() {
    * 一次「上传图片」= 往当前场景 push 一个图片图层；点「文字」= push 一个文字图层；
    * 两者都受 `MAX_LAYERS` 约束
    */
-  const [layersByScene, setLayersByScene] = useState<Record<EditorTab, EditorLayer[]>>({
-    bg: [],
-    fg: [],
-  });
+  const [layersByScene, setLayersByScene] = useState<Record<EditorTab, EditorLayer[]>>(() => ({
+    // 从草稿箱进来的：把草稿里的两组图层当**初值**恢复（之后照常编辑）
+    bg: draft?.design.bg ?? [],
+    fg: draft?.design.fg ?? [],
+  }));
   /** 当前选中的图层 id（null = 没选中 → 虚线框/操作图标隐藏、操作禁用） */
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
 
@@ -785,8 +798,14 @@ export function useEditorNewLogic() {
     });
   }, [applyImage, layers.length, showLayerLimitHint]);
 
-  /** 进页面（从抽屉「去制作」过来）直接调起相册并把图片带入 */
+  /**
+   * 进页面（从抽屉「去制作」过来）直接调起相册并把图片带入
+   *
+   * ⚠️ **从草稿箱进来不调起**（用户 2026-10-09）：草稿里本来就有图层，再弹一次相册莫名其妙
+   * —— 判据就是路由里有没有 `draftId`。
+   */
   useReady(() => {
+    if (draftId) return;
     handleChooseImage();
   });
 
@@ -1134,27 +1153,36 @@ export function useEditorNewLogic() {
 
   // ========== 底部按钮 ==========
 
-  /** 「前景图缺失」确认弹窗的显隐（前景图没图层时点 ✓ 弹出；组件见 components/missing-foreground-dialog） */
+  /** 「前景图缺失」确认弹窗的显隐（前景图没图层时点 ✓ 弹出；组件见 components/confirm-dialog） */
   const [missingDialogVisible, setMissingDialogVisible] = useState(false);
 
   const handleMissingDialogClose = useCallback(() => setMissingDialogVisible(false), []);
 
   /**
-   * 进**预览页**（用户 2026-10-09）：先把两份设计写成跨页快照，再 `navigateTo`。
-   *
-   * 快照走 storage（见 `utils/design-preview.ts`）；预览页只读它 ——
-   * 回编辑页改完再点一次 ✓ 会重新写一遍。
+   * 当前设计快照 —— **预览页与草稿共用这一份**（少一个字段两处就不一致了）
    */
-  const goPreview = useCallback(() => {
-    saveDesignPreview({
+  const currentDesign = useMemo<DesignPreviewData>(
+    () => ({
       modelId: art.id,
       modelName: selection?.modelName ?? '',
       magnet: selection?.magnet === 'magnetic' ? 'magnetic' : 'none',
       bg: layersByScene.bg,
       fg: layersByScene.fg,
-    });
+    }),
+    [art, selection, layersByScene],
+  );
+
+  /**
+   * 进**预览页**（用户 2026-10-09）：先把设计写成跨页快照，再 `navigateTo`。
+   *
+   * 快照走 storage（见 `utils/design-preview.ts`）；预览页只读它 ——
+   * 回编辑页改完再点一次 ✓ 会重新写一遍。
+   */
+  const goPreview = useCallback(() => {
+    // 带上来源草稿 id：下单成功后确认订单页要把它从草稿箱删掉（草稿记录本身不存这个字段）
+    saveDesignPreview({ ...currentDesign, fromDraftId: draftId || undefined });
     Taro.navigateTo({ url: PREVIEW_PAGE_URL });
-  }, [art, selection, layersByScene]);
+  }, [currentDesign, draftId]);
 
   /**
    * 弹窗点「确认」= 允许前景图留空继续制作（用户 2026-10-08 选的就是"允许留空"）→ 直接进预览页
@@ -1163,6 +1191,41 @@ export function useEditorNewLogic() {
     setMissingDialogVisible(false);
     goPreview();
   }, [goPreview]);
+
+  // ========== 返回拦截 + 草稿（用户 2026-10-09）==========
+
+  /** 退出弹层的显隐（导航栏返回且有内容时弹出；组件见 `components/exit-popup`） */
+  const [exitPopupVisible, setExitPopupVisible] = useState(false);
+
+  /** **任意**场景有图层才算「画了东西」—— 拦不拦返回按它算（不是当前场景那一个） */
+  const hasAnyLayers = layersByScene.bg.length > 0 || layersByScene.fg.length > 0;
+
+  /**
+   * 导航栏返回（`BasePage` 的 `onNavLeftClick`；传了它就不再走默认的 `navigateBack`）：
+   * 有内容 → 弹「保存草稿并退出 / 直接退出 / 取消」；空画布 → 直接返回
+   */
+  const handleNavLeftClick = useCallback(() => {
+    if (hasAnyLayers) {
+      setExitPopupVisible(true);
+      return;
+    }
+    Taro.navigateBack().catch(() => {});
+  }, [hasAnyLayers]);
+
+  const closeExitPopup = useCallback(() => setExitPopupVisible(false), []);
+
+  /** 「保存草稿并退出」：写一条草稿（从草稿箱进来时顶掉旧那条）再返回 */
+  const handleSaveDraftAndExit = useCallback(() => {
+    saveDesignDraft(currentDesign, draftId || undefined);
+    setExitPopupVisible(false);
+    Taro.navigateBack().catch(() => {});
+  }, [currentDesign, draftId]);
+
+  /** 「直接退出」：不存草稿（从草稿箱进来的那条**原样留着**，不会被清掉） */
+  const handleDirectExit = useCallback(() => {
+    setExitPopupVisible(false);
+    Taro.navigateBack().catch(() => {});
+  }, []);
 
   /**
    * ✓（失焦也能点，见 `canConfirm`）：
@@ -1301,6 +1364,12 @@ export function useEditorNewLogic() {
     missingDialogVisible,
     handleMissingDialogClose,
     handleMissingDialogConfirm,
+    // 返回拦截 + 草稿
+    exitPopupVisible,
+    handleNavLeftClick,
+    handleSaveDraftAndExit,
+    handleDirectExit,
+    closeExitPopup,
     handleDeleteLayer,
     handleLayerClick,
     layerDrawerVisible,

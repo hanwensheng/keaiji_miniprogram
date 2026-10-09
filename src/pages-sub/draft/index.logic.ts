@@ -1,154 +1,87 @@
+import { useCallback, useState } from 'react';
 import Taro, { useDidShow } from '@tarojs/taro';
-import { useState, useCallback, useRef } from 'react';
-import { getPreviewBg } from '@/pages-sub/editor/index.logic';
-import type { SpecItem } from '@/pages-sub/editor/index.logic';
+import { navigateToDraftEditor } from '@/utils/editor';
+import { readDesignDrafts, removeDesignDraft } from '@/utils/design-draft';
+import type { DesignDraft } from '@/utils/design-draft';
+import { buildSpecText, findModelName } from '@/utils/product';
 
-const DRAFT_STORAGE_KEY = 'keaiji_editor_drafts';
+/**
+ * 草稿箱逻辑（用户 2026-10-09：展示逻辑样式同老草稿箱，卡片按新设计图重排）
+ *
+ * 数据 = 编辑页「保存草稿并退出」写的那些草稿（`utils/design-draft.ts`）；本页只读 + 删。
+ * 列表**每次显示都重读**（`useDidShow`）：从编辑页存完草稿返回时要立刻看到最新那条。
+ */
 
-export interface DraftItem {
-  /** 草稿唯一 id */
+/** 列表里的一条（标题 / 规格 / 时间在这里算好，渲染层直接用） */
+export interface DraftCardItem {
   id: string;
-  /** 规格列表 */
-  specList: SpecItem[];
-  /** 缩略图：取首张已上传图片，否则为规格预览背景 */
-  thumbnail: string;
-  /** 草稿标题：取首条规格的 intro，无则用默认文案 */
+  /** 缩略图用（共享组件 `DesignThumb` 要的整块设计） */
+  design: DesignDraft['design'];
+  /** 卡片标题 = 机型展示名 */
   title: string;
-  /** 规格尺寸拼接，例：8*5.4cm / 7*5.5cm */
-  sizes: string;
-  /** 格式化时间 2026-06-27 11:41 */
+  /** 规格行（「双层精透　有磁吸」） */
+  spec: string;
+  /** 最后编辑时间（`2026-06-27 11:41`） */
   savedAt: string;
-  /** 毫秒时间戳，用于排序 */
-  createdAt: number;
-}
-
-function formatDateTime(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function toDraftItem(raw: any): DraftItem | null {
-  if (!raw || !Array.isArray(raw.specList) || raw.specList.length === 0) {
-    return null;
-  }
-  const specList: SpecItem[] = raw.specList;
-  const firstSpec = specList[0];
-
-  // 缩略图：取任一已上传图片
-  let thumbnail = '';
-  const uploadMap: Record<number, string> = raw.uploadMap || {};
-  for (const spec of specList) {
-    if (uploadMap[spec.index]) {
-      thumbnail = uploadMap[spec.index];
-      break;
-    }
-  }
-  if (!thumbnail) {
-    thumbnail = getPreviewBg(firstSpec.name);
-  }
-
-  const sizes = specList.map((s) => s.name).join(' / ');
-  const createdAt = typeof raw.createdAt === 'number' ? raw.createdAt : Date.now();
-  const savedAt = raw.savedAt || formatDateTime(createdAt);
-
-  return {
-    id: raw.id || `${createdAt}`,
-    specList,
-    thumbnail,
-    title: firstSpec.intro || '创作草稿',
-    sizes,
-    savedAt,
-    createdAt,
-  };
 }
 
 export function useDraftLogic() {
-  const [drafts, setDrafts] = useState<DraftItem[]>([]);
-  const swipeRefs = useRef<Map<string, any>>(new Map());
-  const openSwipeIdRef = useRef<string | null>(null);
+  const [drafts, setDrafts] = useState<DraftCardItem[]>([]);
+  /** 待删除的那条（非空 = 弹「删除」确认弹窗） */
+  const [deleteTarget, setDeleteTarget] = useState<DraftCardItem | null>(null);
 
   const loadDrafts = useCallback(() => {
-    try {
-      const raw = Taro.getStorageSync(DRAFT_STORAGE_KEY);
-      if (!Array.isArray(raw)) {
-        setDrafts([]);
-        return;
-      }
-      const list = raw.map(toDraftItem).filter((d): d is DraftItem => !!d);
-      list.sort((a, b) => b.createdAt - a.createdAt);
-      setDrafts(list);
-    } catch {
-      setDrafts([]);
-    }
+    setDrafts(
+      readDesignDrafts().map((draft) => ({
+        id: draft.id,
+        design: draft.design,
+        title: draft.design.modelName || findModelName(draft.design.modelId),
+        spec: buildSpecText(draft.design.magnet),
+        savedAt: draft.savedAt,
+      })),
+    );
   }, []);
 
-  useDidShow(() => {
-    loadDrafts();
-  });
+  useDidShow(loadDrafts);
 
-  const handleEdit = (draft: DraftItem) => {
-    const specsJson = encodeURIComponent(JSON.stringify(draft.specList));
-    Taro.navigateTo({
-      url: `/pages-sub/editor/index?specs=${specsJson}&draftId=${draft.id}`,
-    });
-  };
-
-  const handleDelete = (id: string) => {
-    Taro.showModal({
-      title: '提示',
-      content: '确定删除该草稿吗？',
-      success: (res) => {
-        if (!res.confirm) return;
-        try {
-          const raw = Taro.getStorageSync(DRAFT_STORAGE_KEY);
-          if (!Array.isArray(raw)) return;
-          const next = raw.filter((d: any) => d && d.id !== id);
-          Taro.setStorageSync(DRAFT_STORAGE_KEY, next);
-        } catch {
-          // ignore
-        }
-        setDrafts((prev) => {
-          const next = prev.filter((d) => d.id !== id);
-          if (next.length === 0) {
-            setTimeout(() => {
-              Taro.switchTab({ url: '/pages/index/index' });
-            }, 500);
-          }
-          return next;
-        });
-        Taro.showToast({ title: '删除成功', icon: 'success' });
-      },
-    });
-  };
-
-  const setSwipeRef = useCallback((id: string, ref: any) => {
-    if (ref) {
-      swipeRefs.current.set(id, ref);
-    } else {
-      swipeRefs.current.delete(id);
-    }
+  /** 点卡片 → 回编辑页接着改（只带 `draftId`，机型与图层都在草稿里） */
+  const handleEdit = useCallback((draft: DraftCardItem) => {
+    navigateToDraftEditor(draft.id);
   }, []);
 
-  const handleSwipeOpen = useCallback((id: string) => {
-    const prevId = openSwipeIdRef.current;
-    if (prevId && prevId !== id) {
-      swipeRefs.current.get(prevId)?.close();
-    }
-    openSwipeIdRef.current = id;
+  /** 点垃圾桶 → 先弹确认，不直接删（用户 2026-10-09 的设计图：二次确认） */
+  const handleDeleteClick = useCallback((draft: DraftCardItem) => {
+    setDeleteTarget(draft);
   }, []);
 
-  const handleSwipeClose = useCallback((id: string) => {
-    if (openSwipeIdRef.current === id) {
-      openSwipeIdRef.current = null;
+  const closeDeleteDialog = useCallback(() => setDeleteTarget(null), []);
+
+  /**
+   * 确认删除：删完**最后一条就回首页**（用户 2026-10-09："要老行为，删除完毕就跳首页"，
+   * 同老草稿箱：延迟 500ms 让弹窗收完再跳，不闪）
+   */
+  const handleDeleteConfirm = useCallback(() => {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (!target) return;
+
+    removeDesignDraft(target.id);
+    const rest = drafts.filter((draft) => draft.id !== target.id);
+    setDrafts(rest);
+
+    if (rest.length === 0) {
+      setTimeout(() => {
+        Taro.switchTab({ url: '/pages/index/index' });
+      }, 500);
     }
-  }, []);
+  }, [deleteTarget, drafts]);
 
   return {
     drafts,
+    deleteTarget,
     handleEdit,
-    handleDelete,
-    setSwipeRef,
-    handleSwipeOpen,
-    handleSwipeClose,
+    handleDeleteClick,
+    closeDeleteDialog,
+    handleDeleteConfirm,
   };
 }

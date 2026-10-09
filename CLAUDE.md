@@ -81,6 +81,9 @@ fridgemagnet_new/
 │   │   ├── base-nav-bar/       # 自定义导航栏
 │   │   ├── custom-tab-bar/     # H5 端自定义 TabBar
 │   │   ├── spec-drawer/        # 规格抽屉（磁吸 + 机型，首页与「我的」共用）
+│   │   ├── confirm-dialog/     # 通用确认弹窗（前景图缺失 / 删除草稿…）
+│   │   ├── design-stage/       # 设计画布（图层渲染口径唯一实现，编辑页/预览页/缩略图共用）
+│   │   ├── design-thumb/       # 设计缩略图（确认订单页 / 草稿箱卡片共用）
 │   │   ├── coupon-detail-popup/# 优惠券详情弹层
 │   │   ├── pay-success-popup/  # 支付成功弹层
 │   │   ├── order-total-bar/    # 订单合计条
@@ -279,7 +282,7 @@ const data = await silentRequest({ url: '/xxx', method: 'GET' });
 
 关键方法：`setUserInfo`、`setToken`、`setMerchantContext`、`logout`、`isLoggedIn`。
 
-`logout()` 会清除 token、userInfo、商户上下文、草稿等所有本地缓存。
+`logout()` 会清除 token、userInfo、商户上下文，以及两个跨页缓存里的**用户数据**：`selectedAddress`（刚选的收货地址，含姓名/电话/详址）与 `designPreview`（最近一次提交的设计快照）；**草稿（`keaiji_editor_drafts`）不清**（草稿带 `userId` 按账号隔离，见第 17 节）。
 
 ### 7.2 使用原则
 
@@ -820,8 +823,8 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 ### 15.9 前景图缺失确认弹窗（2026-10-08）
 
 - **背景图 ✓** 要求当前场景有图层（`!hasLayers` 时按钮本来就是禁用态）；**前景图 ✓ 常驻可点** —— 用户 2026-10-08："前景图的底部对号默认没图片也是可以点击的，点击弹窗"。判据是 `canConfirm = hasLayers || tab === 'fg'`（视图的 `onClick` 与 `disabledCls` 都改用它）。
-- 前景图**没图层**点 ✓ → 弹「前景图缺失」确认弹窗（组件 `components/missing-foreground-dialog/`，同 app 的 `DiyMissingForegroundDialog`）；**有图层**点 ✓ → **进预览页**（见 15.10）。
-- 弹窗尺寸/颜色**以 `components/missing-foreground-dialog/index.scss` 为准**：初版是 2026-10-08 用 `tools/png-measure.mjs` 量用户的设计图得到的（标尺 = 卡片宽 300 → 缩放比 ≈ 1.307），**用户当天就自己手调了一轮**，当前值 = 卡片 300 宽 / `padding: 20px` / 圆角 **8** / 白底；标题 18px `#1E1E1E` + `icon_edit_warn.svg` **20×20**（间距 10，✕ 用 `margin-right: auto` 顶到最右）；正文 14px `rgba(30,30,30,.5)` + `margin: 12px 0 20px`（**原来的 flex `gap: 20px` 被用户去掉了**，靠这个 margin 撑纵向间距）；右下两个 **68×38 胶囊**（radius 19、文字 14px、间距 16）—— 取消 = 白底 + 3PX `#E5E5E5` 描边 + `#1E1E1E` 字，确认 = `#262628` 底 + 白字（文字色由按钮 `color` 继承，别在子 `Text` 里写死）；遮罩 `rgba(0,0,0,.5)`，`z-index: 1004`（盖住底部文字输入条 1003 / 图层抽屉 1002 / TabBar 999）。⚠️ **不要按设计图量出来的旧值（圆角 16 / 正文 `#8E8E8E` / 69×38 / 2PX / gap）改回去** —— 同 spec-drawer 那条惯例。
+- 前景图**没图层**点 ✓ → 弹「前景图缺失」确认弹窗（**用公共弹窗 `components/confirm-dialog/`** —— 2026-10-09 从这一处抽出去，给草稿箱的「删除」共用，同 app 的 `DiyMissingForegroundDialog`）；**有图层**点 ✓ → **进预览页**（见 15.10）。
+- 弹窗尺寸/颜色**以 `components/confirm-dialog/index.scss` 为准**：初版是 2026-10-08 用 `tools/png-measure.mjs` 量用户的设计图得到的（标尺 = 卡片宽 300 → 缩放比 ≈ 1.307），**用户当天就自己手调了一轮**，当前值 = 卡片 300 宽 / `padding: 20px` / 圆角 **8** / 白底；标题 18px `#1E1E1E` + `icon_edit_warn.svg` **20×20**（间距 10，✕ 用 `margin-right: auto` 顶到最右）；正文 14px `rgba(30,30,30,.5)` + `margin: 12px 0 20px`（**原来的 flex `gap: 20px` 被用户去掉了**，靠这个 margin 撑纵向间距）；右下两个 **68×38 胶囊**（radius 19、文字 14px、间距 16）—— 取消 = 白底 + 3PX `#E5E5E5` 描边 + `#1E1E1E` 字，确认 = `#262628` 底 + 白字（文字色由按钮 `color` 继承，别在子 `Text` 里写死）；遮罩 `rgba(0,0,0,.5)`，`z-index: 1004`（盖住底部文字输入条 1003 / 图层抽屉 1002 / TabBar 999）。⚠️ **不要按设计图量出来的旧值（圆角 16 / 正文 `#8E8E8E` / 69×38 / 2PX / gap）改回去** —— 同 spec-drawer 那条惯例。
 - ⚠️ **点遮罩不关闭**：出口只有 ✕ / 取消 / 确认（用户没要求点遮罩关，确认类弹窗避免误触）。
 - ⚠️ **边框要写大写 `PX`**（当前 `3PX`）：本项目的既有惯例 = 大写 `PX` 是"固定整数 CSS px、不被 pxtransform 转 rpx"（rpx 会落在小数设备像素上，Android 上细线/边框会画得更细更淡）。prettier 会把单位小写化，所以 scss 里必须写成声明上一行 `/* prettier-ignore */` 再写 `border: 3PX solid #e5e5e5` —— 已实测：`prettier --check` 通过，产物 wxss 里 `PX` 保持原样、没有被转成 rpx。
 - 实现是**自绘的 fixed 遮罩 + 卡片**（`return null` 控制显隐、无动画），没有用 NutUI Popup —— 居中确认框用不上抽屉那套常驻挂载/动画。
@@ -858,5 +861,26 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - ⚠️ **三处占位（等接口；用户 2026-10-09 选定"页面自己凑占位"）**，都集中在 `index.logic.ts` 文件头：
   1. **单价** = 规格抽屉那份占位价（`MAGNET_OPTIONS`：无磁吸 109 / 有磁吸 129，抽屉里本来就 TODO「按机型 × 磁吸由接口下发」）
   2. **规格行的工艺文案** = `CRAFT_TEXT_PLACEHOLDER`（老流程是商品接口的 `SpecItem.intro`）
-  3. **支付 = 假支付**：点「微信支付」直接弹「支付成功」弹窗（把 UI 与"5 秒后自动返回首页"走通）。真下单要等「机型 × 磁吸 → 商品 id」的接口，链路照老页 `handlePay`（`uploadImages` → `saveSingle`/`saveAppend` → `Taro.requestPayment`）
+  3. **支付 = 假支付**：点「微信支付」直接走 `handlePaySuccess`（弹「支付成功」弹窗，把 UI 与"5 秒后自动返回首页"走通），并在**支付成功**这一步**删掉来源草稿**（快照里的 `fromDraftId` —— 用户 2026-10-09："只有真的支付成功了才会删除旧的草稿，并不是进入确认订单就删除"；支付失败那条路 `reLaunch` 到我的订单，**不删**）。真支付接上后由 `Taro.requestPayment` 的 success 回调调 `handlePaySuccess`；真下单要等「机型 × 磁吸 → 商品 id」的接口，链路照老页 `handlePay`（`uploadImages` → `saveSingle`/`saveAppend` → `Taro.requestPayment`）
 - 尺寸口径（量自 2026-10-09 设计图；标尺 = 地址卡实测 77 image px × 1.2295 ≈ **95**，与老页 `height: 95px` 同值）：页左右边距 **20**、卡片圆角 **16** / 间距 **10**、地址卡高 **95**、商品图 **80×80**（圆角 8）。
+
+## 17. 草稿箱（`pages-sub/draft`，2026-10-09）
+
+> 用户 2026-10-09："现在来做草稿箱功能，在编辑页面点击返回的时候拦截一下，参考老项目 `editor/index.tsx`"；设计图 = 白卡片列表（缩略图 + 机型名 + 规格 + 最后编辑时间 + 右侧垃圾桶）、底部「到底啦 ~」、删除前弹确认框。
+
+- ⚠️ **从草稿箱进编辑页不自动调起相册**（用户 2026-10-09）：`editor-new/index.logic.ts` 那个 `useReady` 的「进页面直接开相册」只在**没有 `draftId`**（从抽屉「去制作」进来）时执行 —— 草稿里本来就有图层。
+- **草稿按账号隔离**（用户 2026-10-09："加个用户标识不就行了吗"）：每条草稿带 `userId`（= `userInfo.pkId` 的字符串）；`readDesignDrafts()` 只返回「自己的 + 无主的」。因此**退出登录不再清草稿**（`store` 的 `logout` 里那一行已去掉）：草稿还在本地，但不是"当前账号"的了 —— 换账号进来是空列表，同一账号再登录又都回来。
+  - 「无主草稿」（`userId: ''`）**只存在于开发阶段**：现在登录拦截关着（`ENABLE_LOGIN_GUARD = false`）才可能没登录就存草稿。正式接上登录后**编辑页本身要求登录**（用户 2026-10-09："正式接入登录接口的时候只有登录才能进去编辑页保留草稿"；链路见 `utils/editor.ts` 那条 TODO：手机号授权 → `setToken`），草稿必然带账号，这条分支走不到。
+  - ⚠️ 写回（`saveDesignDraft` / `removeDesignDraft`）必须基于 `readRawDrafts()`（**不做账号过滤**）—— 只按当前账号读再写回会把别人的草稿抹掉。
+  - 首页草稿角标走同一个 `readDesignDrafts()`，天然跟着账号走。
+- **编辑页返回拦截**：`BasePage` 的 `onNavLeftClick`（传了它就**不再走默认的 `navigateBack`**，见 `base-nav-bar` 的 `handleLeftClick`）→ **有图层**弹退出弹层（`editor-new/components/exit-popup/`，样式照搬老编辑页 `.exit-popup*`：全屏遮罩 + 导航栏下方 220 宽一列 3 项）：「保存草稿并退出」= 白底黑字、「直接退出」/「取消」= `#1c1c1e` 底白字，**点遮罩 = 取消**；**空画布直接返回**（判据 `hasAnyLayers` = 背景 / 前景**任一**场景有图层，不是当前场景那一个）。
+- **草稿 = 设计快照 + 时间**（`utils/design-draft.ts`；storage key **沿用 `keaiji_editor_drafts`** —— 首页草稿角标与「退出登录清缓存」都读它）：`{ id, design, createdAt, savedAt }`，其中 `design` 就是 `DesignPreviewData`（预览页 / 确认订单页同一份结构）。
+  - 「保存草稿并退出」= `saveDesignDraft(design, draftId)`：**新增一条 + 删掉旧那条**（不是原地改），让 `createdAt` 跟着最新编辑走、列表倒序自然正确；从首页进来时 `draftId` 为空 = 纯新增。
+  - 图片 = `chooseMedia` 的**本地临时路径**（存的就是图层 `src`）—— **和老项目同做法**（老流程也是裁剪后的本地文件、真正上传在下单时），用户实测同会话内稳定；等设计上传接口接上（确认订单页 `handlePay` 那条 TODO 的 `uploadImages`）换 URL 更稳，**结构不用改**。
+- **草稿箱页**（重做，替换老那版 `Swipe` 左滑删除）：卡片 = 缩略图（公共组件 `components/design-thumb`，与确认订单页同一个缩放比 `0.15` / 框 80×80）+ 机型名（`design.modelName`，没带就用 `utils/product.ts` 的 `findModelName` 兜底）+ 规格（`buildSpecText`：「双层精透　有磁吸」）+ 「最后编辑时间：…」（`savedAt`）；右侧垃圾桶 `draft_del.svg`（**点它要 `stopPropagation`**，别顺带触发卡片的「进编辑」），删前弹 `ConfirmDialog`；列表底部「到底啦 ~」；空列表「暂无草稿」。
+  - **每次显示都重读**（`useDidShow`）：从编辑页存完草稿返回要立刻看到最新那条。
+  - 点卡片 → `utils/editor.ts` 的 `navigateToDraftEditor(id)`：**只带 `?draftId=`**，机型 / 磁吸 / 两组图层都由编辑页从草稿里取（`editor-new/index.logic.ts` 的 `draft` + `selection` 兜底，`layersByScene` 用它当**初值**）。
+  - 删除行为**同老页**（用户 2026-10-09："要老行为，删除完毕就跳首页"）：删完**最后一条回首页**（延迟 500ms 让弹窗收完再 `switchTab`）；还有草稿就留在本页。
+- **公共确认弹窗 `components/confirm-dialog`**（2026-10-09 抽出）：`icon_edit_warn` + 标题 + ✕ + 一句话 + 「取消 / 确认」；**只有这两个按钮、文案写死**（不做可选配置）；点遮罩不关闭，`z-index: 1004`。用户："删除弹层样式跟编辑页面的缺失前景图的弹窗一样的，可以提出来公共弹窗组件，因为别的页面还有这样的弹窗" —— 编辑页「前景图缺失」（原 `editor-new/components/missing-foreground-dialog/`，**已删**）与草稿箱「删除」都用它。尺寸/颜色口径见 15.9（以 `confirm-dialog/index.scss` 为准）。
+- 首页草稿入口**已接真实数据**（2026-10-09）：`draftCount > 0` 才显示入口，角标 = 真实条数（`pages/index/index.tsx`，原来那两条「常驻显示 / 固定 3」的 TODO 已去掉）。
+- ⚠️ **只拦自绘导航栏的返回键**：微信原生返回（含 iOS 侧滑）拦不住 —— 用户 2026-10-09："拦不住就先不管"（要做只能上 `enableAlertBeforeUnload` 那种原生弹窗，风格与设计不符）。

@@ -100,7 +100,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     Taro.removeStorageSync('keaiji_drag_hint_shown');
     Taro.removeStorageSync('keaiji_single_draft');
     Taro.removeStorageSync('keaiji_package_draft');
-    Taro.removeStorageSync('keaiji_editor_drafts');
+    // ⚠️ `keaiji_editor_drafts`（草稿箱）**故意不清**（用户 2026-10-09："加个用户标识不就行了吗"）：
+    // 草稿按账号隔离（每条带 `userId` = `userInfo.pkId`，见 `utils/design-draft.ts`），退出登录后
+    // 草稿还在，但已经不是"当前账号"的了 —— 换账号进来看到的是空列表，同一账号再登录又都回来。
+    // 这两个是**跨页缓存里的用户数据**，退出登录必须清（用户 2026-10-09）：
+    // - `selectedAddress`：刚选的那个收货地址（含姓名/电话/详址）—— 不清的话，换账号进地址页
+    //   / 确认订单页会把上一个人的地址带出来
+    // - `designPreview`：最近一次提交的设计快照（`utils/design-preview.ts`），图层里还带着图片
+    Taro.removeStorageSync('selectedAddress');
+    Taro.removeStorageSync('designPreview');
     Taro.removeStorageSync('merchantContext');
     set({
       token: null,

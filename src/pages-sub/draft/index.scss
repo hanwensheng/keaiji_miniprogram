@@ -1,28 +1,29 @@
+/* 草稿箱（用户 2026-10-09 的设计图）：白卡片 + 80×80 缩略图 + 右侧垃圾桶
+   尺寸沿用老草稿箱那份（列表内边距 20/12、卡片 120 高 / 圆角 16 / 内边距 20、缩略图 80） */
+
 .draft-list {
-  padding: 20px 12px;
+  padding: 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-
-  .nut-swipe {
-    border-radius: 16px;
-    overflow: hidden;
-  }
+  gap: 16px;
 }
 
 .draft-card {
+  /* 垃圾桶（绝对定位、脱离文档流）的参照 —— 少了它会飞到页面右上角去 */
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  background: #fff;
-  border-radius: 16px;
-  padding: 20px;
-  box-sizing: border-box;
+  align-items: center;
+  gap: 20px;
   width: 100%;
-  height: 120px;
+  height: 112px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fff;
+  box-sizing: border-box;
 }
 
-.draft-thumbnail {
+/* 缩略图外框：80×80（和确认订单页 `.oc-thumb`、支付弹窗 `.pay-success-image` 同一个尺寸/底色） */
+.draft-thumb {
   width: 80px;
   height: 80px;
   border-radius: 8px;
@@ -31,65 +32,84 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background: #e8eaeb;
 }
 
-.draft-thumbnail-img {
-  width: 100%;
-  height: 100%;
-}
-
+/* 右侧信息：上半（标题 + 规格）撑满，时间贴底 */
 .draft-info {
   flex: 1;
+  min-width: 0;
+  height: 80px;
   display: flex;
   flex-direction: column;
-  min-width: 0;
   justify-content: space-between;
-  height: 80px;
+}
+
+/* 标题 / 规格：右边让开垃圾桶那 16px（垃圾桶卡内上下居中，正好压在规格这一行的纵向区间里）；
+   下面那行「最后编辑时间」在它底下、和垃圾桶不重叠，所以用满宽、不加这个内边距 */
+.draft-text {
+  min-width: 0;
+  padding-right: 28px;
 }
 
 .draft-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
   color: #000;
-  line-height: 20px;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  word-break: break-all;
-}
-
-.draft-sizes {
-  display: block;
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.5);
-  line-height: 18px;
+  line-height: 22px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-top: 4px;
 }
 
+.draft-spec {
+  display: block;
+  font-size: 12px;
+  font-weight: 300;
+  color: #000;
+  line-height: 18px;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 垃圾桶：**脱离文档流 + 卡内上下居中**（用户 2026-10-09）
+   —— 参与布局的话会吃掉右侧文字宽度，把「最后编辑时间」挤换行（实测就是这个原因） */
+.draft-del {
+  position: absolute;
+  /* 和卡片 padding 对齐（卡片 16） */
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+}
+
+/* 「最后编辑时间」：**固定一行**（用户 2026-10-09：不换行），窄屏真放不下就省略 */
 .draft-time {
   font-size: 12px;
   color: rgba(0, 0, 0, 0.5);
   line-height: 18px;
+  font-weight: 300;
+  margin-top: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.draft-del {
-  width: 80px;
-  height: 120px;
-  background: #f05b3e;
-  border-radius: 0 16px 16px 0;
+/* 列表末尾的「到底啦 ~」 */
+.draft-end {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 20px 0;
 }
 
-.draft-del-text {
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
+.draft-end-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.35);
+  line-height: 18px;
 }
 
 .draft-empty {
