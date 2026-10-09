@@ -47,15 +47,18 @@ export default function DraftPage() {
               </View>
 
               {/* 垃圾桶：**绝对定位、脱离文档流**（用户 2026-10-09）—— 参与布局会挤掉文字宽度，
-                  把「最后编辑时间」挤换行；卡内上下居中。点它不能顺带触发卡片的「进编辑」，所以要 stopPropagation */}
-              <Image
+                  把「最后编辑时间」挤换行；卡内上下居中。
+                  **点击区 40×40**（图标仍 16×16）：用户 2026-10-09 说原来 16×16 不好点。
+                  点它不能顺带触发卡片的「进编辑」，所以要 stopPropagation */}
+              <View
                 className='draft-del'
-                src={IconDraftDel}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleDeleteClick(draft);
                 }}
-              />
+              >
+                <Image className='draft-del-icon' src={IconDraftDel} />
+              </View>
             </View>
           ))}
 
