@@ -30,7 +30,7 @@ import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
 
 // 图层模型（`EditorLayer` / `Transform`）与渲染口径（描边/文字的常量 + `getImageOutlineWidth`）
 // 2026-10-09 搬到共享组件 `components/design-stage/layer.ts` —— 预览页也要渲染同一套图层，
-// 口径只能留一份。这里**原样再导出**，老的引用方（index.tsx / stroke-sheet / text-sheet /
+// 口径只能留一份。这里**原样再导出**，引用方（index.tsx / stroke-sheet / text-sheet /
 // layer-drawer）不用改 import 路径。
 export type { EditorLayer, Transform };
 export {
@@ -1142,12 +1142,13 @@ export function useEditorNewLogic() {
   /**
    * 进**预览页**（用户 2026-10-09）：先把两份设计写成跨页快照，再 `navigateTo`。
    *
-   * 快照走 storage（见 `utils/design-preview.ts`，同老编辑器 `orderData` 那套先例）；
-   * 预览页只读快照 —— 回编辑页改完再点一次 ✓ 会重新写一遍。
+   * 快照走 storage（见 `utils/design-preview.ts`）；预览页只读它 ——
+   * 回编辑页改完再点一次 ✓ 会重新写一遍。
    */
   const goPreview = useCallback(() => {
     saveDesignPreview({
       modelId: art.id,
+      modelName: selection?.modelName ?? '',
       magnet: selection?.magnet === 'magnetic' ? 'magnetic' : 'none',
       bg: layersByScene.bg,
       fg: layersByScene.fg,

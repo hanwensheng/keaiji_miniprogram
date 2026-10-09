@@ -1,26 +1,47 @@
 import { View, Text, Image } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import { Popup } from '@nutui/nutui-react-taro';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import IconLocation from '@/assets/svgs/icon_car.svg';
 import type { AddressItem } from '@/api/modules/address';
 
 import './index.scss';
 
+/**
+ * 倒计时秒数（到点自动关弹窗 + 回首页；设计图上就是「当前页面将在 5 秒后自动返回首页」）
+ *
+ * 调样式时可临时把下面的 `setInterval` 那几行注掉，弹窗就会一直留着。
+ */
+const COUNTDOWN_SECONDS = 5;
+
+/**
+ * 收货地址行：**当前设计图没有这一行**（用户 2026-10-09）→ 关闭
+ *
+ * ⚠️ **代码先留着别删**（用户："先别删以后没准会加"）—— 以后要显示，把这里改成 `true` 就行；
+ * `address` 一直是确认订单页传进来的默认地址（`addressApi.findDefault`），不用动调用方。
+ */
+const SHOW_ADDRESS = false;
+
 interface PaySuccessPopupProps {
   visible: boolean;
   onClose: () => void;
   address: AddressItem | null;
-  productImage: string;
+  /**
+   * 商品图内容（**自定义节点**，放进组件自带的 80×80 圆角框里）
+   *
+   * 确认订单页传"实时渲染的设计缩略图"；要放图片就传
+   * `<Image src={...} mode='aspectFill' style={{ width: '100%', height: '100%' }} />`。
+   */
+  product?: ReactNode;
 }
 
-const COUNTDOWN_SECONDS = 5;
-
+/** 支付成功弹窗：支付成功 → 排期制作 → 商品图 + 发货承诺 + 查看订单 / 返回首页 */
 export default function PaySuccessPopup({
   visible,
   onClose,
   address,
-  productImage,
+  product,
 }: PaySuccessPopupProps) {
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const onCloseRef = useRef(onClose);
@@ -33,6 +54,7 @@ export default function PaySuccessPopup({
     }
 
     setCountdown(COUNTDOWN_SECONDS);
+
     const timer = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
@@ -58,11 +80,6 @@ export default function PaySuccessPopup({
     Taro.reLaunch({ url: '/pages-sub/my-orders/index?from=cancel-pay' });
   };
 
-  // const deliveryText = useMemo(() => {
-  //   const hour = new Date().getHours();
-  //   return hour < 16 ? '预计今天发货' : '预计明天发货';
-  // }, []);
-
   const addressText = address
     ? `${address.province}${address.city}${address.district}${address.detailAddress}`
     : '';
@@ -86,10 +103,11 @@ export default function PaySuccessPopup({
         </View>
 
         <View className='pay-success-card'>
-          <Image className='pay-success-image' src={productImage} mode='aspectFill' />
+          <View className='pay-success-image'>{product}</View>
           <View className='pay-success-info'>
-            <Text className='pay-success-delivery'>承诺2个工作日内发货</Text>
-            {addressText && (
+            <Text className='pay-success-delivery'>预计2个工作日内发货</Text>
+            {/* 收货地址行：当前设计没有 → 由 `SHOW_ADDRESS` 关掉（代码保留，见上面常量注释） */}
+            {SHOW_ADDRESS && addressText && (
               <View className='pay-success-address'>
                 <Image className='pay-success-address-icon' src={IconLocation} />
                 <Text className='pay-success-address-text'>{addressText}</Text>
@@ -102,7 +120,8 @@ export default function PaySuccessPopup({
         </View>
 
         <Text className='pay-success-countdown'>
-          当前页面将在 <Text className='pay-success-countdown-num'>{countdown}</Text> 秒后关闭
+          当前页面将在 <Text className='pay-success-countdown-num'>{countdown}</Text>{' '}
+          秒后自动返回首页
         </Text>
 
         <View

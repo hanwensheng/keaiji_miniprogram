@@ -9,6 +9,7 @@ export default {
         'editor-new/index',
         'editor-crop/index',
         'order-confirm/index',
+        'order-confirm-new/index',
         'my-orders/index',
         'order-detail/index',
         'logistics-detail/index',

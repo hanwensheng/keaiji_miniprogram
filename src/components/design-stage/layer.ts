@@ -4,7 +4,7 @@
  * 2026-10-09 从 `pages-sub/editor-new/index.logic.ts` 搬过来：预览页（`pages-sub/preview`）也要
  * 渲染同一套图层，而「图片外描边 / 文字两层描边 / 可见宽度」这些口径**必须只有一份**
  * （复制一份 = 两边的粗细迟早不一致）。`index.logic.ts` 会把这些名字**原样再导出**，
- * 所以老的引用方（`index.tsx` / `stroke-sheet` / `text-sheet` / `layer-drawer`）不用改 import 路径。
+ * 所以引用方（`index.tsx` / `stroke-sheet` / `text-sheet` / `layer-drawer`）不用改 import 路径。
  *
  * 同目录还有：
  * - `model-art.ts`：机型线稿图 + 圆角 + 磁环素材（原也在 `editor-new/` 下，两个页面都要用）

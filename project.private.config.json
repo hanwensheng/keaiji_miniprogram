@@ -22,11 +22,18 @@
     "miniprogram": {
       "list": [
         {
+          "name": "确认订单",
+          "pathName": "pages-sub/order-confirm-new/index",
+          "query": "",
+          "scene": null,
+          "launchMode": "default"
+        },
+        {
           "name": "pages-sub/editor-new/index",
           "pathName": "pages-sub/editor-new/index",
           "query": "brandId=apple&brandName=%25E8%258B%25B9%25E6%259E%259C&modelId=apple-17-pro&modelName=iPhone%252017%2520Pro&magnet=none",
-          "scene": null,
-          "launchMode": "default"
+          "launchMode": "default",
+          "scene": null
         }
       ]
     }

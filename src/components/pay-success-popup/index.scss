@@ -13,7 +13,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 34px;
 }
 
 .pay-success-title {
@@ -28,6 +28,7 @@
   color: rgba(0, 0, 0, 0.5);
   line-height: 18px;
   margin-top: 10px;
+  font-weight: 300;
 }
 
 .pay-success-card {
@@ -38,15 +39,20 @@
   border-radius: 16px;
   padding: 10px;
   box-sizing: border-box;
-  margin-bottom: 165px;
+  margin-bottom: 135px;
 }
 
 .pay-success-image {
-  width: 50px;
-  height: 50px;
+  width: 80px;
+  height: 80px;
   border-radius: 8px;
-  background: #f2f2f2;
+  background: #e8eaeb;
   flex-shrink: 0;
+  /* 商品图内容由调用方传节点（`product`），这里负责居中 + 裁掉超出框的部分 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 
 .pay-success-info {
@@ -106,6 +112,7 @@
 
 .pay-success-countdown {
   font-size: 14px;
+  font-weight: 300;
   color: #000;
   line-height: 15px;
   margin-bottom: 20px;

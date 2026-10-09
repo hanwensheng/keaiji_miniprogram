@@ -16,10 +16,8 @@ interface CouponDetailPopupProps {
   onClose: () => void;
   /** 底部区域：pay = 合计 + 微信支付（确认订单页，默认）；confirm = 单个确认按钮（订单详情页） */
   footerType?: 'pay' | 'confirm';
-  /** footerType='pay' 时使用：底部「合计」金额，须与页面底栏一致（含运费） */
+  /** footerType='pay' 时使用：底部「总计」金额，须与页面底栏一致（含运费） */
   totalAmount?: number;
-  totalDiscount?: number;
-  totalCount?: number;
   onPay?: () => void;
   /** footerType='confirm' 时的确认回调（点击后先关闭弹层） */
   onConfirm?: () => void;
@@ -31,8 +29,6 @@ export default function CouponDetailPopup({
   onClose,
   footerType = 'pay',
   totalAmount = 0,
-  totalDiscount = 0,
-  totalCount = 0,
   onPay,
   onConfirm,
 }: CouponDetailPopupProps) {
@@ -102,10 +98,6 @@ export default function CouponDetailPopup({
             className='coupon-detail-footer'
             style={{ marginBottom: 'max(env(safe-area-inset-bottom), 34px)' }}
             totalAmount={totalAmount}
-            totalDiscount={totalDiscount}
-            totalCount={totalCount}
-            detailExpanded
-            onDetailClick={onClose}
             onPay={() => {
               onClose();
               onPay?.();

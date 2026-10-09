@@ -204,7 +204,7 @@ pages-sub/editor/
 - **主包**（`src/pages/`）：仅包含 TabBar 页面（首页、我的），控制主包体积。
 - **分包**（`src/pages-sub/`）：所有业务子页面（编辑器、订单、地址等）放入分包，按需加载。
 - 路由配置在 `src/app.config.ts` 的 `subPackages` 字段。
-- 跳转分包页面：`Taro.navigateTo({ url: '/pages-sub/editor/index' })`。
+- 跳转分包页面：`Taro.navigateTo({ url: '/pages-sub/editor-new/index' })`。
 
 ### 5.3 新增页面流程
 
@@ -572,7 +572,9 @@ patches/@tarojs+webpack5-prebundle+4.2.0.patch
 | Logic-View 分离 | 页面逻辑与渲染解耦，提升可维护性与可测试性 |
 | 双端 TabBar 注入 | 小程序框架自动注入 vs H5 手动渲染，共享 UI 实现 |
 
-## 13. editor ↔ editor-crop 裁剪页面流程
+## 13. editor ↔ editor-crop 裁剪页面流程（⚠️ 老流程，仅作参考）
+
+> ⚠️ 这一节讲的是**老编辑页 + 裁剪页**（`pages-sub/editor`、`editor-crop`）：它们以后会废弃、不再维护，此处**只作参考**（很多页面逻辑/样式相似，可以翻阅）。**当前编辑页是 `pages-sub/editor-new`，见第 15 节。**
 
 > **待重构（手机壳适配）**：本节描述的尺寸体系（工作区 299×202、预览区 250×155）与「花边框」概念
 > 来自冰箱贴时期的**固定矩形**物料（85×40mm）。手机壳是**异形裁切区域**（机型轮廓 + 摄像头开孔），
@@ -699,7 +701,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 ## 15. editor-new 编辑区（新版）产品约定
 
-> 新版编辑页 `src/pages-sub/editor-new/`（旧 `pages-sub/editor/` 只是参考实现，待替换）。下面是**产品/交互层面的约定**，改代码时不要违背；实现细节看源码注释。
+> 编辑页 = `src/pages-sub/editor-new/`（老的 `pages-sub/editor/` 只作参考、以后废弃）。下面是**产品/交互层面的约定**，改代码时不要违背；实现细节看源码注释。
 
 ### 15.1 图层模型
 
@@ -779,7 +781,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 ### 15.6 线稿图资源与尺寸
 
-- 资源放 `src/assets/edit/models/<机型id>.png`（和 `phone-models.ts` 的机型 id 同名），配置在 `src/pages-sub/editor-new/model-art.ts`（`w/h/radius` + `getArtLayout()`）。
+- 资源放 `src/assets/edit/models/<机型id>.png`（和 `phone-models.ts` 的机型 id 同名），配置在 `src/components/design-stage/model-art.ts`（`w/h/radius` + `getArtLayout()`）—— 2026-10-09 从 `editor-new/` 搬到共享组件目录，编辑页与预览页共用。
 - 尺寸与圆角用 `tools/png-measure.mjs` **从 PNG 的 alpha 通道量**，不要手写。
 - ⚠️ **圆角不能按切线点量**：iPhone 的角是连续曲率（超椭圆），按切线量出 39、对角线实际要 42.7，用 39 裁照片会从角上露出来。正确做法：找 **x≈y 的对角交点 d**，`R = d / 0.2929`。
 
@@ -837,4 +839,24 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` 是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
 - **渲染口径只有一份**：图层渲染（图片外描边、文字两层描边、磁环、线稿图、壳型裁切）、机型素材配置（`model-art.ts`）、描边/文字的渲染常量都搬到共享组件 **`src/components/design-stage/`**，编辑页与预览页都用它 —— 改口径只改这一处。
 - 底部按钮（`BasePage` 的 `bottomBarComponent`）：**335×56** 胶囊（`border-radius: 100px`、`#262629`、两个阴影、白字 16px/700）。⚠️ **距底部 38px 是"含安全区"的**（用户 2026-10-09 明确）：`BasePage` 会在这一层**下面**再垫一条安全区（有底部栏时兜底 34），所以组件内只写 **4px**（38 − 34）—— 和编辑页 `.edit-bottom { padding-bottom: 4px }` 同一个口径，别写成 38。
-- 本次**未做**：「提交订单」仍是占位 toast（下单要等设计数据上传 / 后端合成）。
+- 「提交订单」已接到**新确认订单页**（`pages-sub/order-confirm-new`，见第 16 节）。
+
+## 16. 确认订单页（新版 `pages-sub/order-confirm-new`，2026-10-09）
+
+> 用户 2026-10-09：按设计图新做一版确认订单页，"图标跟逻辑可以参考现有的确认订单页面，基本差不多吧，精简了优惠弹窗等一些内容更简单了"。
+
+- **独立页面**：路由 `pages-sub/order-confirm-new/index`，导航标题「确认订单」（`BasePage` 自绘；截图右上角的「···」和「◎」是**微信原生胶囊按钮**，不归页面管）。老页 `pages-sub/order-confirm` 只留作参考、不维护（见本项目记忆的"新旧页面口径"）。
+- **入口**：预览页的「提交订单」（原来那句占位 toast 已换掉）。
+- **数据**：读编辑页写的**设计快照** `designPreview`（不是老流程的 `orderData.specs`）—— 快照 = `{ modelId, modelName, magnet, bg, fg }`；读不到时页面给一句兜底文案（不自动返回）。
+- **比老页精简掉的**：优惠弹窗（`CouponDetailPopup` ⚠️ **组件别删**，订单详情页还在用）、顶部提示条、商品卡的「单品」标签、件数行、底栏的「共 N 件 / 优惠明细」入口、费用明细里的「满 40 包邮 / 8 折」说明标签与「配送服务」行。
+- **复用共享组件（2026-10-09 已按新页面收敛成唯一形态，没有可选开关）**：
+  - `components/order-total-bar` = 「总计 ¥xx」+「微信支付」：标签固定「总计」、**没有件数行 / 优惠明细入口**、人民币符号固定比金额小一档（12px）
+  - `components/pay-success-popup`：商品图用 **`product` 传节点**（本页传实时渲染的设计缩略图，组件提供 80×80 的框）；⚠️ **收货地址行当前关着**（新设计图没有这一行）—— 组件里 `SHOW_ADDRESS = false`，`address` prop 照旧传入；**代码保留别删**（用户："先别删以后没准会加"），以后要显示改这一个常量就行
+  - 地址逻辑（`addressApi.findDefault(false)` + `selectedAddress` storage + 跳 `pages-sub/address?from=order-confirm`）+ 满 40 包邮的运费口径。
+- **商品缩略图 = 实时渲染的设计**：共享组件 `DesignStage`（组装口径走 `utils/design-preview.ts` 的 `buildDesignStageProps`），**缩放比固定 `THUMB_SCALE = 0.15`**（用户 2026-10-09 指定；画布 209×430 → 约 31×65）。商品卡与支付成功弹窗**同一尺寸 80×80**（前者是页面 `.oc-thumb` 的外框、后者是组件自带的 `.pay-success-image` 外框，底色都 `#E8EAEB`），所以两处看起来一样大；`DesignThumb` 本身只出"缩放后的画布"、不带框。**不依赖后端合成**，和预览页所见一致；以后后端出成品图，把它换成图片即可。
+- 金额里的**人民币符号「¥」单独一档 12px**（用户 2026-10-09）：页面内用 `.oc-money-symbol`，底栏由 `OrderTotalBar` 自己处理（`.order-total-bar-symbol`）—— 都是写死的样式，不是可传参数。
+- ⚠️ **三处占位（等接口；用户 2026-10-09 选定"页面自己凑占位"）**，都集中在 `index.logic.ts` 文件头：
+  1. **单价** = 规格抽屉那份占位价（`MAGNET_OPTIONS`：无磁吸 109 / 有磁吸 129，抽屉里本来就 TODO「按机型 × 磁吸由接口下发」）
+  2. **规格行的工艺文案** = `CRAFT_TEXT_PLACEHOLDER`（老流程是商品接口的 `SpecItem.intro`）
+  3. **支付 = 假支付**：点「微信支付」直接弹「支付成功」弹窗（把 UI 与"5 秒后自动返回首页"走通）。真下单要等「机型 × 磁吸 → 商品 id」的接口，链路照老页 `handlePay`（`uploadImages` → `saveSingle`/`saveAppend` → `Taro.requestPayment`）
+- 尺寸口径（量自 2026-10-09 设计图；标尺 = 地址卡实测 77 image px × 1.2295 ≈ **95**，与老页 `height: 95px` 同值）：页左右边距 **20**、卡片圆角 **16** / 间距 **10**、地址卡高 **95**、商品图 **80×80**（圆角 8）。

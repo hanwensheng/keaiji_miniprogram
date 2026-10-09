@@ -1,7 +1,7 @@
 import Taro from '@tarojs/taro';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 
-/** 编辑页路径（暂时指向新编辑器占位页，等它做完、旧 editor 删掉后会改回 `/pages-sub/editor/index`） */
+/** 编辑页路径（本项目的编辑页就是 `editor-new`） */
 export const EDITOR_PAGE_PATH = '/pages-sub/editor-new/index';
 
 /**

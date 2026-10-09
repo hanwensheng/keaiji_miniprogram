@@ -1,13 +1,13 @@
 import Taro from '@tarojs/taro';
 import type { EditorLayer } from '@/components/design-stage/layer';
+import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
 
 /**
  * 编辑页 → 预览页的**跨页快照**
  *
- * 用户 2026-10-09 做预览页时定的做法：用 storage 传这份设计数据，同老编辑器那条先例
- * （`pages-sub/editor/index.logic.ts` 跳 `order-confirm` 前写 `orderData`）。
- * 编辑页在 `navigateTo` 之前 `saveDesignPreview`，预览页 `readDesignPreview` 读一次 ——
- * **不做实时同步**：改完设计再点一次 ✓ 就会覆盖写成最新的。
+ * 设计数据用 **storage 跨页传**：编辑页在 `navigateTo` 之前 `saveDesignPreview`，
+ * 预览页 / 确认订单页 `readDesignPreview` 各读一次 —— **不做实时同步**：
+ * 改完设计再点一次 ✓ 就会覆盖写成最新的。
  *
  * ⚠️ 图层里的图片 `src` 是 `chooseMedia` 的**临时路径**，同一会话内有效（页面跳转不影响）。
  *
@@ -17,6 +17,13 @@ import type { EditorLayer } from '@/components/design-stage/layer';
 export interface DesignPreviewData {
   /** 机型 id（`ModelArt.id`）—— 预览页靠它取线稿图、壳型圆角与磁环素材 */
   modelId: string;
+  /**
+   * 机型展示名（如「iPhone 18 Pro Max」）—— 确认订单页的商品标题用
+   *
+   * 编辑页从路由参数带过来（`utils/editor.ts` 的 `navigateToEditor` 会传 `modelName`）；
+   * 拿不到时允许是空串，由页面按 `modelId` 去兜底查。
+   */
+  modelName: string;
   /** 有磁吸（首页选的规格）才在画布上叠磁环线稿 */
   magnet: 'magnetic' | 'none';
   /** 背景图场景的图层（数组顺序 = 从下到上） */
@@ -47,4 +54,24 @@ export function readDesignPreview(): DesignPreviewData | null {
     console.error('[preview] 读设计快照失败:', e);
     return null;
   }
+}
+
+/**
+ * 把快照拼成 `DesignStage` 的入参 —— **组装口径只留这一份**
+ *
+ * 预览页（整块画布）和确认订单页（商品缩略图）都用它，省得两个页面各写一遍
+ * 「背景组 + 磁环 + 前景组」的组装（错一处两边渲染出来的图就不一样了）。
+ */
+export function buildDesignStageProps(data: DesignPreviewData) {
+  const art = getModelArt(data.modelId);
+  const layout = getArtLayout(art);
+  return {
+    artSrc: art.src,
+    layout,
+    groups: [
+      { layers: data.bg, readonly: true },
+      { layers: data.fg, readonly: true },
+    ],
+    ringSrc: data.magnet === 'magnetic' ? art.ringSrc : undefined,
+  };
 }

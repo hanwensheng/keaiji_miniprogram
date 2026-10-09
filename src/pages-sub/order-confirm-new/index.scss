@@ -1,0 +1,206 @@
+/* 确认订单（新版）：地址卡 + 商品卡 + 费用明细 + 底部总计栏（用户 2026-10-09 的设计图）
+   ⚠️ 卡片都是 20px 白底圆角卡、页左右边距 20（量自设计图：卡片 274 image px、
+   屏幕 305 image px，换算 ≈ 20px），和设计图里的 16px 圆角一致 */
+
+.oc-page {
+  padding: 16px 20px 0;
+  box-sizing: border-box;
+}
+
+/* 通用卡片 */
+.oc-card {
+  background: #ffffff;
+  border-radius: 16px;
+  margin-bottom: 10px;
+  box-sizing: border-box;
+}
+
+/* ---------------- 地址卡片 ---------------- */
+
+/* 高度 95 = 设计图实测（77 image px × 1.2295 ≈ 95） */
+.oc-address {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 95px;
+  padding: 20px 12px;
+}
+
+.oc-address-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.oc-address-text {
+  font-size: 14px;
+  color: #000000;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.oc-address-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.oc-address-name {
+  font-size: 12px;
+  color: #000000;
+  line-height: 15px;
+}
+
+.oc-address-phone {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 15px;
+}
+
+.oc-address-arrow {
+  width: 16px;
+  height: 16px;
+  margin-left: 20px;
+  flex-shrink: 0;
+}
+
+.oc-add-address {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.oc-add-address-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.oc-add-address-text {
+  font-size: 14px;
+  color: #000000;
+  line-height: 16px;
+}
+
+/* ---------------- 商品卡片 ---------------- */
+
+.oc-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 12px;
+}
+
+/* 缩略图外框（商品卡）：80×80 圆角方框，里面放缩放后的画布
+   —— 和支付成功弹窗里的 `.pay-success-image` 同尺寸/同底色，所以两处看起来一样大 */
+.oc-thumb {
+  width: 80px;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #e8eaeb;
+  flex-shrink: 0;
+}
+
+/* 缩放层：绕自身中心缩，外层 flex 已经把（未缩放的）画布居中，所以视觉上正好落在框中央 */
+.oc-thumb-scale {
+  transform-origin: center center;
+}
+
+.oc-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.oc-item-text {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.oc-item-name {
+  font-size: 14px;
+  color: #000000;
+  line-height: 22px;
+  font-weight: 400;
+}
+
+.oc-item-spec {
+  font-size: 12px;
+  color: #000000;
+  line-height: 18px;
+  margin-top: 8px;
+  font-weight: 300;
+}
+
+/* 单价：行内右对齐（设计图里它在规格行右侧略偏下） */
+.oc-item-price {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  font-weight: 300;
+  text-align: right;
+}
+
+/* ---------------- 费用明细卡片 ---------------- */
+
+.oc-summary {
+  padding: 16px 12px;
+}
+
+.oc-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.oc-summary-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  font-weight: 300;
+}
+
+.oc-summary-value {
+  font-size: 14px;
+  color: #000000;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* 首行「总计」的值再重一点（设计图里它比运费/优惠两行更醒目） */
+// .oc-summary-value--total {
+//   font-size: 16px;
+// }
+
+/* 人民币符号「¥」：单独一档字号 12px（用户 2026-10-09），金额数字用它父级的字号 */
+.oc-money-symbol {
+  font-size: 12px;
+}
+
+/* 快照失效时的兜底（理论进不来：入口只有预览页的「提交订单」） */
+.oc-empty {
+  display: flex;
+  padding: 80px 40px 0;
+  justify-content: center;
+}
+
+.oc-empty-text {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(30, 30, 30, 0.5);
+  text-align: center;
+}

@@ -4,7 +4,7 @@ import Taro from '@tarojs/taro';
 import BasePage from '@/components/base-page';
 import DesignStage from '@/components/design-stage';
 import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
-import { readDesignPreview } from '@/utils/design-preview';
+import { buildDesignStageProps, readDesignPreview } from '@/utils/design-preview';
 import './index.scss';
 
 /**
@@ -22,6 +22,8 @@ import './index.scss';
 const PREVIEW_HEIGHT = 540;
 /** 画布上边距（用户 2026-10-09：margin-top 24） */
 const PREVIEW_MARGIN_TOP = 24;
+/** 确认订单页路径（点「提交订单」跳过去；那边自己去读同一份 `designPreview` 快照） */
+const ORDER_CONFIRM_PAGE_URL = '/pages-sub/order-confirm-new/index';
 
 export default function Preview() {
   /**
@@ -37,8 +39,8 @@ export default function Preview() {
   const stageScale = PREVIEW_HEIGHT / layout.height;
 
   const handleSubmit = useCallback(() => {
-    // TODO(下单)：提交订单还没接（要先把设计数据上传 / 后端合成），先占位提示
-    Taro.showToast({ title: '提交订单开发中', icon: 'none' });
+    // 设计快照（`designPreview`）是编辑页点 ✓ 时就写好的，确认订单页自己再去读，这里不用带参数
+    Taro.navigateTo({ url: ORDER_CONFIRM_PAGE_URL });
   }, []);
 
   const bottomBar = (
@@ -68,17 +70,8 @@ export default function Preview() {
         style={{ height: `${PREVIEW_HEIGHT}px`, marginTop: `${PREVIEW_MARGIN_TOP}px` }}
       >
         <View className='preview-stage-scale' style={{ transform: `scale(${stageScale})` }}>
-          <DesignStage
-            artSrc={art.src}
-            layout={layout}
-            groups={[
-              // 背景层：**不淡化**（编辑时的 50% 参照只服务编辑）
-              { layers: data.bg, readonly: true },
-              { layers: data.fg, readonly: true },
-            ]}
-            // 有磁吸就叠磁环线稿（夹在两组之间，组件内部按"第 1、2 组之间"处理）
-            ringSrc={data.magnet === 'magnetic' ? art.ringSrc : undefined}
-          />
+          {/* 组装口径（背景组 → 磁环 → 前景组）见 `buildDesignStageProps`，确认订单页的商品缩略图共用 */}
+          <DesignStage {...buildDesignStageProps(data)} />
         </View>
       </View>
     </BasePage>

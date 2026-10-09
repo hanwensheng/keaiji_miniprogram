@@ -1,0 +1,179 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import Taro, { useDidShow, useUnload } from '@tarojs/taro';
+import { addressApi } from '@/api/modules/address';
+import type { AddressItem } from '@/api/modules/address';
+import { MAGNET_OPTIONS, PHONE_BRANDS } from '@/components/spec-drawer/phone-models';
+import { readDesignPreview } from '@/utils/design-preview';
+import type { DesignPreviewData } from '@/utils/design-preview';
+
+/**
+ * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 支付。
+ *
+ * 数据来自**编辑页写的那份设计快照**（`utils/design-preview.ts` 的 `designPreview`）。
+ *
+ * ⚠️ 三处**占位**（都等接口，用户 2026-10-09 选定"页面自己凑占位"）：
+ *   1. 单价：沿用规格抽屉里那份占位价（`MAGNET_OPTIONS`，无磁吸 109 / 有磁吸 129）
+ *   2. 规格行的工艺文案：`CRAFT_TEXT_PLACEHOLDER`（接口就绪后由商品数据下发）
+ *   3. 支付：**假支付**（点了直接弹「支付成功」弹窗），真正下单见 `handlePay` 的 TODO
+ */
+
+/** 满多少元包邮 */
+const FREE_SHIPPING_AMOUNT = 40;
+/** 未满包邮时的运费（TODO 接口：按 `getPrice().deliveryPrice` 下发，先兜底 10） */
+const DELIVERY_FEE_FALLBACK = 10;
+/**
+ * 规格行里的「工艺」文案占位
+ *
+ * ⚠️ 这行要等商品接口：「机型 × 磁吸 → 商品」的映射还没接，先写死一个占位（设计图上就是这行字），
+ * 接口就绪后从商品数据里取、删掉这个常量。
+ */
+const CRAFT_TEXT_PLACEHOLDER = '双层精透';
+/** 选地址用的 storage key（`pages-sub/address` 选完写它，本页 `useDidShow` 读） */
+const SELECTED_ADDRESS_KEY = 'selectedAddress';
+/** 地址页（带 `from=order-confirm` 才会进「选地址」模式） */
+const ADDRESS_PAGE_URL = '/pages-sub/address/index?from=order-confirm';
+
+/**
+ * ⚠️ **调试用的假地址**（用户 2026-10-09："弄一个假地址我看看样式"）
+ *
+ * 未登录时 `addressApi.findDefault` 拿不到数据（接口返回 3005），地址卡会一直是「＋ 添加地址」空态。
+ * 这里把它当**初始值**塞进去，方便看已选态的样式；接口真拿到地址（`then` 里 `setAddress`）会覆盖它。
+ * 👉 想看空态：把下面 `useState` 的初始值改成 `null` 即可；登录/接口就绪后删掉这个常量。
+ */
+const MOCK_ADDRESS: AddressItem = {
+  pkId: 'mock-address',
+  province: '辽宁省',
+  city: '大连市',
+  district: '甘井子区',
+  detailAddress: '示例街道翡翠四季 7 栋 901',
+  recipient: '三金',
+  recipientPhone: '158****3663',
+  addressType: '',
+  country: 0,
+  isDefault: '1',
+  userId: '',
+  gmtCreate: '',
+  gmtModified: '',
+};
+
+/** 本页展示的一条商品（固定 1 条 = 这份设计） */
+export interface OrderConfirmItem {
+  /** 商品 id（暂用机型 id；接口就绪后换成商品 pkId） */
+  id: string;
+  /** 商品标题 = 机型展示名 */
+  name: string;
+  /** 规格文案（「双层精透　有磁吸」） */
+  spec: string;
+  /** 单价（占位价，见文件头注释） */
+  price: number;
+  quantity: number;
+}
+
+/** 路由参数没带 `modelName` 时，按机型 id 去占位机型表里兜底查展示名 */
+function findModelName(modelId: string) {
+  for (const brand of PHONE_BRANDS) {
+    const hit = brand.models.find((model) => model.id === modelId);
+    if (hit) return hit.name;
+  }
+  return modelId;
+}
+
+/** 单价占位值：沿用规格抽屉那份（TODO 接口按「机型 × 磁吸」下发） */
+function resolvePlaceholderPrice(magnet: DesignPreviewData['magnet']) {
+  return MAGNET_OPTIONS.find((option) => option.value === magnet)?.price ?? 0;
+}
+
+export function useOrderConfirmNewLogic() {
+  // 初始值用假地址（见 `MOCK_ADDRESS`）：接口真拿到就覆盖；想看空态改成 `null`
+  const [address, setAddress] = useState<AddressItem | null>(MOCK_ADDRESS);
+  const [payPopupVisible, setPayPopupVisible] = useState(false);
+  const mounted = useRef(false);
+
+  /** 设计快照（编辑页点 ✓ 时写的）；读不到就是空态（理论进不来） */
+  const design = useMemo(() => readDesignPreview(), []);
+
+  /** 唯一的商品（单价是占位价） */
+  const item = useMemo<OrderConfirmItem | null>(() => {
+    if (!design) return null;
+    const magnetOption = MAGNET_OPTIONS.find((option) => option.value === design.magnet);
+    return {
+      id: design.modelId,
+      name: design.modelName || findModelName(design.modelId),
+      // 两个 token 之间用全角空格（设计图里就是分开的两段）
+      spec: `${CRAFT_TEXT_PLACEHOLDER}　${magnetOption?.label ?? ''}`,
+      price: resolvePlaceholderPrice(design.magnet),
+      quantity: 1,
+    };
+  }, [design]);
+
+  const items = useMemo(() => (item ? [item] : []), [item]);
+
+  /** 商品金额（固定 1 件、也不打折，所以就是单价） */
+  const goodsTotal = useMemo(
+    () => items.reduce((sum, one) => sum + one.price * one.quantity, 0),
+    [items],
+  );
+
+  /** 运费：满 40 包邮（占位价都 ≥ 40，所以实际是 0） */
+  const shippingFee =
+    items.length === 0 || goodsTotal >= FREE_SHIPPING_AMOUNT ? 0 : DELIVERY_FEE_FALLBACK;
+
+  /** 底栏「总计」= 商品金额 + 运费（本页没有优惠，所以费用明细里的「总计」与它同值） */
+  const totalAmount = Number((goodsTotal + shippingFee).toFixed(2));
+
+  useDidShow(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      // 首次进入：清掉上次残留的选中地址，再取默认地址
+      Taro.removeStorageSync(SELECTED_ADDRESS_KEY);
+      addressApi
+        .findDefault(false)
+        .then((data) => {
+          if (data) setAddress(data);
+        })
+        .catch(() => {});
+      return;
+    }
+
+    // 从地址页返回：读它写下的选中地址
+    try {
+      const stored = Taro.getStorageSync(SELECTED_ADDRESS_KEY);
+      if (stored) setAddress(stored as AddressItem);
+    } catch {}
+  });
+
+  useUnload(() => {
+    Taro.removeStorageSync(SELECTED_ADDRESS_KEY);
+  });
+
+  const handleAddressClick = useCallback(() => {
+    Taro.navigateTo({ url: ADDRESS_PAGE_URL });
+  }, []);
+
+  /**
+   * 「微信支付」—— **暂时是假支付**（用户 2026-10-09 选定）
+   *
+   * 直接弹「支付成功」弹窗，先把 UI 流程走通。
+   * TODO(下单)：真下单 = 上传图片（`orderApi.uploadImages`）→ 创建订单（`orderApi.saveSingle`）
+   * → `Taro.requestPayment(payParams)`；前置是「机型 × 磁吸 → 商品 id」的接口（现在没有 goodsId）。
+   */
+  const handlePay = useCallback(() => {
+    setPayPopupVisible(true);
+  }, []);
+
+  const closePayPopup = useCallback(() => setPayPopupVisible(false), []);
+
+  return {
+    design,
+    item,
+    items,
+    goodsTotal,
+    shippingFee,
+    totalAmount,
+    address,
+    payPopupVisible,
+    handleAddressClick,
+    handlePay,
+    closePayPopup,
+  };
+}

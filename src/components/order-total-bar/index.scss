@@ -1,4 +1,7 @@
-/* 底部合计栏：确认订单页底栏 与 优惠明细弹层底部 共用 */
+/* 底部总计栏：「总计 ¥xx」+「微信支付」
+   2026-10-09 收敛（用户："都收敛掉…当前项目就是个新项目"）：件数行、优惠明细入口、
+   `label` / `symbolSize` 那套可选形态都删了，只留这一种。 */
+
 .order-total-bar {
   display: flex;
   align-items: center;
@@ -9,15 +12,10 @@
   border-top: 1px solid rgba(0, 0, 0, 0.05);
 }
 
+/* 左侧「总计 + 金额」：基线对齐，让小的「¥」和数字坐在同一条基线上 */
 .order-total-bar-info {
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.order-total-bar-row {
-  display: flex;
-  align-items: center;
+  align-items: baseline;
 }
 
 .order-total-bar-label {
@@ -35,38 +33,9 @@
   margin-left: 5px;
 }
 
-.order-total-bar-count {
+/* 人民币符号：比金额数字小一档（用户 2026-10-09：12px） */
+.order-total-bar-symbol {
   font-size: 12px;
-  color: rgba(0, 0, 0, 0.5);
-  line-height: 18px;
-  font-weight: 400;
-}
-
-.order-total-bar-count-num {
-  color: #000;
-}
-
-.order-total-bar-detail {
-  display: flex;
-  align-items: center;
-  margin-left: 8px;
-}
-
-.order-total-bar-detail-text {
-  font-size: 12px;
-  color: #f2330d;
-  line-height: 18px;
-  font-weight: 400;
-}
-
-.order-total-bar-detail-arrow {
-  width: 16px;
-  height: 16px;
-  transition: transform 0.2s ease;
-
-  &--up {
-    transform: rotate(180deg);
-  }
 }
 
 .order-total-bar-pay-btn {

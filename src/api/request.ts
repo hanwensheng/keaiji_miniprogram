@@ -11,6 +11,17 @@ const BASE_URL =
 /** 请求超时时间 (ms) */
 const TIMEOUT = 10000;
 
+/**
+ * ⚠️ **登录拦截开关（临时关闭）**
+ *
+ * 用户 2026-10-09："登录判断先注释，跟抽屉的一样，我现在没办法登录" —— 置 `false` 后，
+ * HTTP 401 / 业务码 `UNAUTHORIZED` / 无登录凭证（`3005`）**只 reject，不弹提示、也不跳「我的」页**，
+ * 方便未登录状态下调页面（拿不到数据的页面自己兜底，别被强制跳走）。
+ *
+ * 登录接上后（`spec-drawer` / `utils/editor.ts` 里那条 TODO：手机号授权 → `setToken`）改回 `true`。
+ */
+const ENABLE_LOGIN_GUARD = false;
+
 /** 当前并发请求数 */
 let requestCount = 0;
 
@@ -290,7 +301,8 @@ export async function request<T = any>(config: RequestConfig): Promise<T> {
     if (statusCode < 200 || statusCode >= 300) {
       const msg = HTTP_MESSAGES[statusCode] || `请求错误 (${statusCode})`;
       if (statusCode === 401) {
-        handleUnauthorized();
+        // 登录拦截临时关掉（见 `ENABLE_LOGIN_GUARD`）：只 reject，不弹窗、不跳页
+        if (ENABLE_LOGIN_GUARD) handleUnauthorized();
         return Promise.reject({ code: ErrorCode.UNAUTHORIZED, message: msg });
       }
       if (needShowError) showError(msg);
@@ -301,23 +313,25 @@ export async function request<T = any>(config: RequestConfig): Promise<T> {
     const apiRes = resData as ApiResponse<T>;
     if (!apiRes.status) {
       if (apiRes.code === '3005') {
-        // 无登录凭证，清除本地状态并跳转首页
-        import('@/store').then(({ useAppStore }) => {
-          const { logout } = useAppStore.getState();
-          logout();
-        });
-        Taro.showToast({
-          title: '请先登录',
-          icon: 'none',
-          duration: 1500,
-        });
-        setTimeout(() => {
-          Taro.switchTab({ url: '/pages/mine/index' });
-        }, 1500);
+        // 无登录凭证：登录拦截临时关掉（见 `ENABLE_LOGIN_GUARD`）—— 不清本地状态、不弹提示、不跳页
+        if (ENABLE_LOGIN_GUARD) {
+          import('@/store').then(({ useAppStore }) => {
+            const { logout } = useAppStore.getState();
+            logout();
+          });
+          Taro.showToast({
+            title: '请先登录',
+            icon: 'none',
+            duration: 1500,
+          });
+          setTimeout(() => {
+            Taro.switchTab({ url: '/pages/mine/index' });
+          }, 1500);
+        }
         return Promise.reject(apiRes);
       }
       if (apiRes.code === ErrorCode.UNAUTHORIZED) {
-        handleUnauthorized();
+        if (ENABLE_LOGIN_GUARD) handleUnauthorized();
       } else if (needShowError) {
         showError(apiRes.msg || '请求失败');
       }

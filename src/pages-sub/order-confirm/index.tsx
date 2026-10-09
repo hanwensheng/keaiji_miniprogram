@@ -13,18 +13,15 @@ export default function OrderConfirm() {
   const {
     address,
     orderItems,
-    totalCount,
     totalDiscount,
     originalTotal,
     finalTotal,
-    isGroup,
     shippingFee,
     deliveryInfo,
     payPopupVisible,
     couponPopupVisible,
     handleAddressClick,
     handlePay,
-    toggleCouponPopup,
     closePayPopup,
     closeCouponPopup,
   } = useOrderConfirmLogic();
@@ -32,17 +29,7 @@ export default function OrderConfirm() {
   return (
     <BasePage
       navTitle='确认订单'
-      bottomBarComponent={
-        <OrderTotalBar
-          totalAmount={finalTotal}
-          totalDiscount={totalDiscount}
-          totalCount={totalCount}
-          showDetail={isGroup}
-          detailExpanded={couponPopupVisible}
-          onDetailClick={toggleCouponPopup}
-          onPay={handlePay}
-        />
-      }
+      bottomBarComponent={<OrderTotalBar totalAmount={finalTotal} onPay={handlePay} />}
     >
       <View className='order-hint'>定制商品无质量问题不支持退换，付款后30分钟内可退款。</View>
       <View className='order-page'>
@@ -136,14 +123,18 @@ export default function OrderConfirm() {
         visible={payPopupVisible}
         onClose={closePayPopup}
         address={address}
-        productImage={orderItems[0]?.image || ''}
+        product={
+          <Image
+            src={orderItems[0]?.image || ''}
+            mode='aspectFill'
+            style={{ width: '100%', height: '100%' }}
+          />
+        }
       />
       <CouponDetailPopup
         visible={couponPopupVisible}
         items={orderItems}
         totalAmount={finalTotal}
-        totalDiscount={totalDiscount}
-        totalCount={totalCount}
         onClose={closeCouponPopup}
         onPay={handlePay}
       />
