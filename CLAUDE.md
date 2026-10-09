@@ -492,6 +492,8 @@ TabBar 在两端有不同的注入方式，但共享同一套 UI 实现：
 
 本项目所有底部浮层（`components/spec-drawer`、`pages-sub/editor-new/components/layer-drawer` / `text-sheet` / `stroke-sheet`）都是同一套壳：**自绘遮罩（常驻 DOM、只切显隐）+ NutUI `Popup overlay={false}`**（遮罩 `zIndex: 1001`、弹层 `1002`）。写遮罩必须遵守：
 
+- ⚠️ **要盖住自定义 TabBar 的弹窗，`z-index` 得给到 99999**（`components/confirm-dialog` 就是这么写的）：页面内的固定层本来都在千级（浮层遮罩 1001 / 弹层 1002 / 底部输入条 1003 / 底部栏 100），**但自定义 TabBar 不按我们写的 `999` 参与比较** —— 微信把它放在很靠前的一层，**1004 会被它压住**（2026-10-09 首页「意外退出」弹窗实测）。别再按"比 999 大一点"算层级。
+
 - ⚠️ **尺寸只能用 `top/right/bottom/left`（工具类或 scss），绝对不要用 Tailwind 的 `inset-0`**：Tailwind 输出的是 `inset: 0rpx`，而**小程序 wxss 不认 `inset` 简写** → 遮罩退化成 0×0，`position: fixed` 还在但**完全挡不住点击**。2026-10-08 就是踩了这个：弹层开着还能点到底部 tab → 两个弹层同时打开 → 关掉上面那个时下面那个"闪一下"；顺带"点遮罩关闭"也一直是失效的。
 - 显隐用**内联 `display: visible ? 'block' : 'none'`**（最稳）。别依赖内联 `pointerEvents`（不保证被序列化），也不需要淡入淡出 —— NutUI 弹层本身就是即时 `display: none`，没有退场动画，遮罩跟着即时切才一致。
 - 遮罩上的 `onClick={onClose}` = 点遮罩关闭（尺寸修好后才真的生效）。
@@ -825,7 +827,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 - **背景图 ✓** 要求当前场景有图层（`!hasLayers` 时按钮本来就是禁用态）；**前景图 ✓ 常驻可点** —— 用户 2026-10-08："前景图的底部对号默认没图片也是可以点击的，点击弹窗"。判据是 `canConfirm = hasLayers || tab === 'fg'`（视图的 `onClick` 与 `disabledCls` 都改用它）。
 - 前景图**没图层**点 ✓ → 弹「前景图缺失」确认弹窗（**用公共弹窗 `components/confirm-dialog/`** —— 2026-10-09 从这一处抽出去，给草稿箱的「删除」共用，同 app 的 `DiyMissingForegroundDialog`）；**有图层**点 ✓ → **进预览页**（见 15.10）。
-- 弹窗尺寸/颜色**以 `components/confirm-dialog/index.scss` 为准**：初版是 2026-10-08 用 `tools/png-measure.mjs` 量用户的设计图得到的（标尺 = 卡片宽 300 → 缩放比 ≈ 1.307），**用户当天就自己手调了一轮**，当前值 = 卡片 300 宽 / `padding: 20px` / 圆角 **8** / 白底；标题 18px `#1E1E1E` + `icon_edit_warn.svg` **20×20**（间距 10，✕ 用 `margin-right: auto` 顶到最右）；正文 14px `rgba(30,30,30,.5)` + `margin: 12px 0 20px`（**原来的 flex `gap: 20px` 被用户去掉了**，靠这个 margin 撑纵向间距）；右下两个 **68×38 胶囊**（radius 19、文字 14px、间距 16）—— 取消 = 白底 + 3PX `#E5E5E5` 描边 + `#1E1E1E` 字，确认 = `#262628` 底 + 白字（文字色由按钮 `color` 继承，别在子 `Text` 里写死）；遮罩 `rgba(0,0,0,.5)`，`z-index: 1004`（盖住底部文字输入条 1003 / 图层抽屉 1002 / TabBar 999）。⚠️ **不要按设计图量出来的旧值（圆角 16 / 正文 `#8E8E8E` / 69×38 / 2PX / gap）改回去** —— 同 spec-drawer 那条惯例。
+- 弹窗尺寸/颜色**以 `components/confirm-dialog/index.scss` 为准**：初版是 2026-10-08 用 `tools/png-measure.mjs` 量用户的设计图得到的（标尺 = 卡片宽 300 → 缩放比 ≈ 1.307），**用户当天就自己手调了一轮**，当前值 = 卡片 300 宽 / `padding: 20px` / 圆角 **8** / 白底；标题 18px `#1E1E1E` + `icon_edit_warn.svg` **20×20**（间距 10，✕ 用 `margin-right: auto` 顶到最右）；正文 14px `rgba(30,30,30,.5)` + `margin: 12px 0 20px`（**原来的 flex `gap: 20px` 被用户去掉了**，靠这个 margin 撑纵向间距）；右下两个 **高 38 胶囊**（radius 19、文字 14px、间距 16；**宽度跟着文案走 = 左右 padding 20** —— 2026-10-09 从写死的 68px 改的，2 字算下来正好 68、4 字「重新打开」自动变宽）—— 取消 = 白底 + 3PX `#E5E5E5` 描边 + `#1E1E1E` 字，确认 = `#262628` 底 + 白字（文字色由按钮 `color` 继承，别在子 `Text` 里写死）；遮罩 `rgba(0,0,0,.5)`，**`z-index: 99999`**（⚠️ 2026-10-09 从 1004 提到 99999：**自定义 TabBar 不按我们写的 999 参与比较**，1004 会被它压住，见 9.5）。⚠️ **不要按设计图量出来的旧值（圆角 16 / 正文 `#8E8E8E` / 69×38 / 2PX / gap）改回去** —— 同 spec-drawer 那条惯例。
 - ⚠️ **点遮罩不关闭**：出口只有 ✕ / 取消 / 确认（用户没要求点遮罩关，确认类弹窗避免误触）。
 - ⚠️ **边框要写大写 `PX`**（当前 `3PX`）：本项目的既有惯例 = 大写 `PX` 是"固定整数 CSS px、不被 pxtransform 转 rpx"（rpx 会落在小数设备像素上，Android 上细线/边框会画得更细更淡）。prettier 会把单位小写化，所以 scss 里必须写成声明上一行 `/* prettier-ignore */` 再写 `border: 3PX solid #e5e5e5` —— 已实测：`prettier --check` 通过，产物 wxss 里 `PX` 保持原样、没有被转成 rpx。
 - 实现是**自绘的 fixed 遮罩 + 卡片**（`return null` 控制显隐、无动画），没有用 NutUI Popup —— 居中确认框用不上抽屉那套常驻挂载/动画。
@@ -882,7 +884,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **每次显示都重读**（`useDidShow`）：从编辑页存完草稿返回要立刻看到最新那条。
   - 点卡片 → `utils/editor.ts` 的 `navigateToDraftEditor(id)`：**只带 `?draftId=`**，机型 / 磁吸 / 两组图层都由编辑页从草稿里取（`editor-new/index.logic.ts` 的 `draft` + `selection` 兜底，`layersByScene` 用它当**初值**）。
   - 删除行为**同老页**（用户 2026-10-09："要老行为，删除完毕就跳首页"）：删完**最后一条回首页**（延迟 500ms 让弹窗收完再 `switchTab`）；还有草稿就留在本页。
-- **公共确认弹窗 `components/confirm-dialog`**（2026-10-09 抽出）：`icon_edit_warn` + 标题 + ✕ + 一句话 + 「取消 / 确认」；**只有这两个按钮、文案写死**（不做可选配置）；点遮罩不关闭，`z-index: 1004`。用户："删除弹层样式跟编辑页面的缺失前景图的弹窗一样的，可以提出来公共弹窗组件，因为别的页面还有这样的弹窗" —— 编辑页「前景图缺失」（原 `editor-new/components/missing-foreground-dialog/`，**已删**）与草稿箱「删除」都用它。尺寸/颜色口径见 15.9（以 `confirm-dialog/index.scss` 为准）。
+- **公共确认弹窗 `components/confirm-dialog`**（2026-10-09 抽出）：`icon_edit_warn` + 标题 + ✕ + 一句话 + 「取消 / 确认」；**只有两个按钮**（左 / 右），**按钮文案是内容、不是开关** —— 默认「取消 / 确认」，需要别的词传 `cancelText` / `confirmText`（首页「意外退出」用「忽略 / 重新打开」），行为上的变体不加；点遮罩不关闭；遮罩 **`z-index: 99999`**（自定义 TabBar 层级很高，见 9.5）。用户："删除弹层样式跟编辑页面的缺失前景图的弹窗一样的，可以提出来公共弹窗组件，因为别的页面还有这样的弹窗" —— 编辑页「前景图缺失」（原 `editor-new/components/missing-foreground-dialog/`，**已删**）与草稿箱「删除」都用它。尺寸/颜色口径见 15.9（以 `confirm-dialog/index.scss` 为准）。
 - 首页草稿入口**已接真实数据**（2026-10-09）：`draftCount > 0` 才显示入口，角标 = 真实条数（`pages/index/index.tsx`，原来那两条「常驻显示 / 固定 3」的 TODO 已去掉）。
 - ⚠️ **只拦自绘导航栏的返回键**：微信原生返回（iOS 侧滑 / Android 物理返回键）拦不住 —— 2026-10-09 定的口径是**不拦、但保证不丢**：这两种返回走 `useUnload` **静默存成草稿**（见 17.1），所以不会弹我们那套三选项弹层（要做只能上 `enableAlertBeforeUnload` 那种原生框，样式与设计不符，且对手势侧滑无效）。
 

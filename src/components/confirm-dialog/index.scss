@@ -6,8 +6,15 @@
   right: 0;
   top: 0;
   bottom: 0;
-  /* 要盖在底部输入条（1003）、图层抽屉（1002）与 TabBar（999）之上 */
-  z-index: 1004;
+  /**
+   * 遮罩层级：**99999**
+   *
+   * 页面内那些固定层（底部输入条 1003 / 图层抽屉 1002 / 底部栏 100 等）都在千级，本来 1004 就够；
+   * 但**自定义 TabBar 不是按我们写的 999 参与比较** —— 微信把它放在很靠前的一层
+   * （用户 2026-10-09 实测：首页这个弹窗的遮罩 1004 被 TabBar 压住；社区经验是要到 ~99999）。
+   * 所以这里直接拉满，别再按"比 999 大一点"来算。⚠️ 改小会让它又被 TabBar 盖住。
+   */
+  z-index: 99999;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -63,11 +70,20 @@
   gap: 16px;
 }
 
+/**
+ * 按钮：**高 38 + 左右 padding 20，宽度跟着文案走**（用户 2026-10-09）
+ *
+ * 原来是写死 `width: 68px` —— 那是按「取消 / 确认」两个字的文案量的，换成「重新打开」四个字就挤。
+ * 改成 padding 撑开后：2 字 ≈ 20 + 28 + 20 = **68**（和原来一模一样），4 字自然变宽；
+ * 高度不变，所以 `border-radius: 19`（= 高度一半）在两个宽度下都正好是胶囊。
+ */
 .confirm-dialog-btn {
   box-sizing: border-box;
   display: flex;
-  width: 68px;
+  /* 文案撑宽，别被 flex 压扁 */
+  flex-shrink: 0;
   height: 38px;
+  padding: 0 20px;
   align-items: center;
   justify-content: center;
   border-radius: 19px;
