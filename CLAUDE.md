@@ -809,8 +809,8 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **语义：值就是参照层的 `opacity`**（1 = 背景原样），滑块显示的百分比 = 值 × 100 —— 所以默认 0.5 显示「50%」，与 app 的 `backgroundOpacity` 同口径（**不是**"越透明数字越大"）。⚠️ **下限 10%**（`BACKDROP_OPACITY_MIN = 0.1`，用户 2026-10-08：不能把背景压到完全看不见）—— 拖到底会停在 10%，把手/已选段/百分比都按这个值算。
   - 交互：`onTouchStart` / `onTouchMove` 共用 `handleBackdropTouch`（绝对定位，不需要拖动基准点）：`clamp((rect.bottom - y) / rect.height, 0, 1)`。轨道位置在切到前景图后用 `createSelectorQuery` 量（30ms + 400ms 各一次，同 stroke-sheet）；容器要 `catchMove` + touch/click 都 `stopPropagation`（否则这一下会被判成"点空白"而取消选中）。
 - **磁环线稿**（2026-10-08，**只在前景图场景**渲染）：首页选了「有磁吸」（`selection.magnet === 'magnetic'`）**且**该机型有素材时才出现，位置**夹在背景参照层与前景图层之间** —— app 的语义原文是"磁环线稿显示在背景图和前景图之间"（接口字段 **`modelRingImg`** → app 的 `caseRingImageUri`，app 的显示条件还多一条"材质是 mag-safe"）。⚠️ **背景图场景不显示**（用户 2026-10-08 明确）。
-  - 素材是**整张画布、与机型线稿图同坐标系**（用户确认按这个给图）→ 渲染时直接按 `layout` 的宽高铺满、`left/top: 0`，**不需要任何定位**（摄像头位置不用管）。
-  - 素材位：`src/assets/edit/models/<机型id>-ring.png`，在 `model-art.ts` 的 `ModelArt.ringSrc` 里按机型配；**当前是两个 2×2 全透明占位文件** —— 真图**覆盖同名文件即生效、不用改代码**（会从"内联 data URL"变成独立资源，都正常）。
+  - 素材契约（**给接口的图**）：必须是**整张画布、与机型线稿图同坐标系**的叠加图 → 渲染时直接按 `layout` 的宽高铺满、`left/top: 0`，**不需要任何定位**（摄像头位置不用管）。⚠️ 因此下发的图要与线稿**同尺寸或严格等比**（线稿：iPhone `243×500`、华为 `244×500`）—— 比例不一致会被拉伸、与线稿错位。
+  - 素材位：`src/assets/edit/models/<机型id>-ring.png`，在 `model-art.ts` 的 `ModelArt.ringSrc` 里按机型配。⚠️ **当前这两张只是用户手工放的占位图（各 `206×429`、两机型同一张内容），不是正式素材** —— 接口字段 `modelRingImg` 就绪后替换（用户 2026-10-08："这些以后都会走接口的"）；接口前要临时换图就覆盖同名文件，不用改代码（内联 data URL → 独立资源都正常）。
   - 纯视觉层：`pointer-events: none`，不参与点选/手势；**不跟左侧「背景透明」滑杆淡化**（滑杆只管背景参照层）。
 - 本次**未做**：前景图 ✓ 走到"提交制作"这步仍是占位 toast（`前景图保存开发中`）；滑块的透明度**不持久化**（离开页面就回默认 0.5）。
 - 背景参照层里的**文字图层**用的是它在背景场景里已经量好并回写过的 `base`，不重新量（量尺只服务当前选中图层）。

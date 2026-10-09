@@ -1,8 +1,11 @@
 import ArtApple17Pro from '@/assets/edit/models/apple-17-pro.png';
 import ArtHuaweiMate70ProPlus from '@/assets/edit/models/huawei-mate-70-pro-plus.png';
 // 磁环线稿（带磁吸规格用）：**整张画布、与机型线稿同坐标系**（用户 2026-10-08）
-// ⚠️ 目前这两个文件是 **2×2 的全透明占位图** —— 真图到位后**直接覆盖同名文件即可**（代码不用改）；
-//    以后走机型接口 `modelRingImg`（app 里对应 `caseRingImageUri`）。
+// ⚠️ 这**不是正式素材**：目前是用户手工放的两张占位图（各 206×429、两机型同一张内容），
+//    只为把链路跑通；**以后由机型接口 `modelRingImg` 下发**（app 里对应 `caseRingImageUri`）。
+// ⚠️ 接口契约：下发的图必须是**与机型线稿图同尺寸 / 同坐标系**的整张画布叠加图
+//    （线稿：iPhone 243×500、华为 244×500，或严格等比）—— 渲染是按 `layout` 宽高**铺满**的，
+//    比例不一致会被拉伸、与线稿错位（占位图 206×429 与线稿比就差约 1.2%）。
 import RingApple17Pro from '@/assets/edit/models/apple-17-pro-ring.png';
 import RingHuaweiMate70ProPlus from '@/assets/edit/models/huawei-mate-70-pro-plus-ring.png';
 
@@ -23,7 +26,8 @@ export interface ModelArt {
    * 用户 2026-10-08：素材是"整张画布的线稿"、与 `src`（机型线稿图）**同尺寸同坐标系**，
    * 所以渲染时按 `layout` 的宽高铺满就行、**不需要任何定位**（摄像头位置不用管）。
    * TODO(接口)：走机型字段 `modelRingImg`；本地按机型放 `src/assets/edit/models/<机型id>-ring.png`。
-   * ⚠️ 现在是 2×2 全透明占位，真图覆盖同名文件即生效。
+   * ⚠️ 当前是用户手工放的**占位图**（各 206×429、两机型同一张内容），**不是正式素材**。
+   * 渲染按 `layout` 宽高**铺满**，所以接口下发的图必须与线稿**同尺寸或严格等比**，否则会被拉伸、错位。
    */
   ringSrc?: string;
   /**
