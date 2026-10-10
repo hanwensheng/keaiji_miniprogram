@@ -11,6 +11,7 @@ export default {
         'order-confirm/index',
         'order-confirm-new/index',
         'my-orders/index',
+        'my-orders-new/index',
         'order-detail/index',
         'logistics-detail/index',
         'customer-service/index',

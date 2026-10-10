@@ -1,0 +1,347 @@
+.mo-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 固定定位 tab 栏（top 由页面按导航栏高度下发） */
+.mo-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 99;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 12px;
+  background: #f2f2f2;
+}
+
+.mo-tab {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mo-tab-text {
+  font-size: 14px;
+  color: #767676;
+  line-height: 20px;
+}
+
+.mo-tab--active .mo-tab-text {
+  color: #303030;
+  font-weight: 600;
+}
+
+.mo-tab-line {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  margin-left: -14px;
+  background: #000;
+  border-radius: 2px;
+}
+
+/* 订单列表 */
+.mo-list {
+  margin-top: 60px;
+  padding: 0 16px;
+}
+
+.mo-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.mo-card-main {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* 商品图外框：80×80 灰底圆角 8，里面图片完整展示（口径同确认订单页的缩略图）
+   ⚠️ padding 5px + border-box：图片上下各留 5px 缝隙（用户 2026-10-10），
+   项目没有全局 box-sizing reset，这里必须显式写，否则外框会被撑成 90×90 */
+.mo-card-thumb {
+  width: 80px;
+  height: 80px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #e8eaeb;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.mo-card-thumb-img {
+  width: 100%;
+  height: 100%;
+}
+
+.mo-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mo-card-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mo-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #000;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mo-card-status {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 20px;
+
+  &--highlight {
+    color: #f2330d;
+  }
+}
+
+/* 规格行 = 工艺 + 磁吸两段，中间 10px 间距 */
+.mo-card-spec-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.mo-card-spec {
+  font-size: 12px;
+  color: #000;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mo-card-price-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: auto;
+}
+
+.mo-card-origin {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+  font-weight: 300;
+}
+
+.mo-card-pay {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.mo-card-pay-label {
+  font-size: 12px;
+  color: #000;
+  line-height: 18px;
+  margin-right: 4px;
+}
+
+.mo-card-pay-value {
+  font-size: 16px;
+  color: #000;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+/* 人民币符号单独一档（用户 2026-10-10 要求）：12px / 600，同确认订单页 `.oc-money-symbol` 的口径 */
+.mo-card-pay-symbol {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 物流信息 */
+.mo-shipping {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  height: 36px;
+  background: #f2f2f2;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.mo-shipping-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.mo-shipping-label {
+  font-size: 12px;
+  color: #000;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.mo-shipping-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mo-shipping-link {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.mo-shipping-link-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 18px;
+}
+
+.mo-shipping-link-icon {
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+}
+
+/* 底部操作 */
+.mo-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.mo-btn {
+  height: 34px;
+  padding: 0 20px;
+  border-radius: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &--plain {
+    background: #fff;
+    /* prettier-ignore */
+    border: 1PX solid rgba(0, 0, 0, 0.1);
+  }
+
+  &--dark {
+    background: #262629;
+  }
+}
+
+.mo-btn-text {
+  font-size: 14px;
+  color: #000;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mo-btn-text--light {
+  color: #fff;
+}
+
+/* ⚠️ 必须是**固定 width**，不能写 min-width（用户 2026-10-10 反馈"倒计时抖动、把整个按钮区挤动"）：
+   比例字体下每秒数字宽度不同（1 比 0 窄），min-width 只在更窄时才兜底，
+   宽的那一帧会把按钮撑开、右对齐的按钮组整体左右跳。固定 40px 后按钮宽恒定。
+   （父级 `.mo-btn-text` 虽然写了 tabular-nums，但小程序里不保证生效，不能依赖它。） */
+/* ⚠️ **不要给这里加 `overflow: hidden`**（用户 2026-10-10 反馈的"主文案偏下、倒计时偏上"就是它造成的）：
+   非 visible 的 inline-block，CSS 会把它的基线算成**盒子底边**，行内基线一对齐，
+   倒计时整体就被抬高了，和「去支付」的基线不在一条线上。
+   固定宽度（防抖）+ `white-space: nowrap` 就够，不需要裁字。 */
+.mo-btn-time {
+  display: inline-block;
+  width: 40px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 倒计时**逐字符定宽**（用户 2026-10-10：整段放在定宽框里居中，字符宽度不同还是会左右微动）：
+   数字 8.5px、冒号 5px，合起来 39px，落在上面 40px 的框里居中 —— 位置才真正固定 */
+.mo-btn-time-char {
+  display: inline-block;
+  width: 8.5px;
+  text-align: center;
+}
+
+.mo-btn-time-char--colon {
+  width: 5px;
+}
+
+/* 空状态 */
+.mo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 160px;
+}
+
+.mo-empty-icon {
+  width: 50px;
+  height: 50px;
+}
+
+.mo-empty-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 20px;
+  margin-top: 20px;
+  letter-spacing: 3px;
+}
+
+.mo-empty-btn {
+  height: 56px;
+  padding: 0 44px;
+  margin-top: 40px;
+  background: #1c1c1e;
+  border-radius: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mo-empty-btn-text {
+  font-size: 16px;
+  color: #fff;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+.mo-safe-bottom {
+  height: 20px;
+}

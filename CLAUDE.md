@@ -21,6 +21,7 @@
 5. **状态管理最小化**：Zustand 只用于真正需要跨组件共享的状态，避免过度设计。
 6. **代码规范自动化**：格式化、Lint、Git Hooks 全部自动化，减少人工审查成本。
 7. **分包加载**：主包仅保留 TabBar 页面，业务子页面放入分包，控制主包体积。
+8. **老页面只作参考、不维护**（用户 2026-10-10 明确："不考虑老项目的任何功能，他唯一的作用就是给新项目做参考的，有些逻辑是一样的"）：从老项目迁移来的页面（`pages-sub/editor`、`editor-crop`、`order-confirm`、`my-orders`、`draft` 等）只用来翻阅参考（逻辑/样式相似，可以照抄**思路**），但**不考虑它们的功能** —— 不为它们写代码或做兼容、不保证它们还能用、也不修它们的 bug。新页面（`*-new`）按自己的设计图与口径独立演进（第 12 节 ADR、第 13 节的老流程标注同理）。
 
 ## 2. 技术栈与版本约束
 
@@ -493,6 +494,7 @@ TabBar 在两端有不同的注入方式，但共享同一套 UI 实现：
 本项目所有底部浮层（`components/spec-drawer`、`pages-sub/editor-new/components/layer-drawer` / `text-sheet` / `stroke-sheet`）都是同一套壳：**自绘遮罩（常驻 DOM、只切显隐）+ NutUI `Popup overlay={false}`**（遮罩 `zIndex: 1001`、弹层 `1002`）。写遮罩必须遵守：
 
 - ⚠️ **要盖住自定义 TabBar 的弹窗，`z-index` 得给到 99999**（`components/confirm-dialog` 就是这么写的）：页面内的固定层本来都在千级（浮层遮罩 1001 / 弹层 1002 / 底部输入条 1003 / 底部栏 100），**但自定义 TabBar 不按我们写的 `999` 参与比较** —— 微信把它放在很靠前的一层，**1004 会被它压住**（2026-10-09 首页「意外退出」弹窗实测）。别再按"比 999 大一点"算层级。
+  - **规格抽屉（底部浮层）不受这条影响、不用改**：它打开期间会**隐藏 TabBar**（`hooks/useSpecDrawer.ts` 广播 `tabbar:hide` / `tabbar:show`，`components/custom-tab-bar` 监听），压根不存在"盖不盖住"的问题（用户 2026-10-09）。所以那几个底部浮层的 1001 / 1002 保持原样。
 
 - ⚠️ **尺寸只能用 `top/right/bottom/left`（工具类或 scss），绝对不要用 Tailwind 的 `inset-0`**：Tailwind 输出的是 `inset: 0rpx`，而**小程序 wxss 不认 `inset` 简写** → 遮罩退化成 0×0，`position: fixed` 还在但**完全挡不住点击**。2026-10-08 就是踩了这个：弹层开着还能点到底部 tab → 两个弹层同时打开 → 关掉上面那个时下面那个"闪一下"；顺带"点遮罩关闭"也一直是失效的。
 - 显隐用**内联 `display: visible ? 'block' : 'none'`**（最稳）。别依赖内联 `pointerEvents`（不保证被序列化），也不需要淡入淡出 —— NutUI 弹层本身就是即时 `display: none`，没有退场动画，遮罩跟着即时切才一致。
@@ -906,3 +908,19 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 极端路径保险：进**全新**设计时（`!draftId && !resuming`）编辑页会调一次 `rescuePendingWorkingDesign()` —— 还躺着残留就先落成草稿（冷启动直接落在编辑页、首页那次弹窗没机会出现时不会丢东西）。
 - **「重新打开」** = `utils/editor.ts` 的 `navigateToResumeEditor()`（`?resume=1`）→ 编辑页 `restoreDesign = 草稿 ?? 工作快照`，与草稿箱那条路**共用同一套恢复**（`layersByScene` 初值 + `selection` 机型兜底），并且**不自动调起相册**（判据：`draftId || resuming`）。**「忽略」/ ✕** = `saveDesignDraft(design)` + `clearWorkingDesign()`（角标立刻 +1）。
 - 弹窗复用 `components/confirm-dialog`：为此给它加了 `cancelText` / `confirmText` 两个**文案**参数（默认仍是「取消 / 确认」；行为上的变体依旧不加）。
+
+## 18. 我的订单（新版 `pages-sub/my-orders-new`，2026-10-10）
+
+> 用户 2026-10-10 给了一版我的订单设计图（列表 + 各状态详情页），原话："跟老项目我的订单很像，逻辑啥的也都差不多，布局结构都一样，就是些细节不一样，你先建一个我的订单相关页面"。**本轮只做列表页**（详情页那几张还没做）。
+
+- **独立新页**：路由 `pages-sub/my-orders-new/index`，导航标题「我的订单」；老页 `pages-sub/my-orders` 保留、不维护（第 12 节口径）。逻辑整体照老页搬（tab 筛选请求、倒计时、取消 / 支付 / 退款 / 删除 / 物流），只按设计图收敛了展示。
+- **Tab 只有 5 个**（用户明确"只保留这五个"）：全部 / 待付款 / 待发货 / 待收货 / 已完成。老页那三个「已退款 / 已取消 / 已关闭」tab 去掉 —— 设计图注脚写的是"交易取消（已取消 / 已退款）tab 删除，按全部"，所以**交易取消类的订单归在「全部」里**，状态文案统一显示「交易取消」。
+- **状态文案**：待付款（老页写的是「待支付」，新页按设计图改成「待付款」）/ 待发货 / 待收货 / 已完成 / 退款中 / 交易取消；红色高亮仍是 待付款 / 待发货 / 待收货。
+- **卡片**（设计图）= 商品图外框 **80×80 / 圆角 8 / 底色 `#E8EAEB`**（`.mo-card-thumb`，里面图片 `mode='aspectFit'` **完整展示**，口径同确认订单页的缩略图）+ 标题（状态在卡片右上角）+ 规格行 + 价格行（左下灰字 `orderPrice`、右下「实付」+ `payPrice`）+ 物流条（仅待发货 / 待收货；待发货固定「发货信息 + 预计2个工作日内发货」—— 用户 2026-10-10 从"最晚 xx 发货"改的，不再拼 `deliveryTime`；待收货是「运输中 + `deliveryPromiseTime`」，**「查看物流」入口和箭头图标已注释隐藏**，用户 2026-10-10）卡片内边距 / 间距等细节**以 `index.scss` 为准**（用户 2026-10-10 自己调过）。
+  - **规格行 = 「工艺 + 磁吸」两段**（用户 2026-10-10：`双层精透` + `有磁吸 / 无磁吸`，一行两段、中间 **10px** 间距），由 `index.logic.ts` 的 `getSpecParts()` 返回字符串数组渲染。⚠️ 这两个字段**现在只存在于 mock 里**（`mock-orders.ts` 的 `OrderSpecFields`，接口待定），真实接口给别的字段名时只改 `getSpecParts` 这一处。（原来的壳尺寸文案 `formatSizeLabel` 已被替换掉。）
+  - 老页卡片头那行「单品 / 组合」标签**已去掉**（设计图没有）；⚠️ **新项目只有单品订单**（用户 2026-10-10："不存在组合订单了，只有一种单品订单"）→ 页面里**没有**组合分支，图片 / 规格都只取 `imgList[0]`，老页那套多图横滚不再需要。
+- **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOnline`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；已完成 / 交易取消 = 删除订单 + 再次下单（= 回首页开规格抽屉，同「去制作」）。
+- **空态** = `icon_order_default.svg`（60×60）+ 「暂无订单」+ 黑色胶囊「去制作」；点「去制作」/「再次下单」= **回首页并弹出首页的规格抽屉**（用户 2026-10-10 要求"跟老项目一样"），走 `hooks/useSpecDrawer` 的 **`openSpecDrawerOnTabBar(0)`** = `setStorageSync('specDrawerPendingTab', '0')` + `switchTab`，由首页 `useSpecDrawer(0)` 的 `useDidShow` 消费。
+  - ⚠️ **踩过的坑（2026-10-10，用户实测"跳转到首页抽屉没打开"）**：老页那种「先 `Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, 0)` 再 `switchTab`」在**目标 TabBar 页首次加载时会丢事件** —— 它的监听器要等 React 挂载后才注册，而事件在 `switchTab` 之前就同步发出去了，只有"首页早就挂载过"的路径才碰巧能用（编译模式直接打开 `my-orders-new` / 冷启动直达子包页必现）。storage 标记这条路两种入口都稳（已挂载的 TabBar 页 `switchTab` 同样会触发 `onShow`）。老页 `my-orders` 仍是老写法，**没改**（第 12 节口径：老页不为它写代码）。
+- ⚠️ **临时开关：本地假数据**（`pages-sub/my-orders-new/mock-orders.ts` 的 `USE_MOCK_ORDERS`，当前 `true`）—— 用户 2026-10-10："因为目前接口不通的，mock 一点假数据看看效果"。开着时不发请求，直接用一份覆盖各状态的假订单（待付款 2 / 待发货 2 / 待收货 2 / 已完成 2 / 交易取消 2 / 退款中 1，机型混着 iPhone 15 Pro Max、iPhone 16 Pro、华为 Mate 60 Pro），下单 / 支付时间**相对"现在"生成**所以待付款 15 分钟、退款 30 分钟倒计时一进页面就在跑；**操作按钮也走本地假成功**（取消 → 交易取消、申请退款 → 退款中、确认收货 → 已完成、删除 → 从列表移除、立即支付 → 待发货），不碰接口、不弹网络错误。接口通了把开关改 `false` 即恢复真实请求（那条路一直在 `index.logic.ts` 里）；不再需要时删掉 `mock-orders.ts` + logic 里的 `refreshMockOrders` / `applyMockChange` 即可。
+- ⚠️ **入口还没切**：现在所有入口（首页 / 我的页 → 我的订单、`order-confirm` 与 `pay-success-popup` 的 `reLaunch('/pages-sub/my-orders/index?from=cancel-pay')`）仍指向**老页**；新页目前只能用编译模式直接打开 `pages-sub/my-orders-new/index`。整体切换（含 `from=cancel-pay` 那条"取消支付回首页"的逻辑）等用户确认后再做。
