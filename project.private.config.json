@@ -22,11 +22,18 @@
     "miniprogram": {
       "list": [
         {
+          "name": "pages-sub/preview/index",
+          "pathName": "pages-sub/preview/index",
+          "query": "",
+          "scene": null,
+          "launchMode": "default"
+        },
+        {
           "name": "pages-sub/order-detail-new/index",
           "pathName": "pages-sub/order-detail-new/index",
           "query": "pkId=5",
-          "scene": null,
-          "launchMode": "default"
+          "launchMode": "default",
+          "scene": null
         },
         {
           "name": "订单详情",

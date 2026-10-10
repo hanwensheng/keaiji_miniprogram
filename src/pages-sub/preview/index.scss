@@ -43,6 +43,30 @@
   font-weight: 700;
 }
 
+/* 版权提示（用户 2026-10-10 给的规格）：画布下方 28px、整行居中，12×12 图标 + 文字
+   （文字 #262629 / 12px / 300 / 行高 12px，带下划线；图标与文字间距 4px，线在文字底部） */
+.preview-hint {
+  display: flex;
+  margin-top: 28px;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-hint-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.preview-hint-text {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 300;
+  line-height: 12px;
+  color: #262629;
+  text-decoration: underline;
+}
+
 /* 快照失效时的兜底（理论进不来：入口只有编辑页的 ✓） */
 .preview-empty {
   display: flex;

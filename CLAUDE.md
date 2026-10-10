@@ -847,6 +847,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` 是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
 - **渲染口径只有一份**：图层渲染（图片外描边、文字两层描边、磁环、线稿图、壳型裁切）、机型素材配置（`model-art.ts`）、描边/文字的渲染常量都搬到共享组件 **`src/components/design-stage/`**，编辑页与预览页都用它 —— 改口径只改这一处。
 - 底部按钮（`BasePage` 的 `bottomBarComponent`）：**335×56** 胶囊（`border-radius: 100px`、`#262629`、两个阴影、白字 16px/700）。⚠️ **距底部 38px 是"含安全区"的**（用户 2026-10-09 明确）：`BasePage` 会在这一层**下面**再垫一条安全区（有底部栏时兜底 34），所以组件内只写 **4px**（38 − 34）—— 和编辑页 `.edit-bottom { padding-bottom: 4px }` 同一个口径，别写成 38。
+- **版权提示 + 免责声明弹窗（用户 2026-10-10）**：画布下方 **28px**、整行居中一行 = `icon_black_hint.svg`（12×12）+「图片版权免责声明」两段，图标与文字间距 **4px**；文字 `#262629` / 12px / `font-weight: 300` / `line-height: 12px`、**带下划线**（`text-decoration: underline`，同订单详情页「复制」那条先例）。点这行（`preview-hint`）→ 弹**公共弹窗 `components/confirm-dialog`**（标题同文案、正文 = 版权/肖像授权免责那段）：**没有左按钮、也没有右上角 ✕**，唯一出口就是右侧那个黑色按钮（为此给公共弹窗加了 `showCancel` / `showClose` 两个布尔，见 15.9）。⚠️ 按钮文案用户在 2026-10-10 手改成了**「我知道了」**（不是默认的「确认」），别按默认值"纠正"回去。
 - 「提交订单」已接到**新确认订单页**（`pages-sub/order-confirm-new`，见第 16 节）。
 
 ## 16. 确认订单页（新版 `pages-sub/order-confirm-new`，2026-10-09）
@@ -886,7 +887,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **每次显示都重读**（`useDidShow`）：从编辑页存完草稿返回要立刻看到最新那条。
   - 点卡片 → `utils/editor.ts` 的 `navigateToDraftEditor(id)`：**只带 `?draftId=`**，机型 / 磁吸 / 两组图层都由编辑页从草稿里取（`editor-new/index.logic.ts` 的 `draft` + `selection` 兜底，`layersByScene` 用它当**初值**）。
   - 删除行为**同老页**（用户 2026-10-09："要老行为，删除完毕就跳首页"）：删完**最后一条回首页**（延迟 500ms 让弹窗收完再 `switchTab`）；还有草稿就留在本页。
-- **公共确认弹窗 `components/confirm-dialog`**（2026-10-09 抽出）：`icon_edit_warn` + 标题 + ✕ + 一句话 + 「取消 / 确认」；**只有两个按钮**（左 / 右），**按钮文案是内容、不是开关** —— 默认「取消 / 确认」，需要别的词传 `cancelText` / `confirmText`（首页「意外退出」用「忽略 / 重新打开」），行为上的变体不加；点遮罩不关闭；遮罩 **`z-index: 99999`**（自定义 TabBar 层级很高，见 9.5）。用户："删除弹层样式跟编辑页面的缺失前景图的弹窗一样的，可以提出来公共弹窗组件，因为别的页面还有这样的弹窗" —— 编辑页「前景图缺失」（原 `editor-new/components/missing-foreground-dialog/`，**已删**）与草稿箱「删除」都用它。尺寸/颜色口径见 15.9（以 `confirm-dialog/index.scss` 为准）。
+- **公共确认弹窗 `components/confirm-dialog`**（2026-10-09 抽出）：`icon_edit_warn` + 标题 + ✕ + 一句话 + 「取消 / 确认」；**按钮最多两个**（左 / 右），**按钮文案是内容、不是开关** —— 默认「取消 / 确认」，需要别的词传 `cancelText` / `confirmText`（首页「意外退出」用「忽略 / 重新打开」）；**只读告知型**可传 `showCancel={false}`（去掉左按钮）/ `showClose={false}`（去掉右上角 ✕）—— 两个都是 2026-10-10 为预览页「图片版权免责声明」加的，两个都关掉时唯一出口就是那个黑色按钮，**除这两个布尔以外别再放行为开关**；点遮罩不关闭；遮罩 **`z-index: 99999`**（自定义 TabBar 层级很高，见 9.5）。用户："删除弹层样式跟编辑页面的缺失前景图的弹窗一样的，可以提出来公共弹窗组件，因为别的页面还有这样的弹窗" —— 编辑页「前景图缺失」（原 `editor-new/components/missing-foreground-dialog/`，**已删**）与草稿箱「删除」都用它。尺寸/颜色口径见 15.9（以 `confirm-dialog/index.scss` 为准）。
 - 首页草稿入口**已接真实数据**（2026-10-09）：`draftCount > 0` 才显示入口，角标 = 真实条数（`pages/index/index.tsx`，原来那两条「常驻显示 / 固定 3」的 TODO 已去掉）。
 - ⚠️ **只拦自绘导航栏的返回键**：微信原生返回（iOS 侧滑 / Android 物理返回键）拦不住 —— 2026-10-09 定的口径是**不拦、但保证不丢**：这两种返回走 `useUnload` **静默存成草稿**（见 17.1），所以不会弹我们那套三选项弹层（要做只能上 `enableAlertBeforeUnload` 那种原生框，样式与设计不符，且对手势侧滑无效）。
 
@@ -907,7 +908,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 超过 **7 天**（`WORKING_EXPIRE_MS`）→ **静默转成草稿** + 清掉 + 不弹（用户 2026-10-09 让我定；既不打扰也不丢）。
   - 极端路径保险：进**全新**设计时（`!draftId && !resuming`）编辑页会调一次 `rescuePendingWorkingDesign()` —— 还躺着残留就先落成草稿（冷启动直接落在编辑页、首页那次弹窗没机会出现时不会丢东西）。
 - **「重新打开」** = `utils/editor.ts` 的 `navigateToResumeEditor()`（`?resume=1`）→ 编辑页 `restoreDesign = 草稿 ?? 工作快照`，与草稿箱那条路**共用同一套恢复**（`layersByScene` 初值 + `selection` 机型兜底），并且**不自动调起相册**（判据：`draftId || resuming`）。**「忽略」/ ✕** = `saveDesignDraft(design)` + `clearWorkingDesign()`（角标立刻 +1）。
-- 弹窗复用 `components/confirm-dialog`：为此给它加了 `cancelText` / `confirmText` 两个**文案**参数（默认仍是「取消 / 确认」；行为上的变体依旧不加）。
+- 弹窗复用 `components/confirm-dialog`：为此给它加了 `cancelText` / `confirmText` 两个**文案**参数（默认仍是「取消 / 确认」）；行为开关**只有两个** —— `showCancel` / `showClose`（2026-10-10 为预览页的免责声明加的，传 `false` 分别去掉左按钮、右上角 ✕），别的不要加。
 
 ## 18. 我的订单（新版 `pages-sub/my-orders-new`，2026-10-10）
 

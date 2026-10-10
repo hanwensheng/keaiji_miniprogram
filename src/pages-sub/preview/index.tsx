@@ -1,8 +1,10 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from '@tarojs/components';
+import { Image, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
 import BasePage from '@/components/base-page';
+import ConfirmDialog from '@/components/confirm-dialog';
 import DesignStage from '@/components/design-stage';
+import IconBlackHint from '@/assets/svgs/icon_black_hint.svg';
 import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
 import { buildDesignStageProps, readDesignPreview } from '@/utils/design-preview';
 import './index.scss';
@@ -31,6 +33,9 @@ export default function Preview() {
    * 只在挂载时读一次就够：本页是 `navigateTo` **新开**的实例（从编辑页每次进来都是新实例）。
    */
   const [data] = useState(() => readDesignPreview());
+
+  /** 「图片版权免责声明」弹窗（点画布下方那行提示弹出） */
+  const [hintVisible, setHintVisible] = useState(false);
 
   /** 机型线稿图 + 画布尺寸（高 430，宽/圆角按线稿图比例） */
   const art = getModelArt(data?.modelId);
@@ -74,6 +79,24 @@ export default function Preview() {
           <DesignStage {...buildDesignStageProps(data)} />
         </View>
       </View>
+
+      {/* 版权提示（用户 2026-10-10）：画布下方 28px 居中一行，点它弹下面的免责声明 */}
+      <View className='preview-hint' onClick={() => setHintVisible(true)}>
+        <Image className='preview-hint-icon' src={IconBlackHint} />
+        <Text className='preview-hint-text'>图片版权免责声明</Text>
+      </View>
+
+      {/* 只读告知型（用户 2026-10-10）：没有左按钮、也没有右上角 ✕ → 唯一出口是右侧那个黑色按钮 */}
+      <ConfirmDialog
+        visible={hintVisible}
+        title='图片版权免责声明'
+        content='您上传的图片需拥有版权/肖像授权，不得上传侵权图片、IP素材、他人肖像，因图片侵权产生的全部责任由上传人承担。'
+        showCancel={false}
+        showClose={false}
+        confirmText='我知道了'
+        onClose={() => setHintVisible(false)}
+        onConfirm={() => setHintVisible(false)}
+      />
     </BasePage>
   );
 }
