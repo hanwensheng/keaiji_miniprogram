@@ -1,15 +1,16 @@
 import OrderThumb from '@/assets/edit/icon_edit_img.png';
 import { OrderStatus } from '@/api/modules/order';
-import type { MerchantOrder } from '@/api/modules/order';
+import type { MerchantOrder, TraceItem } from '@/api/modules/order';
 
 /**
- * ⚠️ 订单列表的本地假数据（**接口不通期间看效果用**）
+ * ⚠️ 订单的本地假数据（**接口不通期间看效果用**，订单列表页 + 订单详情页共用这一份）
  *
- * 用户 2026-10-10："下一步先把订单列表的各个状态数据列表展示出来，因为目前接口不通的，
- * mock 一点假数据看看效果"。
+ * 用户 2026-10-10："先把订单列表的各个状态数据列表展示出来，因为目前接口不通的，mock 一点假数据看看效果"，
+ * 紧接着做订单详情页也用同一份 —— 这样从列表点进详情，看到的就是那条订单本身。
  *
- * 接口通了之后：把 `USE_MOCK_ORDERS` 改成 `false` 即可 —— `index.logic.ts` 里那条真实请求
- * （`orderApi.findAllBySearchOnline`）一直都在，只是被这个开关短路了；以后不再需要时整份删掉。
+ * 接口通了之后：把 `USE_MOCK_ORDERS` 改成 `false` 即可 —— 两个页面的真实请求一直都在
+ * （列表 `orderApi.findAllBySearchOnline` / 详情 `orderApi.findById` / 轨迹 `orderApi.getOrderTrace`），
+ * 只是被这个开关短路了；以后不再需要时整份删掉。
  */
 
 /** 开关：true = 用本地假数据（不发请求）；接口通了改 false。标注 boolean 类型，避免 TS 按字面量窄化后把真实请求那段判成 unreachable */
@@ -28,14 +29,8 @@ const MODELS = [
 /** 工艺文案（老口径的 `CRAFT_TEXT_PLACEHOLDER` 同值） */
 const CRAFT_TEXT = '双层精透';
 
-/**
- * ⚠️ **接口待定**：列表规格行要的「工艺 + 磁吸」两个字段（设计图是一行两段、中间 10px 间距）。
- * 现在只有 mock 有；真实接口给别的字段名时，改 `index.logic.ts` 的 `getSpecParts` 一处即可。
- */
-export interface OrderSpecFields {
-  craftText?: string;
-  magnetText?: string;
-}
+/** 规格行的「工艺 + 磁吸」两个字段（类型定义在 `@/utils/order-spec.ts`，页面与 mock 共用） */
+export type { OrderSpecFields } from '@/utils/order-spec';
 
 interface MockOrderInput {
   pkId: number;
@@ -78,9 +73,11 @@ function buildOrder(input: MockOrderInput): MerchantOrder {
     isReview: 0,
     merchantId: '',
     merchantName: '',
-    address: '广东省深圳市南山区科技园南路 8 号',
-    recipient: '刻爱记',
-    recipientPhone: '13800000000',
+    address: '万象云鹤B座1111室',
+    recipient: '张三',
+    recipientPhone: '13111111111',
+    // 收货地址是不是「默认」（详情页姓名后面那个标签；接口待定，mock 一律给 true）
+    addressIsDefault: true,
     gmtCreate,
     gmtModified: gmtCreate,
     // 规格行的两个字段（见 OrderSpecFields 注释，接口待定）
@@ -89,6 +86,9 @@ function buildOrder(input: MockOrderInput): MerchantOrder {
     payTime: input.paidMinutesAgo === undefined ? '' : minutesAgo(input.paidMinutesAgo),
     deliveryTime: input.deliveryTime ?? '',
     deliveryPromiseTime: input.deliveryPromiseTime ?? '',
+    // 物流（详情页物流卡用；只有待收货 / 已完成才展示）
+    courier: '京东快递',
+    trackingNumber: `7907968408${String(input.pkId).padStart(4, '0')}`,
     imgList: [
       {
         pkId: input.pkId,
@@ -194,15 +194,16 @@ export function getMockOrders(): MerchantOrder[] {
       createdMinutesAgo: 60 * 24 * 20,
       paidMinutesAgo: 60 * 24 * 20,
     }),
-    // 全部 / 交易取消（已取消）
+    // 全部 / 交易取消（已取消：让详情页能展示「订单金额 (已原路退回)」，所以给了已付金额）
     buildOrder({
       pkId: 9,
       orderStatus: OrderStatus.CANCELED,
       modelIndex: 1,
       magnetText: '无磁吸',
       orderPrice: 189,
-      payPrice: 0,
+      payPrice: 189,
       createdMinutesAgo: 60 * 24 * 3,
+      paidMinutesAgo: 60 * 24 * 3,
     }),
     // 全部 / 交易取消（已退款）
     buildOrder({
@@ -224,5 +225,48 @@ export function getMockOrders(): MerchantOrder[] {
       createdMinutesAgo: 60 * 24 * 2,
       paidMinutesAgo: 60 * 24 * 2,
     }),
+  ];
+}
+
+/** 详情页用：按 pkId 取那一条（列表点进来的就是它；取不到返回 null） */
+export function getMockOrderByPkId(pkId: number | string): MerchantOrder | null {
+  const id = Number(pkId);
+  if (!Number.isFinite(id)) return null;
+  return getMockOrders().find((order) => order.pkId === id) ?? null;
+}
+
+/** `YYYY-MM-DD HH:mm:ss`，相对当前时间往前推 N 小时（和订单时间一样保持"新鲜"） */
+function hoursAgoStamp(hours: number): string {
+  const d = new Date(Date.now() - hours * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/**
+ * 详情页物流卡用的假轨迹（结构与接口 `orderApi.getOrderTrace` 的 `TraceItem` 一致）：
+ * 第 1 条是最新节点（页面上是黑点 + 状态标签），其余是历史节点。
+ */
+export function getMockOrderTrace(): TraceItem[] {
+  const build = (hours: number, categoryName: string, operationRemark: string): TraceItem => ({
+    category: 0,
+    categoryName,
+    operationRemark,
+    operationTime: hoursAgoStamp(hours),
+    operationTitle: categoryName,
+    operatorName: '',
+    state: '',
+    waybillCode: '',
+  });
+
+  return [
+    build(
+      2,
+      '运输中',
+      '[重庆市] 快件已发往 京南转运中心（如遇问题无需找商家/平台），请致电【客服热线：95311】',
+    ),
+    build(6, '已到达', '[重庆市] 快件已到达 重庆铜梁分拣中心'),
+    build(26, '已发货', '[重庆市] 快件已离开 重庆分拣中心，发往 成都双流分拨中心'),
+    build(30, '已揽收', '[重庆市] 京东快递已揽收，揽收员：王师傅 13800000000'),
+    build(34, '已下单', '您的订单已提交，等待商家发货'),
   ];
 }

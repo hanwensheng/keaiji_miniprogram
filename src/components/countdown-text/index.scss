@@ -1,0 +1,16 @@
+.countdown-text {
+  display: inline-block;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 逐字符定宽：数值 = 14px 字号下的实测宽度换算成 em（8.5 / 14、5 / 14），跟字号自适应 */
+.countdown-text-char {
+  display: inline-block;
+  width: 0.61em;
+  text-align: center;
+}
+
+.countdown-text-char--colon {
+  width: 0.36em;
+}

@@ -1,0 +1,357 @@
+import { useMemo } from 'react';
+import Taro from '@tarojs/taro';
+import { Image, Text, View } from '@tarojs/components';
+import BasePage from '@/components/base-page';
+import CountdownText from '@/components/countdown-text';
+import IconJdlLogo from '@/assets/svgs/icon_jdl_logo.svg';
+import IconLocation from '@/assets/svgs/icon_location.svg';
+import IconRight from '@/assets/svgs/icon_right2.svg';
+import IconDown from '@/assets/svgs/icon_down.svg';
+import { OrderStatus } from '@/api/modules/order';
+import { formatTraceTime, maskPhone, useOrderDetailNewLogic } from './index.logic';
+import './index.scss';
+
+/** 底部固定栏的**设计总高（含安全区）**：用户 2026-10-10 给的 108 */
+const BOTTOM_BAR_HEIGHT = 108;
+
+/**
+ * 订单详情（新版，用户 2026-10-10 的设计图）
+ *
+ * 结构：物流 + 地址卡 → 商品 + 价格明细 + 订单信息卡 → 底部按钮（按状态变）；
+ * 物流轨迹**已并入本页**（老的 `pages-sub/logistics-detail` 不再用）。
+ * 数据：接口不通期间走 `@/mocks/orders.ts`（按 pkId 取列表里那条）。
+ */
+export default function OrderDetailNew() {
+  const {
+    order,
+    navTitle,
+    status,
+    hasLogistics,
+    traceList,
+    traceExpanded,
+    toggleTrace,
+    payCountdown,
+    refundCountdown,
+    priceInfo,
+    specParts,
+    isDefaultAddress,
+    handleCopy,
+    handleCancel,
+    handlePay,
+    handleRefund,
+    handleConfirmReceipt,
+    handleDelete,
+    handleBuyAgain,
+    handleEditAddress,
+  } = useOrderDetailNewLogic();
+
+  /** 安全区高度（口径与 BasePage 一致：算不出时按 34 兜底 —— BasePage 对有底栏的页面也这么兜） */
+  const safeAreaBottom = useMemo(() => {
+    const info = Taro.getSystemInfoSync();
+    const bottom = info.safeArea ? info.screenHeight - info.safeArea.bottom : 0;
+    return bottom > 0 ? bottom : 34;
+  }, []);
+
+  if (!order || !priceInfo) {
+    return (
+      <BasePage navTitle='订单详情'>
+        <View className='od-empty'>
+          <Text className='od-empty-text'>订单数据加载失败</Text>
+        </View>
+      </BasePage>
+    );
+  }
+
+  const isCanceled =
+    status === OrderStatus.CANCELED ||
+    status === OrderStatus.REFUNDED ||
+    status === OrderStatus.CLOSED;
+
+  /** 价格明细最后一行 label：待付款 = 「待支付」（用户 2026-10-10）、取消类 = 「订单金额」、其余 = 「实付款」 */
+  const amountLabel =
+    status === OrderStatus.NOT_PAY ? '待支付' : isCanceled ? '订单金额' : '实付款';
+
+  /** 金额文本：人民币符号单独一档（12px / 600 / #000，同订单列表页与确认订单页的口径） */
+  const renderAmount = (value: number, options?: { sign?: string; strong?: boolean }) => (
+    <Text className={`od-price-value ${options?.strong ? 'od-price-value--strong' : ''}`}>
+      {options?.sign}
+      <Text className='od-price-symbol'>¥</Text>
+      {value.toFixed(2)}
+    </Text>
+  );
+
+  /** 可见的轨迹节点（默认前 2 条，"展开更多物流明细"后全展示） */
+  const visibleTrace = traceExpanded ? traceList : traceList.slice(0, 2);
+  const canEditAddress = status === OrderStatus.NOT_PAY || status === OrderStatus.TO_BE_SHIPPED;
+
+  /** 底部栏里的按钮（按状态，设计图口径；已完成 = 再买一单、交易取消 / 退款中 = 重新下单） */
+  const bottomActions = (() => {
+    if (status === OrderStatus.NOT_PAY) {
+      return (
+        <>
+          <View className='od-btn od-btn--plain' onClick={handleCancel}>
+            <Text className='od-btn-text'>取消订单</Text>
+          </View>
+          {payCountdown && !payCountdown.isExpired && (
+            <View className='od-btn od-btn--dark' onClick={handlePay}>
+              <Text className='od-btn-text od-btn-text--light'>
+                去支付 <CountdownText text={payCountdown.text} className='od-btn-time' />
+              </Text>
+            </View>
+          )}
+        </>
+      );
+    }
+
+    if (status === OrderStatus.TO_BE_SHIPPED) {
+      return (
+        <>
+          {refundCountdown && !refundCountdown.isExpired && (
+            <View className='od-btn od-btn--plain' onClick={handleRefund}>
+              <Text className='od-btn-text'>
+                申请退款 <CountdownText text={refundCountdown.text} className='od-btn-time' />
+              </Text>
+            </View>
+          )}
+        </>
+      );
+    }
+
+    if (status === OrderStatus.TO_BE_RECEIVED) {
+      return (
+        <View className='od-btn od-btn--dark' onClick={handleConfirmReceipt}>
+          <Text className='od-btn-text od-btn-text--light'>确认收货</Text>
+        </View>
+      );
+    }
+
+    if (status === OrderStatus.COMPLETED) {
+      return (
+        <>
+          <View className='od-btn od-btn--plain' onClick={handleDelete}>
+            <Text className='od-btn-text'>删除订单</Text>
+          </View>
+          <View className='od-btn od-btn--dark' onClick={handleBuyAgain}>
+            <Text className='od-btn-text od-btn-text--light'>再买一单</Text>
+          </View>
+        </>
+      );
+    }
+
+    if (isCanceled || status === OrderStatus.APPLY_REFUND || status === OrderStatus.TO_BE_UPLOAD) {
+      return (
+        <>
+          <View className='od-btn od-btn--plain' onClick={handleDelete}>
+            <Text className='od-btn-text'>删除订单</Text>
+          </View>
+          <View className='od-btn od-btn--dark' onClick={handleBuyAgain}>
+            <Text className='od-btn-text od-btn-text--light'>重新下单</Text>
+          </View>
+        </>
+      );
+    }
+
+    return null;
+  })();
+
+  /**
+   * 底部固定栏（用户 2026-10-10）：整条 **108px 含安全区**、底色 #F6F6F6、上边一条 1px 描边，
+   * 按钮距顶 28px（按钮本身 34px 高）；待付款时左侧还有「¥ 应付金额」。
+   *
+   * ⚠️ 给 BasePage 的 `bottomBarHeight` 要传 **108 − 安全区**：BasePage 会在这条下面再垫一条
+   * 同色（`safeAreaBackgroundColor`）的安全区，两条加起来才是设计稿的 108。
+   */
+  const bottomBar = (
+    <View className='od-bottom' style={{ height: `${BOTTOM_BAR_HEIGHT - safeAreaBottom}px` }}>
+      {status === OrderStatus.NOT_PAY && (
+        <View className='od-bottom-total'>
+          <Text className='od-bottom-total-label'>总计</Text>
+          <Text className='od-bottom-total-symbol'>¥</Text>
+          <Text className='od-bottom-total-value'>{priceInfo.payPrice.toFixed(2)}</Text>
+        </View>
+      )}
+      <View className='od-bottom-actions'>{bottomActions}</View>
+    </View>
+  );
+
+  return (
+    <BasePage
+      navTitle={navTitle}
+      bottomBarHeight={BOTTOM_BAR_HEIGHT - safeAreaBottom}
+      bottomBarComponent={bottomBar}
+      safeAreaBackgroundColor='#F6F6F6'
+    >
+      <View className='od-page'>
+        {/* 卡 1：物流（已发货才显示）+ 收货地址 */}
+        <View className='od-card'>
+          {hasLogistics && (
+            <>
+              <View className='od-logi'>
+                <View className='od-logi-head'>
+                  <Image className='od-logi-logo' src={IconJdlLogo} />
+                  <Text className='od-logi-courier'>
+                    {order.courier || '京东快递'} {order.trackingNumber}
+                  </Text>
+                  <View
+                    className='od-logi-copy'
+                    onClick={() => handleCopy(order.trackingNumber, '运单号已复制')}
+                  >
+                    <Text className='od-logi-copy-text'>复制</Text>
+                  </View>
+                </View>
+
+                {visibleTrace.map((item, index) => (
+                  <View key={`${item.operationTime}-${index}`} className='od-trace'>
+                    <View className='od-trace-rail'>
+                      <View
+                        className={`od-trace-dot ${index === 0 ? 'od-trace-dot--active' : ''}`}
+                      />
+                      {index < visibleTrace.length - 1 && <View className='od-trace-line' />}
+                    </View>
+                    <View className='od-trace-body'>
+                      <View className='od-trace-head'>
+                        {index === 0 && !!item.categoryName && (
+                          <Text className='od-trace-status'>{item.categoryName}</Text>
+                        )}
+                        <Text className='od-trace-time'>{formatTraceTime(item.operationTime)}</Text>
+                      </View>
+                      <Text className='od-trace-text'>{item.operationRemark}</Text>
+                    </View>
+                  </View>
+                ))}
+
+                {traceList.length > 2 && (
+                  <View className='od-logi-more' onClick={toggleTrace}>
+                    <Text className='od-logi-more-text'>
+                      {traceExpanded ? '收起物流明细' : '展开更多物流明细'}
+                    </Text>
+                    <Image
+                      className={`od-logi-more-icon ${traceExpanded ? 'od-logi-more-icon--up' : ''}`}
+                      src={IconDown}
+                    />
+                  </View>
+                )}
+              </View>
+              <View className='od-divider' />
+            </>
+          )}
+
+          <View className='od-address'>
+            <View className='od-address-main'>
+              {hasLogistics ? (
+                <View className='od-address-line'>
+                  <Image className='od-address-icon' src={IconLocation} />
+                  <Text className='od-address-text'>送至 {order.address}</Text>
+                </View>
+              ) : (
+                <Text className='od-address-text'>{order.address}</Text>
+              )}
+              <View className='od-address-user'>
+                <Text className='od-address-name'>{order.recipient}</Text>
+                <Text className='od-address-phone'>{maskPhone(order.recipientPhone)}</Text>
+                {/* 「默认」标识：只有**没有物流卡**的两种状态（待付款 / 待发货）才显示，
+                    待收货 / 已完成 不显示（用户 2026-10-10） */}
+                {isDefaultAddress && !hasLogistics && (
+                  <View className='od-address-default'>
+                    <Text className='od-address-default-text'>默认</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+            {/* 修改入口：贴右、相对整个地址块上下垂直居中（用户 2026-10-10） */}
+            {canEditAddress && (
+              <View className='od-address-edit' onClick={handleEditAddress}>
+                <Text className='od-address-edit-text'>修改</Text>
+                <Image className='od-address-edit-icon' src={IconRight} />
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* 卡 2：商品 + 价格明细 + 订单信息 */}
+        <View className='od-card'>
+          <View className='od-goods'>
+            <View className='od-goods-thumb'>
+              <Image
+                className='od-goods-thumb-img'
+                src={order.orderImg || order.imgList?.[0]?.imgLink || ''}
+                mode='aspectFit'
+              />
+            </View>
+            <View className='od-goods-info'>
+              <Text className='od-goods-name'>{order.orderTitle || ''}</Text>
+              {specParts.length > 0 && (
+                <View className='od-goods-spec-row'>
+                  {specParts.map((part) => (
+                    <Text key={part} className='od-goods-spec'>
+                      {part}
+                    </Text>
+                  ))}
+                </View>
+              )}
+            </View>
+          </View>
+
+          <View className='od-divider' />
+
+          <View className='od-price'>
+            <View className='od-price-row'>
+              <Text className='od-price-label'>总价</Text>
+              {renderAmount(priceInfo.totalPrice)}
+            </View>
+            <View className='od-price-row'>
+              <Text className='od-price-label'>运费</Text>
+              {priceInfo.freight > 0 ? (
+                renderAmount(priceInfo.freight)
+              ) : (
+                <Text className='od-price-value'>免配运费</Text>
+              )}
+            </View>
+            <View className='od-price-row'>
+              <Text className='od-price-label'>优惠</Text>
+              {renderAmount(priceInfo.discount, { sign: '-' })}
+            </View>
+            <View className='od-price-row od-price-row--strong'>
+              <Text className='od-price-label'>{amountLabel}</Text>
+              <View className='od-price-amount'>
+                {isCanceled && priceInfo.payPrice > 0 && (
+                  <Text className='od-price-refund'>(已原路退回)</Text>
+                )}
+                {renderAmount(priceInfo.payPrice, { strong: true })}
+              </View>
+            </View>
+          </View>
+
+          <View className='od-divider' />
+
+          <View className='od-info'>
+            <View className='od-info-row'>
+              <Text className='od-info-label'>订单编号</Text>
+              {/* 「复制」和编号放**同一个 Text**里：同一个行盒 → 基线天然对齐，
+                  不再靠两个 flex 盒子互相居中（用户 2026-10-10 反馈"差点"就是因为那种写法对不齐） */}
+              <Text className='od-info-value'>
+                {order.orderNo}
+                <Text
+                  className='od-info-copy-text'
+                  onClick={() => handleCopy(order.orderNo, '订单编号已复制')}
+                >
+                  复制
+                </Text>
+              </Text>
+            </View>
+            <View className='od-info-row'>
+              <Text className='od-info-label'>下单时间</Text>
+              <Text className='od-info-value'>{order.gmtCreate}</Text>
+            </View>
+            {!!order.payTime && (
+              <View className='od-info-row'>
+                <Text className='od-info-label'>支付时间</Text>
+                <Text className='od-info-value'>{order.payTime}</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </View>
+    </BasePage>
+  );
+}

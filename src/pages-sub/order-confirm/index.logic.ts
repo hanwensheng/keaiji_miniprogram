@@ -330,7 +330,7 @@ export function useOrderConfirmLogic() {
       const msg = err?.errMsg?.includes('cancel') ? '支付已取消' : err?.message || '支付失败';
       Taro.showToast({ title: msg, icon: 'none', duration: 1000 });
       setTimeout(() => {
-        Taro.reLaunch({ url: '/pages-sub/my-orders/index?from=cancel-pay' }).catch(() => {});
+        Taro.reLaunch({ url: '/pages-sub/my-orders-new/index?from=cancel-pay' }).catch(() => {});
       }, 1100);
     }
   }, [address, orderData]);

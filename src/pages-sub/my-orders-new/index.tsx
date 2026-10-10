@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Image, Text, View } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
+import CountdownText from '@/components/countdown-text';
 import IconCar from '@/assets/svgs/icon_car_black.svg';
 import IconEmpty from '@/assets/svgs/icon_order_default.svg';
 // 用户 2026-10-10：「查看物流」入口先注释隐藏，箭头图标一并用不上（恢复时放开）
@@ -19,6 +20,7 @@ import './index.scss';
  */
 export default function MyOrdersNew() {
   const {
+    isFromCancelPay,
     activeTab,
     orders,
     loading,
@@ -61,26 +63,8 @@ export default function MyOrdersNew() {
   }, []);
 
   const handleGoOrderDetail = (order: MerchantOrder) => {
-    Taro.navigateTo({ url: `/pages-sub/order-detail/index?pkId=${order.pkId}` });
+    Taro.navigateTo({ url: `/pages-sub/order-detail-new/index?pkId=${order.pkId}` });
   };
-
-  /**
-   * 倒计时逐字符渲染（用户 2026-10-10："倒计时本身还是会变动，应该是每个字符的宽度不一样"）
-   * —— 比例字体下 `1` 比 `8` 窄，整段放在固定宽容器里居中也会左右微动；
-   * 逐字符定宽（数字 / 冒号各自宽度见 scss 的 `.mo-btn-time-char`）后位置才真正固定。
-   */
-  const renderCountdown = (text: string) => (
-    <Text className='mo-btn-time'>
-      {text.split('').map((char, index) => (
-        <Text
-          key={`${char}-${index}`}
-          className={`mo-btn-time-char ${char === ':' ? 'mo-btn-time-char--colon' : ''}`}
-        >
-          {char}
-        </Text>
-      ))}
-    </Text>
-  );
 
   /** 渲染操作按钮（设计图口径） */
   const renderOrderActions = (order: MerchantOrder) => {
@@ -108,7 +92,7 @@ export default function MyOrdersNew() {
               }}
             >
               <Text className='mo-btn-text mo-btn-text--light'>
-                去支付 {renderCountdown(countdownText)}
+                去支付 <CountdownText text={countdownText} className='mo-btn-time' />
               </Text>
             </View>
           )}
@@ -127,7 +111,9 @@ export default function MyOrdersNew() {
             handleRefund(order.pkId);
           }}
         >
-          <Text className='mo-btn-text'>申请退款 {renderCountdown(refundCountdown.text)}</Text>
+          <Text className='mo-btn-text'>
+            申请退款 <CountdownText text={refundCountdown.text} className='mo-btn-time' />
+          </Text>
         </View>
       );
     }
@@ -152,6 +138,8 @@ export default function MyOrdersNew() {
       status === OrderStatus.REFUNDED ||
       status === OrderStatus.CLOSED
     ) {
+      // 下单按钮的文案分两种（用户 2026-10-10：没有「再次下单」这个说法）
+      const buyAgainText = status === OrderStatus.COMPLETED ? '再买一单' : '重新下单';
       return (
         <>
           <View
@@ -170,7 +158,7 @@ export default function MyOrdersNew() {
               handleGoMake();
             }}
           >
-            <Text className='mo-btn-text mo-btn-text--light'>再次下单</Text>
+            <Text className='mo-btn-text mo-btn-text--light'>{buyAgainText}</Text>
           </View>
         </>
       );
@@ -180,7 +168,13 @@ export default function MyOrdersNew() {
   };
 
   return (
-    <BasePage navTitle='我的订单'>
+    <BasePage
+      navTitle='我的订单'
+      // `?from=cancel-pay` 是 reLaunch 过来的（栈里只有本页）→ 左键回首页，而不是 navigateBack（同老页口径）
+      onNavLeftClick={
+        isFromCancelPay ? () => Taro.switchTab({ url: '/pages/index/index' }) : undefined
+      }
+    >
       <View className='mo-page'>
         {/* tab 栏 */}
         <View className='mo-tabs' style={{ top: `${navBarHeight}px` }}>

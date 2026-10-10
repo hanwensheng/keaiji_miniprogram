@@ -919,8 +919,41 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **卡片**（设计图）= 商品图外框 **80×80 / 圆角 8 / 底色 `#E8EAEB`**（`.mo-card-thumb`，里面图片 `mode='aspectFit'` **完整展示**，口径同确认订单页的缩略图）+ 标题（状态在卡片右上角）+ 规格行 + 价格行（左下灰字 `orderPrice`、右下「实付」+ `payPrice`）+ 物流条（仅待发货 / 待收货；待发货固定「发货信息 + 预计2个工作日内发货」—— 用户 2026-10-10 从"最晚 xx 发货"改的，不再拼 `deliveryTime`；待收货是「运输中 + `deliveryPromiseTime`」，**「查看物流」入口和箭头图标已注释隐藏**，用户 2026-10-10）卡片内边距 / 间距等细节**以 `index.scss` 为准**（用户 2026-10-10 自己调过）。
   - **规格行 = 「工艺 + 磁吸」两段**（用户 2026-10-10：`双层精透` + `有磁吸 / 无磁吸`，一行两段、中间 **10px** 间距），由 `index.logic.ts` 的 `getSpecParts()` 返回字符串数组渲染。⚠️ 这两个字段**现在只存在于 mock 里**（`mock-orders.ts` 的 `OrderSpecFields`，接口待定），真实接口给别的字段名时只改 `getSpecParts` 这一处。（原来的壳尺寸文案 `formatSizeLabel` 已被替换掉。）
   - 老页卡片头那行「单品 / 组合」标签**已去掉**（设计图没有）；⚠️ **新项目只有单品订单**（用户 2026-10-10："不存在组合订单了，只有一种单品订单"）→ 页面里**没有**组合分支，图片 / 规格都只取 `imgList[0]`，老页那套多图横滚不再需要。
-- **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOnline`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；已完成 / 交易取消 = 删除订单 + 再次下单（= 回首页开规格抽屉，同「去制作」）。
+- **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOnline`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；已完成 / 交易取消 = 删除订单 + 下单按钮（**已完成 = 「再买一单」、交易取消 = 「重新下单」**，口径见第 19 节；按钮行为 = 回首页开规格抽屉，同「去制作」）。
 - **空态** = `icon_order_default.svg`（60×60）+ 「暂无订单」+ 黑色胶囊「去制作」；点「去制作」/「再次下单」= **回首页并弹出首页的规格抽屉**（用户 2026-10-10 要求"跟老项目一样"），走 `hooks/useSpecDrawer` 的 **`openSpecDrawerOnTabBar(0)`** = `setStorageSync('specDrawerPendingTab', '0')` + `switchTab`，由首页 `useSpecDrawer(0)` 的 `useDidShow` 消费。
   - ⚠️ **踩过的坑（2026-10-10，用户实测"跳转到首页抽屉没打开"）**：老页那种「先 `Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, 0)` 再 `switchTab`」在**目标 TabBar 页首次加载时会丢事件** —— 它的监听器要等 React 挂载后才注册，而事件在 `switchTab` 之前就同步发出去了，只有"首页早就挂载过"的路径才碰巧能用（编译模式直接打开 `my-orders-new` / 冷启动直达子包页必现）。storage 标记这条路两种入口都稳（已挂载的 TabBar 页 `switchTab` 同样会触发 `onShow`）。老页 `my-orders` 仍是老写法，**没改**（第 12 节口径：老页不为它写代码）。
-- ⚠️ **临时开关：本地假数据**（`pages-sub/my-orders-new/mock-orders.ts` 的 `USE_MOCK_ORDERS`，当前 `true`）—— 用户 2026-10-10："因为目前接口不通的，mock 一点假数据看看效果"。开着时不发请求，直接用一份覆盖各状态的假订单（待付款 2 / 待发货 2 / 待收货 2 / 已完成 2 / 交易取消 2 / 退款中 1，机型混着 iPhone 15 Pro Max、iPhone 16 Pro、华为 Mate 60 Pro），下单 / 支付时间**相对"现在"生成**所以待付款 15 分钟、退款 30 分钟倒计时一进页面就在跑；**操作按钮也走本地假成功**（取消 → 交易取消、申请退款 → 退款中、确认收货 → 已完成、删除 → 从列表移除、立即支付 → 待发货），不碰接口、不弹网络错误。接口通了把开关改 `false` 即恢复真实请求（那条路一直在 `index.logic.ts` 里）；不再需要时删掉 `mock-orders.ts` + logic 里的 `refreshMockOrders` / `applyMockChange` 即可。
-- ⚠️ **入口还没切**：现在所有入口（首页 / 我的页 → 我的订单、`order-confirm` 与 `pay-success-popup` 的 `reLaunch('/pages-sub/my-orders/index?from=cancel-pay')`）仍指向**老页**；新页目前只能用编译模式直接打开 `pages-sub/my-orders-new/index`。整体切换（含 `from=cancel-pay` 那条"取消支付回首页"的逻辑）等用户确认后再做。
+- ⚠️ **临时开关：本地假数据**（**已挪到 `src/mocks/orders.ts`**，2026-10-10 做详情页时与它共用同一份；开关是 `USE_MOCK_ORDERS`，当前 `true`）—— 用户 2026-10-10："因为目前接口不通的，mock 一点假数据看看效果"。开着时不发请求，直接用一份覆盖各状态的假订单（待付款 2 / 待发货 2 / 待收货 2 / 已完成 2 / 交易取消 2 / 退款中 1，机型混着 iPhone 15 Pro Max、iPhone 16 Pro、华为 Mate 60 Pro），下单 / 支付时间**相对"现在"生成**所以待付款 15 分钟、退款 30 分钟倒计时一进页面就在跑；**操作按钮也走本地假成功**（取消 → 交易取消、申请退款 → 退款中、确认收货 → 已完成、删除 → 从列表移除、立即支付 → 待发货），不碰接口、不弹网络错误。接口通了把开关改 `false` 即恢复真实请求（那条路一直在 `index.logic.ts` 里）；不再需要时删掉 `src/mocks/orders.ts` + logic 里的 `refreshMockOrders` / `applyMockChange` 即可。
+- ✅ **入口已切到新页**（用户 2026-10-10："把「我的订单」入口整体切到 my-orders-new"）：
+  - `pages/mine` 的「我的订单」→ `navigateTo('/pages-sub/my-orders-new/index')`（首页没有订单入口，只有 TabBar 到「我的」）。
+  - `components/pay-success-popup`（支付成功弹窗「查看订单」）→ `reLaunch('/pages-sub/my-orders-new/index?from=cancel-pay')`。
+  - `pages-sub/order-confirm`（老页）支付失败那条 → 同样改成 `my-orders-new`（用户明确点名要改；只换 URL、没动它的逻辑）。
+  - `order-confirm-new` 的失败路径**还没实现**（`handlePaySuccess` 只弹成功弹窗），它注释里那条 URL 也一并改成新页。
+  - 新页 logic 补了 **`isFromCancelPay`**（读 `router.params.from === 'cancel-pay'`）→ `BasePage` 的左键改成 `switchTab('/pages/index/index')`：这两处是 `reLaunch` 过来、栈里只有本页，`navigateBack` 会静默失败把人卡住（口径同老页）。
+  - 老页 `pages-sub/my-orders` 仍在 `app.config.ts` 里注册（可以直接编译模式打开当参考），但**已没有任何入口指向它**。
+
+## 19. 订单详情（新版 `pages-sub/order-detail-new`，2026-10-10）
+
+> 用户 2026-10-10 给了 5 张详情页设计图（待付款 / 待发货 / 待收货 / 已完成 / 交易取消），原话："继续开始做订单详情页面吧，还是参考老的订单详情，mock 模拟数据吧，当前接口不通没有数据，然后物流信息页面没有了，提到订单详情页面了；但是布局结构都差不多"。
+
+- **独立新页**：路由 `pages-sub/order-detail-new/index`，**导航标题 = 订单状态**（待付款 / 待发货 / …，取 `utils/order-status.ts` 的 `STATUS_TEXT_MAP`）；老页 `pages-sub/order-detail` 保留、不维护（第 12 节口径）。**入口 = 订单列表卡片点击**（`my-orders-new` 已改跳新页）。
+- **物流并入本页**：老的独立物流页 `pages-sub/logistics-detail` **不再使用**（用户原话"物流信息页面没有了，提到订单详情页面了"）—— 待收货 / 已完成的详情页里直接渲染「快递 + 运单号 + 轨迹节点 + 展开更多物流明细」。
+  - **轨迹节点样式**（用户 2026-10-10 给的规格）：圆点 **10×10**，最新一个是**实心黑点**（`#1c1c1e`）、其余**白底 + `1PX rgba(0,0,0,.3)` 描边**；连接线 = **`0.5PX` 虚线 `rgba(0,0,0,.3)`**（`.od-trace-line` 用 `border-left: 0.5PX dashed`，自身 `width: 0`）。
+  - ⚠️ **节点之间的间距必须放在 `.od-trace-body` 的 `padding-bottom` 上，不能用 `.od-trace` 的 `margin`** —— 用 margin 时左侧连线会在节点之间断开（用户当天指出）；另外每个节点 rail 有 `padding-top: 5px`（让圆点与首行居中），所以连线还要 `margin-bottom: -5px` 往下多伸 5px，才能接到下一个圆点。
+- **页面结构**：卡 1 = 物流（仅待收货 / 已完成）+ 收货地址；卡 2 = 商品 + 价格明细 + 订单信息。
+  - ⚠️ **卡片的 padding 不能加在 `.od-card` 上**（用户 2026-10-10）：区块之间是**通栏（100% 宽）分割线**，整卡 padding 会让线到不了左右边缘。约定 = `.od-card` 只管背景 / 圆角 / `overflow: hidden`，内边距下放到各区块（`.od-logi` / `.od-address` / `.od-goods` / `.od-price` / `.od-info` 共用一条 `padding: 16px` 规则），分割线 `.od-divider` = `height: 0.5PX; background: #E5E5E5`（物流↑地址、商品↑价格、价格↑订单信息各一条）。
+  - 价格明细 = 总价（`orderPrice`）/ 运费（0 显示「免配运费」）/ 优惠（`总价 + 运费 − 实付`）/ 最后一行（值都是 `payPrice`）：label 分三种 —— **待付款 = 「待支付」、取消类 = 「订单金额」（并带红字「(已原路退回)」）、其余 = 「实付款」**（用户 2026-10-10）。
+  - 金额里的**人民币符号「¥」单独一档**（用户 2026-10-10）：`.od-price-symbol` = `12px / #000` + `margin-right: 4px`，由页面里的 `renderAmount()` 统一渲染。⚠️ **`font-weight: 600` 只给最后一行**（`.od-price-value--strong .od-price-symbol`）—— 上面几行（总价 / 运费 / 优惠）整行是常规字重，符号跟着常规走，**别一刀切 600**（用户当天纠正过一次）。口径与订单列表页「实付」的 `.mo-card-pay-symbol` 一致：那行本身就是加粗行。⚠️ 价格区字号 / 行距用户自己调过（label 与 value 12px、strong 14px/600、行距 20px），**以 `index.scss` 为准**。
+  - 订单信息 = 订单编号 + 「复制」/ 下单时间 / 支付时间（**待付款没有支付时间**，按 `payTime` 有没有来渲染）。
+  - 地址块：左边是内容（地址 + 姓名 + 脱敏手机号 + **「默认」标识**），右边是「修改 >」——**贴右、相对整个地址块上下垂直居中**；「修改」只有待付款 / 待发货才有（沿用老流程跳 `pages-sub/address?from=order-detail&orderId=…`，回来靠 `orders:refresh` 那条事件刷新）。手机号**脱敏**（`maskPhone` → `131****1111`）+ `line-height: 15px`；颜色**默认 `#000`，只有带物流卡的两种状态（待收货 / 已完成）才是 `rgba(0,0,0,.5)`**（判据同缩进那条：有没有 `.od-address-line`）。
+  - ⚠️ **两种形态**（用户 2026-10-10）：**带物流卡的**（待收货 / 已完成）第一行是「📍 送至 {address}」，姓名行**缩进 26px**（`.od-address-line + .od-address-user`，与地址文字左对齐）、且**不显示「默认」标识**；**不带物流的**（待付款 / 待发货）地址是纯文本（姓名行不缩进）、姓名后面才带「默认」标识。
+  - ⚠️ 地址块**没有「复制」按钮**（用户 2026-10-10 纠正）：姓名后面那个是**「默认」标识** —— `28×14px`、底色 `#222`、白字 `10px`、`border-radius: 7px 7px 7px 0`（左下直角）。数据取 `addressIsDefault`（**接口待定**，现在 mock 一律给 `true`）。
+- **底部栏**（`BasePage` 的 `bottomBarComponent`，用户 2026-10-10 给的规格）：整条**设计高 108px（含安全区）**、底色 `#F6F6F6`、上边一条 `1PX rgba(0,0,0,.1)`，**按钮距顶 28px**、按钮本身 **34px 高**胶囊。⚠️ 传给 BasePage 的 `bottomBarHeight` 要传 **108 − 安全区**（页面自己算 `safeAreaBottom`，算不出按 34 兜底）—— BasePage 会在这条下面**再垫一条同色安全区**（`safeAreaBackgroundColor='#F6F6F6'`），两条加起来才是设计稿的 108。按钮组用 `margin-left: auto` 贴右。
+- 待付款时底栏**左侧多一块「总计 ¥107.30」**（`.od-bottom-total`，金额取 `payPrice`）：行高 = 按钮高 34；**只有「总计」二字是 `rgba(0,0,0,.5)`（12px）**，符号与金额都是 `#000` —— 符号 **12px/600**、金额 **16px/600**、**两者之间不加间距**（用户 2026-10-10 澄清的颜色分工）。
+- **按钮内容**（按状态）：待付款 = 取消订单 + 去支付（倒计时）；待发货 = 申请退款（倒计时）；待收货 = 确认收货；已完成 = 删除订单 + **再买一单**；交易取消 / 退款中 = 删除订单 + **重新下单**。✅ 下单按钮文案**只有两种**（用户 2026-10-10 明确："没有再次下单"）：**已完成 = 「再买一单」、交易取消 / 退款中 = 「重新下单」** —— **详情页与列表页卡片都按这个口径**（列表页原先那句「再次下单」已改）。
+- **数据（mock）**：按 `pkId` 从 `@/mocks/orders.ts` 取那条假订单（**与列表页共用同一份**，所以点进来数据对得上）；轨迹走 `getMockOrderTrace()`。操作按钮同样是**本地假成功**（取消 → 交易取消、支付 → 待发货、退款 → 退款中、确认收货 → 已完成、删除 → 回列表），接口通了去掉 mock 开关即可（`orderApi.findById` / `getOrderTrace` / 各操作接口那条路都在）。
+- **本轮顺手抽的公共件（列表页 + 详情页共用，改口径只改一处）**：
+  - `src/mocks/orders.ts` —— 订单假数据 + 假物流轨迹 + `USE_MOCK_ORDERS`（原先在 `my-orders-new/mock-orders.ts`，已挪走）
+  - `src/utils/order-countdown.ts` —— 支付 / 退款倒计时口径 + `formatCountdown`（并给时间字符串解析失败加了兜底，不再可能渲染 `NaN:NaN`）
+  - `src/utils/order-status.ts` —— `STATUS_TEXT_MAP` / `HIGHLIGHT_STATUSES`
+  - `src/utils/order-spec.ts` —— `OrderSpecFields` + `getOrderSpecParts`（工艺 + 磁吸两段）
+  - `src/components/countdown-text/` —— 逐字符定宽的倒计时文本组件（字符宽度用 `em` 跟字号自适应；列表页原来那套 `.mo-btn-time-char` 已删，只留容器宽度）

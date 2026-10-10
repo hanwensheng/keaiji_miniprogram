@@ -22,11 +22,32 @@
     "miniprogram": {
       "list": [
         {
+          "name": "pages-sub/order-detail-new/index",
+          "pathName": "pages-sub/order-detail-new/index",
+          "query": "pkId=5",
+          "scene": null,
+          "launchMode": "default"
+        },
+        {
+          "name": "订单详情",
+          "pathName": "pages-sub/order-detail-new/index",
+          "query": "pkId=1",
+          "launchMode": "default",
+          "scene": null
+        },
+        {
+          "name": "我的订单",
+          "pathName": "/pages-sub/my-orders-new/index",
+          "query": "",
+          "launchMode": "default",
+          "scene": null
+        },
+        {
           "name": "确认订单",
           "pathName": "pages-sub/order-confirm-new/index",
           "query": "",
-          "scene": null,
-          "launchMode": "default"
+          "launchMode": "default",
+          "scene": null
         },
         {
           "name": "pages-sub/editor-new/index",

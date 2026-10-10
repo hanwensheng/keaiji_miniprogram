@@ -13,6 +13,7 @@ export default {
         'my-orders/index',
         'my-orders-new/index',
         'order-detail/index',
+        'order-detail-new/index',
         'logistics-detail/index',
         'customer-service/index',
         'address/index',

@@ -1,0 +1,522 @@
+.od-page {
+  padding: 14px 20px;
+}
+
+.od-empty {
+  padding-top: 200px;
+  display: flex;
+  justify-content: center;
+}
+
+.od-empty-text {
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* ⚠️ 整卡**不加 padding**（用户 2026-10-10）：卡片里的分割线要 100% 通栏，
+   所以内边距下放到各区块；`overflow: hidden` 让通栏元素跟着卡片圆角被裁切 */
+.od-card {
+  background: #fff;
+  border-radius: 16px;
+  margin-bottom: 10px;
+  overflow: hidden;
+}
+
+.od-logi {
+  padding: 20px 12px;
+}
+
+.od-goods {
+  padding: 16px;
+}
+.od-address,
+.od-price,
+.od-info {
+  padding: 20px 16px;
+}
+/* 物流：快递 + 运单号 */
+.od-logi-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.od-logi-logo {
+  width: 20px;
+  height: 20px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.od-logi-courier {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.od-logi-copy {
+  flex-shrink: 0;
+  margin-left: 8px;
+  line-height: 20px;
+}
+
+.od-logi-copy-text {
+  font-size: 12px;
+  color: #000;
+}
+
+/* 物流轨迹节点
+   ⚠️ 节点之间的间距用 `.od-trace-body` 的 **padding-bottom**，**不要用 `.od-trace` 的 margin**
+   —— 用 margin 时左侧连线在节点之间会断开、连不起来（用户 2026-10-10） */
+.od-trace {
+  display: flex;
+}
+
+/* 第一个节点与上面「快递 + 运单号」那一行之间的间距 */
+.od-logi-head + .od-trace {
+  margin-top: 10px;
+}
+
+.od-trace-rail {
+  width: 16px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 5 = 首行行高的一半 − 圆点半径，让圆点跟「运输中 + 时间」那行垂直居中 */
+  padding-top: 5px;
+}
+
+/* 轨迹点：10×10；最新一个是实心黑点，其余白底 + 1PX `rgba(0,0,0,.3)` 描边（用户 2026-10-10） */
+.od-trace-dot {
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+}
+
+.od-trace-dot--active {
+  background: #1c1c1e;
+  /* prettier-ignore */
+  border-color: #1c1c1e;
+}
+
+/* 连接线：0.5PX 虚线（用户 2026-10-10） */
+.od-trace-line {
+  flex: 1;
+  width: 0;
+  /* prettier-ignore */
+  border-left: 0.5PX dashed rgba(0, 0, 0, 0.3);
+  margin-top: 4px;
+  /* 向下多伸 5px，正好补上下一个节点 rail 的 padding-top 那一段 → 连线不断（用户 2026-10-10） */
+  margin-bottom: -5px;
+}
+
+.od-trace-body {
+  flex: 1;
+  min-width: 0;
+  padding-left: 10px;
+  /* 节点间距放这里（不是 .od-trace 的 margin），左侧连线才能连续 */
+  padding-bottom: 10px;
+}
+
+.od-trace-head {
+  display: flex;
+  align-items: center;
+}
+
+.od-trace-status {
+  font-size: 14px;
+  color: #000;
+  font-weight: 400;
+  line-height: 15px;
+  margin-right: 6px;
+}
+
+.od-trace-time {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 20px;
+}
+
+.od-trace-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 12px;
+  margin-top: 8px;
+  word-break: break-all;
+}
+
+.od-logi-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.od-logi-more-text {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.od-logi-more-icon {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.2s;
+}
+
+.od-logi-more-icon--up {
+  transform: rotate(180deg);
+}
+
+/* 通栏分割线（物流↑地址、商品↑价格、价格↑订单信息各一条；用户 2026-10-10 给的 0.5px / #E5E5E5）
+   ⚠️ 大写 `PX` 是项目惯例（固定 CSS px、不转 rpx）；prettier 会小写化，所以必须 prettier-ignore */
+.od-divider {
+  /* prettier-ignore */
+  height: 0.5PX;
+  background: #e5e5e5;
+}
+
+/* 收货地址：左侧内容 + 右侧「修改」（修改相对整个地址块上下垂直居中） */
+.od-address {
+  display: flex;
+  align-items: center;
+}
+
+.od-address-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.od-address-line {
+  display: flex;
+  align-items: flex-start;
+}
+
+.od-address-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+
+.od-address-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #000;
+  line-height: 15px;
+  word-break: break-all;
+}
+
+.od-address-user {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  font-weight: 500;
+}
+
+/* ⚠️ 26px 缩进**只给有「📍 送至 …」那行的卡片**（待收货 / 已完成），
+   让「张三 131****1111」跟地址文字左对齐；待付款 / 待发货 没有图标，姓名行不缩进（用户 2026-10-10） */
+.od-address-line + .od-address-user {
+  margin-left: 26px;
+}
+
+.od-address-name {
+  font-size: 12px;
+  color: #000;
+  line-height: 15px;
+}
+
+.od-address-phone {
+  font-size: 12px;
+  color: #000;
+  line-height: 15px;
+  margin-left: 10px;
+}
+
+/* ⚠️ 手机号**只有带物流卡的两种状态**（待收货 / 已完成）才是灰字，其余（待付款 / 待发货）是黑的
+   —— 判据同上面的缩进：有没有「📍 送至 …」那一行（用户 2026-10-10） */
+.od-address-line + .od-address-user .od-address-phone {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* 「默认」标识（用户 2026-10-10 给的规格：28×14 / 底 #222 / 白字 10px / 圆角 7 7 7 0） */
+.od-address-default {
+  width: 28px;
+  height: 14px;
+  margin-left: 8px;
+  background: #222;
+  border-radius: 7px 7px 7px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-weight: 400;
+}
+
+.od-address-default-text {
+  font-size: 10px;
+  color: #fff;
+  line-height: 14px;
+}
+
+.od-address-edit {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+.od-address-edit-text {
+  font-size: 12px;
+  font-weight: 400;
+  color: #000;
+}
+
+.od-address-edit-icon {
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+}
+
+/* 商品 */
+.od-goods {
+  display: flex;
+}
+
+.od-goods-thumb {
+  width: 80px;
+  height: 80px;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #e8eaeb;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.od-goods-thumb-img {
+  width: 100%;
+  height: 100%;
+}
+
+.od-goods-info {
+  flex: 1;
+  min-width: 0;
+  margin-left: 12px;
+}
+
+.od-goods-name {
+  display: block;
+  font-size: 14px;
+  color: #000;
+  font-weight: 400;
+  line-height: 22px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.od-goods-spec-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  overflow: hidden;
+  font-weight: 300;
+}
+
+.od-goods-spec {
+  font-size: 12px;
+  color: #000;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 价格明细 */
+
+.od-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+.od-price-row:first-child {
+  margin-top: 0;
+}
+
+.od-price-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 14px;
+}
+
+.od-price-value {
+  font-size: 12px;
+  color: #000;
+  line-height: 14px;
+}
+
+.od-price-value--strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* 人民币符号单独一档（12px / #000），同订单列表页与确认订单页的口径 */
+.od-price-symbol {
+  font-size: 12px;
+  color: #000;
+  margin-right: 4px;
+}
+
+/* ⚠️ **只有最后一行**（待支付 / 实付款 / 订单金额）的符号才加粗到 600（用户 2026-10-10）：
+   上面几行（总价 / 运费 / 优惠）整体是常规字重，符号跟着常规走，不能一刀切 600 */
+.od-price-value--strong .od-price-symbol {
+  font-weight: 600;
+}
+
+.od-price-amount {
+  display: flex;
+  align-items: center;
+}
+
+.od-price-refund {
+  font-size: 11px;
+  color: #ff2a00;
+  margin-right: 6px;
+}
+
+/* 订单信息 */
+
+/* ⚠️ 行高**定死在行容器上**（用户 2026-10-10：只给子元素写 line-height 时量出来不是 14、
+   也没有垂直居中）→ 高度交给容器、居中交给 flex，跟子元素的 line-height 解耦 */
+.od-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 14px;
+  line-height: 14px;
+  margin-top: 20px;
+}
+
+.od-info-row:first-child {
+  margin-top: 0;
+}
+
+/* 行高统一由 `.od-info-row`（12px 字 / 14px 行高）给，子元素不再各写一份：
+   之前每个元素都写 14，但「复制」那个 Text 是**靠继承**的 —— 小程序对 text 的默认行高会把它顶开，
+   于是整行不是 14、看着也不居中（用户 2026-10-10 反馈的"差点"） */
+.od-info-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  flex-shrink: 0;
+}
+
+.od-info-value {
+  font-size: 12px;
+  color: #000;
+}
+
+/* 「复制」和订单编号在**同一个 Text 的行盒**里（`.od-info-value` 的内层 Text），
+   对齐由行盒天然保证 —— 这里只管间距和设计图要的下划线 */
+.od-info-copy-text {
+  margin-left: 6px;
+  line-height: 14px;
+  color: #000;
+  text-decoration: underline;
+}
+
+/* 底部固定栏（用户 2026-10-10）：108px **含安全区**（高度由页面内联下发 = 108 − 安全区，
+   BasePage 会再垫一条同色的安全区）、底色 #F6F6F6、上边一条 1PX 描边、按钮距顶 28px */
+.od-bottom {
+  box-sizing: border-box;
+  padding: 28px 16px 0;
+  background: #f6f6f6;
+  /* prettier-ignore */
+  border-top: 1PX solid rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+/* 待付款：左侧「总计 ¥ 金额」—— 行高 = 按钮高 34；
+   **只有「总计」二字是 `rgba(0,0,0,.5)`，符号与金额都是 `#000`**（用户 2026-10-10 澄清）；
+   符号 12px/600 + 金额 16px/600，**符号与金额之间不加间距** */
+.od-bottom-total {
+  height: 34px;
+  line-height: 34px;
+  color: #000;
+}
+
+.od-bottom-total-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  margin-right: 4px;
+}
+
+.od-bottom-total-symbol {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.od-bottom-total-value {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 按钮组（没有左侧金额时靠 margin-left: auto 贴右） */
+.od-bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.od-btn {
+  height: 34px;
+  padding: 0 20px;
+  border-radius: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &--plain {
+    background: #fff;
+    /* prettier-ignore */
+    border: 1PX solid rgba(0, 0, 0, 0.1);
+  }
+
+  &--dark {
+    background: #262629;
+  }
+}
+
+.od-btn-text {
+  font-size: 14px;
+  color: #000;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.od-btn-text--light {
+  color: #fff;
+}
+
+.od-btn-time {
+  display: inline-block;
+}

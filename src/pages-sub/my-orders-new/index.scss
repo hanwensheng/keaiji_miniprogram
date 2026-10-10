@@ -291,17 +291,8 @@
   white-space: nowrap;
 }
 
-/* 倒计时**逐字符定宽**（用户 2026-10-10：整段放在定宽框里居中，字符宽度不同还是会左右微动）：
-   数字 8.5px、冒号 5px，合起来 39px，落在上面 40px 的框里居中 —— 位置才真正固定 */
-.mo-btn-time-char {
-  display: inline-block;
-  width: 8.5px;
-  text-align: center;
-}
-
-.mo-btn-time-char--colon {
-  width: 5px;
-}
+/* 倒计时逐字符定宽由公共组件 `components/countdown-text` 负责（两页共用），
+   这里只固定容器宽度（字符总宽 39px + 1px 余量），保证按钮宽度恒定 */
 
 /* 空状态 */
 .mo-empty {

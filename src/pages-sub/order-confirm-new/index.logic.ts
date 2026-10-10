@@ -143,7 +143,7 @@ export function useOrderConfirmNewLogic() {
    * - TODO(下单)：真支付接上后，**这个函数由 `Taro.requestPayment` 的 success 回调调**
    *   （前置：上传图片 `orderApi.uploadImages` → 创建订单 `orderApi.saveSingle` →
    *   前置的"机型 × 磁吸 → 商品 id"接口，现在还没有 goodsId）；
-   *   失败那条路是 `Taro.reLaunch('/pages-sub/my-orders/index?from=cancel-pay')`，**不删草稿**。
+   *   失败那条路是 `Taro.reLaunch('/pages-sub/my-orders-new/index?from=cancel-pay')`，**不删草稿**。
    */
   const handlePaySuccess = useCallback(() => {
     if (design?.fromDraftId) removeDesignDraft(design.fromDraftId);

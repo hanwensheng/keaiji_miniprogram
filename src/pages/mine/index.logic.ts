@@ -34,7 +34,7 @@ export function useMineLogic() {
         Taro.navigateTo({ url: '/pages-sub/address/index' });
         break;
       case 'order':
-        Taro.navigateTo({ url: '/pages-sub/my-orders/index' });
+        Taro.navigateTo({ url: '/pages-sub/my-orders-new/index' });
         break;
       case 'service':
         Taro.navigateTo({ url: '/pages-sub/customer-service/index' });
