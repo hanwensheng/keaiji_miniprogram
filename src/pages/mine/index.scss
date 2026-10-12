@@ -1,0 +1,226 @@
+/* 我的页（2026-10-12 用户设计图）
+   设计图基准 375px；图上量得的值都直接写 pt（构建时自动转 rpx） */
+
+/* 头像区（头像 + 昵称 + ID） */
+.mine-user {
+  display: flex;
+  padding-top: 20px;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 头像：正好是 `icon_avatar.svg` 的原尺寸 64（黄圈 + 人形已经画在 svg 里） */
+.mine-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+
+.mine-name {
+  margin-top: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: #000;
+}
+
+.mine-id {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* 未登录态 */
+.mine-guest {
+  display: flex;
+  padding-top: 35px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mine-guest-title {
+  font-size: 16px;
+  font-weight: 100;
+  letter-spacing: 5px;
+  color: #000;
+  line-height: 22px;
+}
+
+.mine-guest-sub {
+  font-size: 10px;
+  font-weight: 100;
+  letter-spacing: 6px;
+  color: #000;
+  line-height: 22px;
+}
+
+.mine-guest-btn {
+  box-sizing: border-box;
+  display: flex;
+  width: 88px;
+  height: 42px;
+  margin-top: 20px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #1c1c1e;
+  font-size: 12px;
+  color: #fff;
+}
+
+/* Button 组件自带一层伪元素描边，这里要去掉 */
+.mine-guest-btn::after {
+  border: none;
+}
+
+/* 卡片通用：左右外边距 20、圆角 16、白底 */
+.mine-card {
+  box-sizing: border-box;
+  margin: 16px 20px 0;
+  border-radius: 16px;
+  background: #fff;
+}
+
+/* ===== 我的订单卡片 ===== */
+
+/* 距上面 ID 那行 35（设计图量的；别的卡片之间是 16） */
+.mine-order-card {
+  margin-top: 38px;
+  padding: 12px;
+}
+
+.mine-order-head {
+  display: flex;
+  height: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mine-order-title {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: #000;
+}
+
+.mine-order-all {
+  display: flex;
+  align-items: center;
+}
+
+.mine-order-all-text {
+  font-size: 12px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.mine-order-all-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* 5 个状态入口：等分一行 */
+.mine-order-items {
+  display: flex;
+  margin-top: 12px;
+}
+
+.mine-order-item {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mine-order-item-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.mine-order-item-label {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.7);
+}
+
+/* ===== 功能卡片（地址管理 / 联系客服） ===== */
+
+.mine-fn-row {
+  position: relative;
+  display: flex;
+  height: 60px;
+  padding: 0 16px 0 12px;
+  align-items: center;
+}
+
+/* 行间分割线：**从文字左边开始**（左边缩进 = 12 卡片内边距 + 36 图标 + 8 间距 = 56），
+   一直画到卡片右边（设计图里分割线右边不留空） */
+.mine-fn-row + .mine-fn-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 58px;
+  right: 0;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* 图标外圈：36 的浅黄圆底 + 里面 20 的黄图标（图标 svg 只有描边/图形，底圆由页面画） */
+.mine-fn-icon-wrap {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(254, 201, 25, 0.1);
+}
+
+.mine-fn-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.mine-fn-label {
+  margin-left: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #000;
+}
+
+.mine-fn-arrow {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  flex: none;
+}
+
+/* ===== 退出登录 ===== */
+
+/**
+ * **固定**在底部 TabBar 之上（设计图里它就浮在下方留白处，离 TabBar 顶 79）：
+ * `custom-tab-bar` 总高 84（含安全区让位）→ 元素中心距屏底 = 84 + 79 = 163，
+ * 元素自身高 52 → `bottom = 163 - 26 = 137`。⚠️ 改 TabBar 高度时这里要跟着算。
+ */
+.mine-logout {
+  position: fixed;
+  bottom: 136px;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 52px;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.mine-logout-text {
+  font-size: 12px;
+  line-height: 18px;
+  color: #f2330d;
+}

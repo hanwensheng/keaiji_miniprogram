@@ -22,11 +22,18 @@
     "miniprogram": {
       "list": [
         {
-          "name": "pages-sub/preview/index",
-          "pathName": "pages-sub/preview/index",
+          "name": "pages/mine/index",
+          "pathName": "pages/mine/index",
           "query": "",
           "scene": null,
           "launchMode": "default"
+        },
+        {
+          "name": "pages-sub/preview/index",
+          "pathName": "pages-sub/preview/index",
+          "query": "",
+          "launchMode": "default",
+          "scene": null
         },
         {
           "name": "pages-sub/order-detail-new/index",

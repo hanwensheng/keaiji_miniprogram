@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
@@ -40,6 +40,22 @@ export default function MyOrdersNew() {
     getOrderCountdown,
     getRefundCountdown,
   } = useMyOrdersNewLogic();
+
+  /** 横向 tab 栏要滚到的元素 id（让选中的 tab 可见；空串 = 不动） */
+  const [scrollIntoViewId, setScrollIntoViewId] = useState('');
+
+  useEffect(() => {
+    /**
+     * 让选中的 tab 滚进可视区（从「我的」页点「已完成 / 取消」进来的那两种最需要，
+     * 不然落在第 5、6 个 tab 上却看不见选中态 —— 用户 2026-10-12）。
+     *
+     * ⚠️ 不能首次渲染就带值：那一刻 ScrollView 还没量到子元素，小程序会忽略这次滚动；
+     * 所以先清空、下一拍再赋值（值变化 → 必定滚一次）。
+     */
+    setScrollIntoViewId('');
+    const timer = setTimeout(() => setScrollIntoViewId(`mo-tab-${activeTab}`), 50);
+    return () => clearTimeout(timer);
+  }, [activeTab]);
 
   /** 计算导航栏高度，用于 tab 固定定位 */
   const navBarHeight = useMemo(() => {
@@ -176,11 +192,23 @@ export default function MyOrdersNew() {
       }
     >
       <View className='mo-page'>
-        {/* tab 栏：6 个放不下一屏 → 横向滚动（默认第 5 个只露一半，提示右边还有） */}
-        <ScrollView className='mo-tabs' scrollX style={{ top: `${navBarHeight}px` }}>
+        {/*
+          tab 栏：6 个放不下一屏 → 横向滚动（默认第 5 个只露一半，提示右边还有）
+          `scrollIntoView` 让**选中的 tab 自动滚到看得见的位置**：从「我的」页点「已完成 / 取消」
+          进到第 5、6 个 tab 时不会"进去了但看不见选中的是哪个"（用户 2026-10-12）。
+          ⚠️ 靠的是"值变化才重新下发"，所以别再给它加额外的 setState 循环。
+        */}
+        <ScrollView
+          className='mo-tabs'
+          scrollX
+          scrollWithAnimation
+          scrollIntoView={scrollIntoViewId}
+          style={{ top: `${navBarHeight}px` }}
+        >
           <View className='mo-tabs-inner'>
             {TABS.map((tab) => (
               <View
+                id={`mo-tab-${tab.key}`}
                 key={tab.key}
                 className={`mo-tab ${activeTab === tab.key ? 'mo-tab--active' : ''}`}
                 onClick={() => handleTabChange(tab.key)}

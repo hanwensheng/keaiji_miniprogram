@@ -920,6 +920,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 状态文案见 `utils/order-status.ts`：已取消 / 已退款 / 已关闭 都显示「交易取消」，待付款（老页叫「待支付」）。
 - **tab 筛选用状态集合**：`TABS` 每项是 `orderStatuses?: number[]`（不是单值）——「全部」不筛，其余单状态，只有「交易取消」是多状态 `[CANCELED, REFUNDED, CLOSED]`；过滤统一走 `matchCurrentTab()`。⚠️ 真实接口 `/v1/bizOrder/findAllBySearch` 只吃**单状态** `orderStatus`：单状态 tab 照旧下发，多状态的「交易取消」不下发 → 拿回来前端补过滤（接口以后支持状态列表时改成一次请求）。
 - **tab 栏横向滚动**（用户 2026-10-12："tab 是可以横向滚动的，第五个 tab 展示一半代表可以滚动"）：`ScrollView scrollX` + 内容 `.mo-tabs-inner`（`inline-flex` + 左右 12 内边距）—— ⚠️ 容器要 `white-space: nowrap`，且 tab **定宽 80**（`flex-shrink: 0`，**别改回 `flex: 1`**）：按 375 屏算 `12 + 4×80 + 40 = 372 ≈ 375`，正好第 5 个露一半、第 6 个在屏外。
+  - **选中的 tab 会自动滚进可视区**（用户 2026-10-12："已完成跟已取消在订单列表页应该向前滚动一下，要不然看不到 tab 了"）：`ScrollView` 上加 `scrollIntoView={'mo-tab-' + activeTab}` + `scrollWithAnimation`，每个 tab 带 `id`。⚠️ **不能首次渲染就带值** —— 那一刻 ScrollView 还没量到子元素，小程序会忽略；所以 `useEffect` 里先清空、`setTimeout 50ms` 再赋值（值变化才滚）。滚动位置会自动夹到内容末端：选第 5、6 个 tab 时实际是滚到最右（正好露出这两个）。
 - **状态文案**：待付款（老页写的是「待支付」，新页按设计图改成「待付款」）/ 待发货 / 待收货 / 已完成 / 退款中 / 交易取消；红色高亮仍是 待付款 / 待发货 / 待收货。
 - **卡片**（设计图）= 商品图外框 **80×80 / 圆角 8 / 底色 `#E8EAEB`**（`.mo-card-thumb`，里面图片 `mode='aspectFit'` **完整展示**，口径同确认订单页的缩略图）+ 标题（状态在卡片右上角）+ 规格行 + 价格行（左下灰字 `orderPrice`、右下「实付」+ `payPrice`）+ 物流条（仅待发货 / 待收货；待发货固定「发货信息 + 预计2个工作日内发货」—— 用户 2026-10-10 从"最晚 xx 发货"改的，不再拼 `deliveryTime`；待收货是「运输中 + `deliveryPromiseTime`」，**「查看物流」入口和箭头图标已注释隐藏**，用户 2026-10-10）卡片内边距 / 间距等细节**以 `index.scss` 为准**（用户 2026-10-10 自己调过）。
   - **规格行 = 「工艺 + 磁吸」两段**（用户 2026-10-10：`双层精透` + `有磁吸 / 无磁吸`，一行两段、中间 **10px** 间距），由 `index.logic.ts` 的 `getSpecParts()` 返回字符串数组渲染。⚠️ 这两个字段**现在只存在于 mock 里**（`mock-orders.ts` 的 `OrderSpecFields`，接口待定），真实接口给别的字段名时只改 `getSpecParts` 这一处。（原来的壳尺寸文案 `formatSizeLabel` 已被替换掉。）
@@ -962,3 +963,18 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - `src/utils/order-status.ts` —— `STATUS_TEXT_MAP` / `HIGHLIGHT_STATUSES`
   - `src/utils/order-spec.ts` —— `OrderSpecFields` + `getOrderSpecParts`（工艺 + 磁吸两段）
   - `src/components/countdown-text/` —— 逐字符定宽的倒计时文本组件（字符宽度用 `em` 跟字号自适应；列表页原来那套 `.mo-btn-time-char` 已删，只留容器宽度）
+
+## 20. 我的页（`pages/mine`，2026-10-12）
+
+> 用户 2026-10-12 给了设计图（头像 + 昵称 + ID → 「我的订单」卡片 + 功能卡片 + 退出登录），原话："这是我的页面的设计图，逻辑参考旧项目的我的页面"（旧项目 = `fridgemagnet_new/src/pages/mine`）。9 个图标（`icon_avatar` / `icon_more_right` / `icon_daizhif` / `icon_daifah` / `icon_daishouh` / `icon_yiwancheng` / `icon_quxiao` / `icon_customer_service` / `icon_addres`）**项目里本来就有、和设计图给的一致**，没有新增资源。
+
+- **尺寸是量图得来的**：设计图图形宽 511 ↔ 设计宽 375 → **缩放 ≈ 1.27**（校验：导航标题「我的」2 字 ↔ 43px → 17.7pt ≈ `BaseNavBar` 默认的 18px ✓；头像圆 82px ↔ 64pt = `icon_avatar.svg` 的原尺寸 ✓）。改成**独立 `index.scss` + 语义类名**（原来是 Tailwind 内联类，尺寸多了不好读）。
+- **头部**：`BasePage navTitle='我的' navShowBack={false}`；头像 **64×64** 圆形（`userInfo.userImg` 回退 `icon_avatar.svg`，黄圈 + 人形画在 svg 里）、距导航栏底 **23**；昵称 18px/600/`#000`（距头像 12）；ID 行 12px/`rgba(0,0,0,.4)`（距昵称 6）。
+  - ⚠️ **ID 文案只拼得出一半**：设计图是 `id2728602_9931108`，我们 `userInfo` 只有 `pkId` → 现在显示 `id{pkId}`，下划线后面那段等后端字段。
+- **「我的订单」卡片**（`margin: 35px 20px 0` —— 35 是量出来的、比卡片之间那 16 大；`padding: 12`、圆角 16）：标题行 `我的订单` 14px/600 + 右侧 `全部` 14px `rgba(0,0,0,.5)` + `icon_more_right` 16px；下面 **5 个状态入口等分一行**：待支付 / 待发货 / 待收货 / 已完成 / 取消（图标 24px、文案 12px `#4d4d4d`、距图标 6）。
+  - **点状态入口 = 打开订单列表并直接选中对应 tab**（`/pages-sub/my-orders-new/index?tab=<key>`）——为此给 `my-orders-new` 的 `activeTab` 初值加了读 `router.params.tab`（认不出就回「全部」）。⚠️ 注意两处文案不一致是**故意的**：这里按设计图叫「待支付」，列表页 tab 叫「待付款」；「取消」对应列表页的「交易取消」tab（`key: 'canceled'`）。
+- **功能卡片**（`margin: 16px 20px 0`）：两行 `地址管理` / `联系客服`，**行高 60**、左内边距 12、右内边距 16；左侧 **36 的浅黄圆**（`#FFFAE8`）+ 里面 **20px** 的图标（`icon_addres` / `icon_customer_service` 是 20 viewBox、**只有描边/图形、没有底圆**，底圆是页面画的）；文案 12px `#000` 距图标 8；右侧 `icon_more_right` 16px 靠右。
+  - 行间分割线用 `.mine-fn-row + .mine-fn-row::before` 画：`#F5F5F5`、高 1、**左缩进 56**（= 12 内边距 + 36 图标 + 8 间距，正好和文字左对齐）、右边不留空。
+- **退出登录**：`fixed bottom: 137px`（12px / `#F24623`）—— 137 是算出来的：`custom-tab-bar` 总高 84（含安全区让位）+ 设计图里"距 TabBar 顶 79" = 163 中心距屏底，减自身高 52 的一半 → 137。⚠️ **改 TabBar 高度时这里要跟着算**。
+- **未登录态**：设计图只给了登录态，沿用原来的「欢迎体验刻爱记 / 立即登录」（`openType='getPhoneNumber'`）那套，只换了类名；卡片照样渲染，点入口会提示「请先登录」（口径同旧项目）。
+- **入口相关**：`pages/mine` 就是 TabBar 第二项（`useTabBar(1)`）；「我的订单」的 3 个入口（卡片右上「全部」、状态格子、原来那个 `handleMenuClick('order')`）都指向 `pages-sub/my-orders-new/index`。

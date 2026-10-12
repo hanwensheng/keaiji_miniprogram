@@ -3,15 +3,40 @@ import BasePage from '@/components/base-page';
 import SpecDrawer from '@/components/spec-drawer';
 import { useTabBar } from '@/hooks/useTabBar';
 import AddressIcon from '@/assets/svgs/icon_addres.svg';
-import OrderIcon from '@/assets/svgs/icon_order.svg';
 import ServiceIcon from '@/assets/svgs/icon_customer_service.svg';
 import AvatarIcon from '@/assets/svgs/icon_avatar.svg';
-// import EditIcon from '@/assets/svgs/icon_edit.svg';
+import MoreRightIcon from '@/assets/svgs/icon_more_right.svg';
+import PayIcon from '@/assets/svgs/icon_daizhif.svg';
+import ShipIcon from '@/assets/svgs/icon_daifah.svg';
+import ReceiveIcon from '@/assets/svgs/icon_daishouh.svg';
+import DoneIcon from '@/assets/svgs/icon_yiwancheng.svg';
+import CancelIcon from '@/assets/svgs/icon_quxiao.svg';
 import { useMineLogic } from './index.logic';
+import './index.scss';
 
-const ACTIONS = [
+/**
+ * 我的（用户 2026-10-12 的设计图；逻辑照老项目 `fridgemagnet_new/src/pages/mine`）
+ *
+ * 结构：头像 + 昵称 + ID → 「我的订单」卡片（右上角「全部 >」+ 5 个状态入口）→ 功能卡片（地址管理 / 联系客服）
+ * → 退出登录。底部是 `custom-tab-bar`。
+ *
+ * ⚠️ 尺寸是量用户设计图（图形宽 511 ↔ 设计宽 375 → 缩放 ≈ 1.27）得来的：
+ * 头像 64（正好是 `icon_avatar.svg` 的原尺寸）、卡片左右外边距 20 / 内边距 12 / 圆角 16、
+ * 功能行高 60、图标圆 36（浅黄底 + 20px 图标）。
+ */
+
+/** 订单状态入口：`key` 就是订单列表页的 tab key（点进去直接选中该 tab） */
+const ORDER_ENTRIES = [
+  { key: 'pending_payment', label: '待支付', icon: PayIcon },
+  { key: 'pending_shipment', label: '待发货', icon: ShipIcon },
+  { key: 'pending_receipt', label: '待收货', icon: ReceiveIcon },
+  { key: 'completed', label: '已完成', icon: DoneIcon },
+  { key: 'canceled', label: '取消', icon: CancelIcon },
+];
+
+/** 功能卡片两行 */
+const FN_ENTRIES = [
   { key: 'address', label: '地址管理', icon: AddressIcon },
-  { key: 'order', label: '我的订单', icon: OrderIcon },
   { key: 'service', label: '联系客服', icon: ServiceIcon },
 ];
 
@@ -20,8 +45,10 @@ export default function MinePage() {
   const {
     isLoggedIn,
     displayName,
+    userIdText,
     userInfo,
     handleMenuClick,
+    handleOrderEntry,
     handleLogin,
     handleLogout,
     specDrawerVisible,
@@ -30,31 +57,19 @@ export default function MinePage() {
   } = useMineLogic();
 
   return (
-    <BasePage navShowBack={false}>
+    <BasePage navTitle='我的' navShowBack={false}>
       {isLoggedIn ? (
-        <View className='flex flex-col items-center pt-[90px]'>
-          <Image
-            className='h-[74px] w-[74px] rounded-full'
-            src={userInfo?.userImg || AvatarIcon}
-            mode='aspectFill'
-          />
-          <Text className='mt-[20px] text-lg leading-[24px] text-black'>{displayName}</Text>
-          {/* <View
-            className='mt-[10px] flex h-[34px] w-[98px] items-center justify-center rounded-[29px] border border-black/10'
-            onClick={handleEditProfile}
-          >
-            <Image className='h-4 w-4' src={EditIcon} mode='aspectFit' />
-            <Text className='ml-[10px] text-xs text-black'>编辑主页</Text>
-          </View> */}
+        <View className='mine-user'>
+          <Image className='mine-avatar' src={userInfo?.userImg || AvatarIcon} mode='aspectFill' />
+          <Text className='mine-name'>{displayName}</Text>
+          {!!userIdText && <Text className='mine-id'>{userIdText}</Text>}
         </View>
       ) : (
-        <View className='flex flex-col items-center pt-[90px]'>
-          <Text className='text-base font-thin text-black tracking-[5px]'>欢迎体验刻爱记</Text>
-          <Text className='mt-2 text-[10px] font-thin text-black tracking-[1px]'>
-            当我们，把回忆做成手机壳
-          </Text>
+        <View className='mine-guest'>
+          <Text className='mine-guest-title'>欢迎体验刻爱记</Text>
+          <Text className='mine-guest-sub'>打造专属手机壳</Text>
           <Button
-            className='mt-6 flex h-[42px] w-[88px] items-center justify-center rounded-lg bg-[#1c1c1e] text-xs text-white !border-none !p-0'
+            className='mine-guest-btn'
             openType='getPhoneNumber'
             onGetPhoneNumber={handleLogin}
           >
@@ -63,29 +78,45 @@ export default function MinePage() {
         </View>
       )}
 
-      <View className='mx-[10px] h-px bg-black/10 mt-16' />
-
-      <View className='mt-10 flex flex-row justify-between px-10 flex-wrap'>
-        {ACTIONS.map((action) => (
-          <View
-            key={action.key}
-            className='flex w-[78px] flex-col items-center mb-[30px]'
-            onClick={() => handleMenuClick(action.key)}
-          >
-            <View className='flex h-[70px] w-[70px] items-center justify-center rounded-full bg-[#ededed]'>
-              <Image className='w-[24px] h-[24px]' src={action.icon} mode='aspectFit' />
+      {/* 我的订单卡片 */}
+      <View className='mine-card mine-order-card'>
+        <View className='mine-order-head' onClick={() => handleMenuClick('order')}>
+          <Text className='mine-order-title'>我的订单</Text>
+          <View className='mine-order-all'>
+            <Text className='mine-order-all-text'>全部</Text>
+            <Image className='mine-order-all-icon' src={MoreRightIcon} />
+          </View>
+        </View>
+        <View className='mine-order-items'>
+          {ORDER_ENTRIES.map((entry) => (
+            <View
+              key={entry.key}
+              className='mine-order-item'
+              onClick={() => handleOrderEntry(entry.key)}
+            >
+              <Image className='mine-order-item-icon' src={entry.icon} mode='aspectFit' />
+              <Text className='mine-order-item-label'>{entry.label}</Text>
             </View>
-            <Text className='mt-2 text-[13px] text-[#1a1a1a]'>{action.label}</Text>
+          ))}
+        </View>
+      </View>
+
+      {/* 功能卡片（行之间的分割线由 scss 的 `+` 伪元素画，左侧缩进与文字对齐） */}
+      <View className='mine-card mine-fn-card'>
+        {FN_ENTRIES.map((item) => (
+          <View key={item.key} className='mine-fn-row' onClick={() => handleMenuClick(item.key)}>
+            <View className='mine-fn-icon-wrap'>
+              <Image className='mine-fn-icon' src={item.icon} mode='aspectFit' />
+            </View>
+            <Text className='mine-fn-label'>{item.label}</Text>
+            <Image className='mine-fn-arrow' src={MoreRightIcon} />
           </View>
         ))}
       </View>
 
       {isLoggedIn && (
-        <View
-          className='fixed bottom-[125px] left-0 flex items-center justify-center w-full h-[52px]'
-          onClick={handleLogout}
-        >
-          <Text className='text-sm text-[#f2330d]'>退出登录</Text>
+        <View className='mine-logout' onClick={handleLogout}>
+          <Text className='mine-logout-text'>退出登录</Text>
         </View>
       )}
 

@@ -48,7 +48,18 @@ export function useMyOrdersNewLogic() {
     }
   }, []);
 
-  const [activeTab, setActiveTab] = useState<string>('all');
+  /**
+   * 当前 tab。支持从别的页面直接进某个 tab（`?tab=canceled` —— 「我的」页那 5 个订单状态入口用），
+   * 认不出来的 key 一律回到「全部」。
+   */
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    try {
+      const tab = Taro.getCurrentInstance()?.router?.params?.tab;
+      return tab && TABS.some((t) => t.key === tab) ? tab : 'all';
+    } catch {
+      return 'all';
+    }
+  });
   const [orders, setOrders] = useState<MerchantOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(() => Date.now());
