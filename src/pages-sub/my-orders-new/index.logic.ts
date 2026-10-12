@@ -12,16 +12,26 @@ import { getMockOrders, USE_MOCK_ORDERS } from '@/mocks/orders';
 export { HIGHLIGHT_STATUSES, STATUS_TEXT_MAP } from '@/utils/order-status';
 
 /**
- * Tab 定义：**只有 5 个**（设计图口径）。
- * 「交易取消」不单独开 tab（用户 2026-10-10：交易取消的订单归在「全部」里），
- * 所以老页面那三个 refunded / cancelled / closed tab 已去掉。
+ * Tab 定义：**6 个**（用户 2026-10-10 定的 5 个 + 2026-10-12 追加「交易取消」）。
+ *
+ * 每个 tab 用 `orderStatuses`（**数组**，不是单值）：只有「交易取消」是多状态
+ * （已取消 / 已退款 / 已关闭 —— 它们的卡片文案在 `@/utils/order-status.ts` 里本来就统一成「交易取消」），
+ * 其余都是单状态；「全部」不筛（`undefined`）。
+ *
+ * ⚠️ 6 个放不下一屏，tab 栏是**横向滚动**的（第 5 个默认只露一半提示可滚，见 `index.scss` 的 `.mo-tab`）。
  */
-export const TABS = [
-  { key: 'all', label: '全部', orderStatus: undefined as number | undefined },
-  { key: 'pending_payment', label: '待付款', orderStatus: OrderStatus.NOT_PAY },
-  { key: 'pending_shipment', label: '待发货', orderStatus: OrderStatus.TO_BE_SHIPPED },
-  { key: 'pending_receipt', label: '待收货', orderStatus: OrderStatus.TO_BE_RECEIVED },
-  { key: 'completed', label: '已完成', orderStatus: OrderStatus.COMPLETED },
+export const TABS: { key: string; label: string; orderStatuses?: number[] }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'pending_payment', label: '待付款', orderStatuses: [OrderStatus.NOT_PAY] },
+  { key: 'pending_shipment', label: '待发货', orderStatuses: [OrderStatus.TO_BE_SHIPPED] },
+  { key: 'pending_receipt', label: '待收货', orderStatuses: [OrderStatus.TO_BE_RECEIVED] },
+  { key: 'completed', label: '已完成', orderStatuses: [OrderStatus.COMPLETED] },
+  {
+    key: 'canceled',
+    label: '交易取消',
+    // 已取消 / 已退款 / 已关闭（用户 2026-10-12："包含已取消已退款的内容"；已关闭同属交易取消文案，一并收进来）
+    orderStatuses: [OrderStatus.CANCELED, OrderStatus.REFUNDED, OrderStatus.CLOSED],
+  },
 ];
 
 export function useMyOrdersNewLogic() {
@@ -47,9 +57,18 @@ export function useMyOrdersNewLogic() {
   const mockStatusRef = useRef<Record<number, OrderStatusValue>>({});
   const mockDeletedRef = useRef<Set<number>>(new Set());
 
-  const currentOrderStatus = useMemo(
-    () => TABS.find((t) => t.key === activeTab)?.orderStatus,
+  /** 当前 tab 要筛的状态集合（「全部」= `undefined` = 不筛） */
+  const currentOrderStatuses = useMemo(
+    () => TABS.find((t) => t.key === activeTab)?.orderStatuses,
     [activeTab],
+  );
+
+  /** 一条订单是否属于当前 tab（「全部」一律通过） */
+  const matchCurrentTab = useCallback(
+    (order: MerchantOrder) =>
+      currentOrderStatuses === undefined ||
+      currentOrderStatuses.includes(Number(order.orderStatus)),
+    [currentOrderStatuses],
   );
 
   /**
@@ -63,12 +82,8 @@ export function useMyOrdersNewLogic() {
         const next = mockStatusRef.current[order.pkId];
         return next === undefined ? order : { ...order, orderStatus: next };
       });
-    setOrders(
-      currentOrderStatus === undefined
-        ? patched
-        : patched.filter((order) => Number(order.orderStatus) === currentOrderStatus),
-    );
-  }, [currentOrderStatus]);
+    setOrders(currentOrderStatuses === undefined ? patched : patched.filter(matchCurrentTab));
+  }, [currentOrderStatuses, matchCurrentTab]);
 
   /** mock 模式下操作按钮的"本地假成功"（改状态 / 删除），不碰接口 */
   const applyMockChange = useCallback(
@@ -96,17 +111,24 @@ export function useMyOrdersNewLogic() {
         pageNum: 1,
         pageSize: 50,
       };
-      if (currentOrderStatus !== undefined) {
-        params.orderStatus = currentOrderStatus;
+      /**
+       * ⚠️ 接口只支持**单状态** `orderStatus`（`/v1/bizOrder/findAllBySearch`，且订单接口口径还待定）：
+       * 单状态 tab 照旧下发；多状态的「交易取消」下发不了 → 不带状态查回来、前端再补一刀过滤。
+       * 接口以后支持状态列表（`orderStatusList` 之类）时，把这里换成一次请求即可。
+       */
+      const singleStatus = currentOrderStatuses?.length === 1 ? currentOrderStatuses[0] : undefined;
+      if (singleStatus !== undefined) {
+        params.orderStatus = singleStatus;
       }
       const data = await orderApi.findAllBySearchOnline(params);
-      setOrders(Array.isArray(data) ? data : []);
+      const list = Array.isArray(data) ? data : [];
+      setOrders(singleStatus === undefined ? list.filter(matchCurrentTab) : list);
     } catch {
       setOrders([]);
     } finally {
       setLoading(false);
     }
-  }, [currentOrderStatus, refreshMockOrders]);
+  }, [currentOrderStatuses, matchCurrentTab, refreshMockOrders]);
 
   useEffect(() => {
     fetchOrders();

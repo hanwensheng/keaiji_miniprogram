@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Image, Text, View } from '@tarojs/components';
+import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
 import CountdownText from '@/components/countdown-text';
@@ -176,19 +176,21 @@ export default function MyOrdersNew() {
       }
     >
       <View className='mo-page'>
-        {/* tab 栏 */}
-        <View className='mo-tabs' style={{ top: `${navBarHeight}px` }}>
-          {TABS.map((tab) => (
-            <View
-              key={tab.key}
-              className={`mo-tab ${activeTab === tab.key ? 'mo-tab--active' : ''}`}
-              onClick={() => handleTabChange(tab.key)}
-            >
-              <Text className='mo-tab-text'>{tab.label}</Text>
-              {activeTab === tab.key && <View className='mo-tab-line' />}
-            </View>
-          ))}
-        </View>
+        {/* tab 栏：6 个放不下一屏 → 横向滚动（默认第 5 个只露一半，提示右边还有） */}
+        <ScrollView className='mo-tabs' scrollX style={{ top: `${navBarHeight}px` }}>
+          <View className='mo-tabs-inner'>
+            {TABS.map((tab) => (
+              <View
+                key={tab.key}
+                className={`mo-tab ${activeTab === tab.key ? 'mo-tab--active' : ''}`}
+                onClick={() => handleTabChange(tab.key)}
+              >
+                <Text className='mo-tab-text'>{tab.label}</Text>
+                {activeTab === tab.key && <View className='mo-tab-line' />}
+              </View>
+            ))}
+          </View>
+        </ScrollView>
 
         {/* 订单列表 */}
         <View className='mo-list'>
