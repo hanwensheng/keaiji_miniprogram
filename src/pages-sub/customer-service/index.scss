@@ -1,0 +1,77 @@
+/**
+ * 号码底部抽屉（用户 2026-10-12）：遮罩 + 底部面板，样式照微信/iOS 那套 action sheet。
+ *
+ * ⚠️ 两条项目口径（都是踩过的坑，见 CLAUDE.md 9.5）：
+ * 1. 遮罩"铺满全屏"**不能写 Tailwind 的 `inset-0`** —— 小程序 wxss 不认 `inset` 简写，
+ *    会静默失效（遮罩变成 0×0、挡不住点击）→ 四个方向分开写。
+ * 2. 滑入动画挂在**打开态类**上，且 keyframes 的 `from` 保证首帧就在屏幕外；
+ *    挂在隐藏态或用组件库自带动画，小程序里会先落地一帧终态（"闪一下再收起来再展开"）。
+ */
+
+.kf-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* 面板容器：只负责贴底和左右间隙；`padding-bottom`（8 + 安全区）由页面内联下发 */
+.kf-sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0 8px;
+}
+
+.kf-sheet--visible {
+  animation: kf-sheet-slide-in 0.3s both;
+}
+
+@keyframes kf-sheet-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 一组选项 = 一块白底圆角面板 */
+.kf-sheet-group {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.kf-sheet-item {
+  display: flex;
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #000;
+}
+
+/* 同一组里选项之间的分割线 */
+.kf-sheet-item + .kf-sheet-item {
+  border-top: 1px solid #f2f2f2;
+}
+
+/* 「呼叫」用品牌蓝（和页面上那个号码呼应） */
+.kf-sheet-item--primary {
+  color: #08f;
+}
+
+/* 「取消」灰字，单独一块面板 */
+.kf-sheet-item--cancel {
+  color: #999;
+}
+
+.kf-sheet-cancel {
+  margin-top: 8px;
+}

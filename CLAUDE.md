@@ -978,3 +978,19 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **退出登录**：`fixed bottom: 137px`（12px / `#F24623`）—— 137 是算出来的：`custom-tab-bar` 总高 84（含安全区让位）+ 设计图里"距 TabBar 顶 79" = 163 中心距屏底，减自身高 52 的一半 → 137。⚠️ **改 TabBar 高度时这里要跟着算**。
 - **未登录态**：设计图只给了登录态，沿用原来的「欢迎体验刻爱记 / 立即登录」（`openType='getPhoneNumber'`）那套，只换了类名；卡片照样渲染，点入口会提示「请先登录」（口径同旧项目）。
 - **入口相关**：`pages/mine` 就是 TabBar 第二项（`useTabBar(1)`）；「我的订单」的 3 个入口（卡片右上「全部」、状态格子、原来那个 `handleMenuClick('order')`）都指向 `pages-sub/my-orders-new/index`。
+
+- ⚠️ **两个临时开关都在 `pages/mine/index.logic.ts` 顶部**（2026-10-12，都是为"接口/登录还没通时先看页面"加的）：
+  - `MOCK_LOGGED_IN`（当前 `false`）：改 `true` = 不看 token 一律按「已登录」渲染，昵称 / ID 用设计图那套假数据（头像走默认 `icon_avatar`）——用户当时就是要看登录态长什么样。
+  - `SKIP_LOGIN_CHECK`（当前 `true`）：用户 2026-10-12："我的页面 请先登录 拦截判断先关闭" → 未登录也放行所有入口。**两处入口（订单状态格子 / 功能行 + 卡片右上「全部」）统一走 `ensureLoggedIn()`**，改这一个常量就能恢复拦截。
+  - ⚠️ 接口层那条 401「请先登录」在 `src/api/request.ts`（全局，**没动**）—— 现在订单/详情走本地假数据不发请求所以碰不到；以后关掉 mock 而未登录时，进订单页仍可能被它弹一次。
+
+## 21. 联系客服页（`pages-sub/customer-service`，2026-10-12 加底部联系方式）
+
+- **页面主体没动**：顶部 130 处一个 263×263 的白底圆角 16 卡片，里面 188×188 客服二维码（`assets/images/kf_code.png`，带长按识别）。这页用 **Tailwind 类**（没有 scss）。
+- **底部两行联系方式**（用户 2026-10-12 给的规格）：`客服热线：400-010-8888` / `发送邮件：xkai@xxx.com` —— 距**屏幕底部 100**、两行间距 **20**、整体水平居中；文字 `12px` / 行高 `16` / `#000`，**电话号码那段单独用 `#08F`**（渲染成 `rgba(0,136,255)`）。本页内容一屏放得下、不滚动，所以 `fixed bottom-[100px]` 就等于"页面底部往上 100"。⚠️ 用户最初那版文案前面带了 `📞` / `✉` 两个 emoji，**他后来自己删掉了**（现在的代码里没有）。
+  - **点号码 = 底部抽屉「呼叫 / 复制号码 / 取消」**（2026-10-12 最后落地的形态）：**自绘浮层** `kf-mask` + `kf-sheet`（页面自己的 `index.scss`），样式照微信 action sheet —— 白底圆角面板、行高 56、选项间 1px 分割线、「呼叫」品牌蓝、单独一块灰字「取消」（三行都靠 `display` 内联切换显隐，点遮罩 / 「取消」关闭）。点「呼叫」→ `Taro.makePhoneCall`；点「复制号码」→ `Taro.setClipboardData` + 「号码已复制」。
+    - **演变过程（三种都试过，别再绕回去）**：① 直接 `makePhoneCall` → 用户报"点击没弹、直接跳走了"（真机上部分 Android 不弹确认框、直接进拨号）；② `Taro.showActionSheet(['呼叫', '复制号码'])`（原生底部列表）→ 用户要"优化成抽屉版"；③ 现在的自绘抽屉。⚠️ 微信聊天里那种"纯数字 → 底部抽屉"是**微信客户端**的行为，**小程序没有对应 API**。
+    - ⚠️ `makePhoneCall` 只吃**纯数字**（先 `replace(/\D/g,'')`）、用户点「取消」会 reject（`makePhoneCall:fail cancel`）要 `catch`；**开发者工具里不会真弹窗**（模拟器没拨号能力），别在工具里判断"没生效"。
+    - 浮层照项目两条口径（9.5）：遮罩铺满全屏**不能写 `inset-0`**（wxss 不认、静默失效）→ `top/right/bottom/left` 分开写；滑入动画挂**打开态类**、keyframes 的 `from` 保证首帧在屏幕外。
+  - ⚠️ 「客服热线：」和号码是**两个并列 `Text`（不是一个 Text 里嵌套 `Text`）**：嵌套写法一旦被 prettier 拆行，冒号和号码之间会多出一个空格；拆成两个 Text 由 flex 排，既没有空格问题，点击区也正好只有号码。
+- ⚠️ **Tailwind 产物在 `dist/weapp/app-origin.wxss`**（`src/app.css` 里有 `@tailwind` 三条指令；页面自己的 `index.wxss` 只有一个 `@import`），而且类名被 `weapp-tailwindcss` 转义过：`pt-[130px]` → `.pt-_b130px_B`、`text-[#08F]` → `.text-_b_h08F_B`（`[`→`_b`、`]`→`_B`、`#`→`_h`）。**在产物里 grep Tailwind 类名要按这个形式找**，直接搜 `pt-[130px]` 是搜不到的（踩过）。
