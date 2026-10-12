@@ -987,10 +987,50 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 ## 21. 联系客服页（`pages-sub/customer-service`，2026-10-12 加底部联系方式）
 
 - **页面主体没动**：顶部 130 处一个 263×263 的白底圆角 16 卡片，里面 188×188 客服二维码（`assets/images/kf_code.png`，带长按识别）。这页用 **Tailwind 类**（没有 scss）。
-- **底部两行联系方式**（用户 2026-10-12 给的规格）：`客服热线：400-010-8888` / `发送邮件：xkai@xxx.com` —— 距**屏幕底部 100**、两行间距 **20**、整体水平居中；文字 `12px` / 行高 `16` / `#000`，**电话号码那段单独用 `#08F`**（渲染成 `rgba(0,136,255)`）。本页内容一屏放得下、不滚动，所以 `fixed bottom-[100px]` 就等于"页面底部往上 100"。⚠️ 用户最初那版文案前面带了 `📞` / `✉` 两个 emoji，**他后来自己删掉了**（现在的代码里没有）。
+- ⚠️ **底部两行联系方式现在是隐藏的**（用户 2026-10-12 当天下午："底部联系信息先隐藏吧"）：用文件顶部常量 **`SHOW_CONTACT_INFO: boolean = false`** 关掉的（代码 / 样式全留着，改成 `true` 就恢复 —— 口径同「先注释隐藏、恢复时放开」那条）。下面这些规格是它显示时的样子：
+  - 两行 `客服热线：18740006374` / `发送邮件：xkai@xxx.com` —— 距**屏幕底部 100**、两行间距 **20**、整体水平居中；文字 `12px` / 行高 `16` / `#000`，**电话号码那段单独用 `#08F`**（渲染成 `rgba(0,136,255)`）。本页内容一屏放得下、不滚动，所以 `fixed bottom-[100px]` 就等于"页面底部往上 100"。
+  - ⚠️ 用户最初那版文案前面带了 `📞` / `✉` 两个 emoji，**他后来自己删掉了**（代码里没有，别再"加回去"）。
   - **点号码 = 底部抽屉「呼叫 / 复制号码 / 取消」**（2026-10-12 最后落地的形态）：**自绘浮层** `kf-mask` + `kf-sheet`（页面自己的 `index.scss`），样式照微信 action sheet —— 白底圆角面板、行高 56、选项间 1px 分割线、「呼叫」品牌蓝、单独一块灰字「取消」（三行都靠 `display` 内联切换显隐，点遮罩 / 「取消」关闭）。点「呼叫」→ `Taro.makePhoneCall`；点「复制号码」→ `Taro.setClipboardData` + 「号码已复制」。
     - **演变过程（三种都试过，别再绕回去）**：① 直接 `makePhoneCall` → 用户报"点击没弹、直接跳走了"（真机上部分 Android 不弹确认框、直接进拨号）；② `Taro.showActionSheet(['呼叫', '复制号码'])`（原生底部列表）→ 用户要"优化成抽屉版"；③ 现在的自绘抽屉。⚠️ 微信聊天里那种"纯数字 → 底部抽屉"是**微信客户端**的行为，**小程序没有对应 API**。
     - ⚠️ `makePhoneCall` 只吃**纯数字**（先 `replace(/\D/g,'')`）、用户点「取消」会 reject（`makePhoneCall:fail cancel`）要 `catch`；**开发者工具里不会真弹窗**（模拟器没拨号能力），别在工具里判断"没生效"。
     - 浮层照项目两条口径（9.5）：遮罩铺满全屏**不能写 `inset-0`**（wxss 不认、静默失效）→ `top/right/bottom/left` 分开写；滑入动画挂**打开态类**、keyframes 的 `from` 保证首帧在屏幕外。
   - ⚠️ 「客服热线：」和号码是**两个并列 `Text`（不是一个 Text 里嵌套 `Text`）**：嵌套写法一旦被 prettier 拆行，冒号和号码之间会多出一个空格；拆成两个 Text 由 flex 排，既没有空格问题，点击区也正好只有号码。
 - ⚠️ **Tailwind 产物在 `dist/weapp/app-origin.wxss`**（`src/app.css` 里有 `@tailwind` 三条指令；页面自己的 `index.wxss` 只有一个 `@import`），而且类名被 `weapp-tailwindcss` 转义过：`pt-[130px]` → `.pt-_b130px_B`、`text-[#08F]` → `.text-_b_h08F_B`（`[`→`_b`、`]`→`_B`、`#`→`_h`）。**在产物里 grep Tailwind 类名要按这个形式找**，直接搜 `pt-[130px]` 是搜不到的（踩过）。
+
+## 22. 主按钮统一投影（2026-10-12）
+
+> 用户 2026-10-12："「我的」页那个黑色大按钮，我的页面的抽屉里面的按钮，确认订单的微信支付按钮，支付成功的返回首页按钮都需要"（同一套双阴影，最先出现在预览页的「提交订单」上）。
+
+```scss
+box-shadow:
+  0 8px 10px -6px rgba(0, 0, 0, 0.1),
+  0 20px 25px -5px rgba(0, 0, 0, 0.1);
+```
+
+- 当前带它的按钮：`preview` 的「提交订单」（`.preview-submit`）、`address` / `add-address` 的「添加新地址 / 保存地址」（Tailwind 任意值 `shadow-[...]`）、`spec-drawer` 的「¥ xx 去制作」（`.spec-drawer-submit`）、`order-total-bar` 的「微信支付」（`.order-total-bar-pay-btn`）、`pay-success-popup` 的「返回首页」（`.pay-success-home-btn`）。
+- ⚠️ **明确不带的几种**（用户 2026-10-12 当场划掉）：`mine` 未登录态的「立即登录」（`.mine-guest-btn`，加了又撤）；**所有"置灰态"** —— `spec-drawer` 的 `.spec-drawer-submit-disabled`（`box-shadow: none` 覆盖可用态那份）、`add-address` 的「保存地址」（`!isValid` 时阴影类压根不出现在 `className` 里）。**一句话口径：投影只属于"当前可点的主按钮"**，新加时照这个判断。
+- ⚠️ **新加"主按钮"（黑底 / 品牌底的那个大按钮）时照这套加上**，别再各写各的阴影值。
+- ⚠️ 写 `px` 就行（构建会转 `rpx`，产物里是 `0 16rpx 20rpx -12rpx …`，375 基准下等价）。Tailwind 任意值版的类名会被 `weapp-tailwindcss` 转义，在产物里要按转义后的名字找（见第 21 节末尾那条）。
+- ⚠️ **底部 TabBar 中间那个黑色圆形按钮加不了**：它是 `assets/.../add_img.svg` 图片（黑圆画在图里）、不是 CSS 画的盒子 —— 要阴影得改 svg 或改成 CSS 画圆。
+
+### 22.1 底部栏的投影会被安全区那一层截掉（2026-10-12 修）
+
+- **现象**（用户 2026-10-12 报）：地址页那两个按钮放在 `BasePage` 的 `bottomBarComponent` 里，按钮的 `box-shadow` **往下投的部分被切平了**，边界很锐利。
+- **根因**：`BasePage` 的底部栏是**两个兄弟节点** —— `.base-page__bottom-bar-area`（放按钮）在前、`.base-page__safe-area`（安全区占位，带不透明背景色 = `safeAreaBackgroundColor` / 页面底色）在后。**后绘制的安全区压在按钮溢出的阴影上** → 阴影下半截被那块底色盖掉。
+- **修法**：给 `.base-page__bottom-bar-area` 加 `position: relative; z-index: 1`，让按钮连同它的阴影整体画在安全区之上（安全区该有的底色仍在、只是不再遮挡）。⚠️ **这是 `BasePage` 层的全局修复**，所有用 `bottomBarComponent` 的页面（地址两页、`preview` 的「提交订单」、订单详情的底部按钮…）一起受益。
+- ⚠️ 阴影最大下溢 ≈ `offsetY + blur/2 + spread`（这套是 `20 + 12.5 − 5 ≈ 27.5`），**比 iOS 安全区的 34 小**，所以抬层之后能完整显示；以后要加更"深"的投影（下溢 > 34）才需要再给按钮留底部空间。
+
+## 23. 本地假数据 / 临时开关清单（2026-10-12 汇总）
+
+> 接口 / 登录还没通的这段时间，项目里攒了几个"先造假数据 / 先关掉校验"的开关。**要恢复成真实链路时，改这些一个常量就够**；以后新增同类开关也记到这一节。
+
+| 开关 | 位置 | 当前值 | 作用 |
+| --- | --- | --- | --- |
+| `USE_MOCK_ORDERS` | `src/mocks/orders.ts` | `true` | 订单列表 / 详情的假数据（含假物流轨迹），操作按钮也走本地假成功 |
+| `USE_MOCK_ADDRESS` | `src/mocks/address.ts` | `true` | **只短路地址列表读取**（`addressApi.findAllBySearch`）；删除 / 设为默认 / 选择仍走真实接口 |
+| `MOCK_LOGGED_IN` | `src/pages/mine/index.logic.ts` | `false` | 改 `true` = 不看 token 一律按「已登录」渲染（假昵称 / ID），用来看登录态样式 |
+| `SKIP_LOGIN_CHECK` | `src/pages/mine/index.logic.ts` | `true` | 关掉「我的」页的「请先登录」拦截，未登录也能点进各入口 |
+| `SHOW_CONTACT_INFO` | `src/pages-sub/customer-service/index.tsx` | `false` | 客服页底部两行联系方式（客服热线 / 发送邮件）的显隐 |
+
+- ⚠️ 标 `boolean` 类型是为了让 TS 不把"死分支"判成 unreachable（`const X = true` 会被窄化成字面量）—— 新建同类开关照做。
+- ⚠️ 接口层的 401「请先登录」在 `src/api/request.ts`（全局，没动）。

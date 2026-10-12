@@ -2,7 +2,7 @@ import { View, Text, Input, Image } from '@tarojs/components';
 import BasePage from '@/components/base-page';
 import RegionPicker from '@/components/region-picker';
 import WxIcon from '@/assets/svgs/icon_wx.svg';
-import LocationIcon from '@/assets/svgs/icon_location.svg';
+import LocationIcon from '@/assets/svgs/icon_addres.svg';
 import CloseIcon from '@/assets/svgs/icon_close.svg';
 import CopyIcon from '@/assets/svgs/icon_address_copy.svg';
 import { useAddAddressLogic, MAX_NAME_LENGTH, MAX_DETAIL_LENGTH } from './index.logic';
@@ -55,9 +55,11 @@ export default function AddAddressPage() {
   } = useAddAddressLogic();
 
   const bottomBar = (
-    <View className='px-9 pb-6 pt-2'>
+    <View className='px-[20px]'>
+      {/* 底部按钮带投影（用户 2026-10-12 给的值，和预览页「提交订单」那套双阴影一致）；
+          ⚠️ **置灰态（`!isValid`）不带投影** —— 所以阴影类只挂在可用态那一支上 */}
       <View
-        className={`flex h-14 items-center justify-center rounded-full ${isValid ? 'bg-[#1c1c1e]' : 'bg-black/30'}`}
+        className={`flex h-14 items-center justify-center rounded-full ${isValid ? 'bg-[#262629] shadow-[0_8px_10px_-6px_rgba(0,0,0,0.1),0_20px_25px_-5px_rgba(0,0,0,0.1)]' : 'bg-black/30'}`}
         onClick={handleSubmit}
       >
         <Text className='text-base font-bold text-white'>保存地址</Text>
@@ -161,7 +163,7 @@ export default function AddAddressPage() {
         <View className='flex h-[52px] flex-row items-center justify-between'>
           <Text className='text-sm text-black'>设为默认地址</Text>
           <View
-            className={`relative h-6 w-10 rounded-full ${form.isDefault ? 'bg-[#2c2c2c]' : 'bg-[#e5e5e5]'}`}
+            className={`relative h-6 w-10 rounded-full ${form.isDefault ? 'bg-[#FEC919]' : 'bg-[#e5e5e5]'}`}
             onClick={handleDefaultToggle}
           >
             <View

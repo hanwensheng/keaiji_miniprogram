@@ -64,10 +64,11 @@
   padding: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 100px;
   background: #1c1c1e;
   font-size: 12px;
   color: #fff;
+  /* ⚠️ 「立即登录」**不带**主按钮投影（用户 2026-10-12："我的页面的立即登录不需要"） */
 }
 
 /* Button 组件自带一层伪元素描边，这里要去掉 */

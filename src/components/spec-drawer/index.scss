@@ -392,10 +392,16 @@
   height: 56px;
   border-radius: 28px;
   background: #262628;
+  /* 主按钮投影（用户 2026-10-12；值与 `preview` 的「提交订单」一致） */
+  box-shadow:
+    0 8px 10px -6px rgba(0, 0, 0, 0.1),
+    0 20px 25px -5px rgba(0, 0, 0, 0.1);
 }
 
 .spec-drawer-submit-disabled {
   background: #dedede;
+  /* 置灰态**不带**投影（用户 2026-10-12："置灰不需要"）—— 在可用态那份上覆盖掉 */
+  box-shadow: none;
 }
 
 /* 价格 + 文案并排，样式先跟文案一致，要区分大小/粗细改这两条即可 */

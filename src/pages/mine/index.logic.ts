@@ -17,6 +17,13 @@ const MOCK_LOGGED_IN: boolean = false;
 const MOCK_NAME = 'Ann Cullen';
 const MOCK_USER_ID = 'id2728602_9931108';
 
+/**
+ * ⚠️ **临时开关**（用户 2026-10-12："我的页面 请先登录 拦截判断先关闭"）：
+ * `true` = 未登录时点任何入口都**直接放行**（不再弹「请先登录」），方便登录接口没通时点进去看页面。
+ * 要恢复拦截改成 `false` —— 两处入口都走 `ensureLoggedIn()`，改这一处就够。
+ */
+const SKIP_LOGIN_CHECK: boolean = true;
+
 export function useMineLogic() {
   // 规格抽屉（TabBar 下标 1 = 我的；中间 add 按钮广播后由本页打开）
   const { specDrawerVisible, closeSpecDrawer } = useSpecDrawer(1);
@@ -46,16 +53,20 @@ export function useMineLogic() {
    */
   const userIdText = MOCK_LOGGED_IN ? MOCK_USER_ID : userInfo?.pkId ? `id${userInfo.pkId}` : '';
 
+  /** 未登录拦截：返回 `true` = 放行（`SKIP_LOGIN_CHECK` 打开时一律放行） */
+  const ensureLoggedIn = useCallback(() => {
+    if (SKIP_LOGIN_CHECK || isLoggedIn) return true;
+    Taro.showToast({ title: '请先登录', icon: 'none' });
+    return false;
+  }, [isLoggedIn]);
+
   /** 订单状态入口（设计图那 5 个小格子）→ 打开订单列表并选中对应 tab */
   const handleOrderEntry = useCallback(
     (tabKey: string) => {
-      if (!isLoggedIn) {
-        Taro.showToast({ title: '请先登录', icon: 'none' });
-        return;
-      }
+      if (!ensureLoggedIn()) return;
       Taro.navigateTo({ url: `/pages-sub/my-orders-new/index?tab=${tabKey}` });
     },
-    [isLoggedIn],
+    [ensureLoggedIn],
   );
 
   const navigateByType = useCallback((type: string) => {
@@ -74,13 +85,10 @@ export function useMineLogic() {
 
   const handleMenuClick = useCallback(
     (type: string) => {
-      if (!isLoggedIn) {
-        Taro.showToast({ title: '请先登录', icon: 'none' });
-        return;
-      }
+      if (!ensureLoggedIn()) return;
       navigateByType(type);
     },
-    [isLoggedIn, navigateByType],
+    [ensureLoggedIn, navigateByType],
   );
 
   const handleLogin = useCallback(

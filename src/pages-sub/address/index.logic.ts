@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addressApi } from '@/api/modules/address';
 import { orderApi } from '@/api/modules/order';
 import type { AddressItem } from '@/api/modules/address';
+import { getMockAddresses, USE_MOCK_ADDRESS } from '@/mocks/address';
 
 function getStoredSelectedAddress(): AddressItem | null {
   try {
@@ -16,6 +17,11 @@ function getStoredSelectedAddress(): AddressItem | null {
 export function useAddressLogic() {
   const router = useRouter();
   const [addresses, setAddresses] = useState<AddressItem[]>([]);
+  /**
+   * 「当前选中的地址」= storage 里那条（从确认订单页 / 订单详情页选地址时写进去的）。
+   * ⚠️ 2026-10-12 为了看卡右上角那个标记，曾经在这里临时兜底成"假装某条被选中"；
+   * 用户看过后明确 **逻辑保持原样**（只在真选过时才显示），那三行已删 —— 别再为了"看样式"加回来。
+   */
   const [selectedAddress, setSelectedAddress] = useState<AddressItem | null>(() =>
     getStoredSelectedAddress(),
   );
@@ -34,6 +40,12 @@ export function useAddressLogic() {
   }, [router.params]);
 
   const fetchAddresses = useCallback(async (showLoading = true) => {
+    // ⚠️ 接口不通期间走本地假数据（见 `@/mocks/address.ts` 的 `USE_MOCK_ADDRESS`，改 false 即恢复真实请求）
+    if (USE_MOCK_ADDRESS) {
+      setAddresses(getMockAddresses());
+      return;
+    }
+
     try {
       const data = await addressApi.findAllBySearch(showLoading);
       setAddresses(data || []);

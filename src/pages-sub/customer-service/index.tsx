@@ -9,6 +9,13 @@ import './index.scss';
 const HOTLINE = '18740006374';
 const EMAIL = 'xkai@xxx.com';
 
+/**
+ * ⚠️ **底部那两行联系信息先隐藏**（用户 2026-10-12，原话"底部联系信息先隐藏吧"）。
+ * 代码全部留着，要放出来把这个常量改成 `true` 即可（号码一露出来就能点，抽屉那段一直留着）。
+ * 标注 `boolean` 类型，避免 TS 把 `SHOW_CONTACT && ...` 那段判成 unreachable。
+ */
+const SHOW_CONTACT_INFO: boolean = false;
+
 export default function CustomerServicePage() {
   /** 号码底部抽屉（点号码弹出「呼叫 / 复制号码」——用户 2026-10-12 要的微信那种抽屉） */
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -56,23 +63,26 @@ export default function CustomerServicePage() {
         </View>
       </View>
 
-      {/* 底部联系方式（用户 2026-10-12）：距屏幕底部 100、两行间距 20、整体水平居中；
-          文字 12px / 行高 16；**电话号码单独用 `#08F` 的蓝色**
+      {/* ⚠️ 底部联系信息**先隐藏着**（用户 2026-10-12）—— 要放出来把顶部 `SHOW_CONTACT_INFO`
+          改成 `true` 即可；下面这段就是原来的实现（距屏幕底部 100、两行间距 20、整体水平居中；
+          文字 12px / 行高 16；**电话号码单独用 `#08F`**）
           ⚠️ 本页内容一屏放得下、不滚动，所以 `fixed` 就等于"页面底部往上 100" */}
-      <View className='fixed bottom-[100px] left-0 right-0 flex flex-col items-center'>
-        {/* 「客服热线：」和号码拆成两个 Text（不是嵌套）—— 号码单独绑 onClick 当拨号入口，
-            拆开也不会因为换行在冒号和号码之间多出一个空格 */}
-        <View className='flex items-center'>
-          <Text className='text-[12px] leading-[16px] text-black'>客服热线：</Text>
-          <Text
-            className='text-[12px] leading-[16px] text-[#08F]'
-            onClick={() => setSheetVisible(true)}
-          >
-            {HOTLINE}
-          </Text>
+      {SHOW_CONTACT_INFO && (
+        <View className='fixed bottom-[100px] left-0 right-0 flex flex-col items-center'>
+          {/* 「客服热线：」和号码拆成两个 Text（不是嵌套）—— 号码单独绑 onClick 当拨号入口，
+              拆开也不会因为换行在冒号和号码之间多出一个空格 */}
+          <View className='flex items-center'>
+            <Text className='text-[12px] leading-[16px] text-black'>客服热线：</Text>
+            <Text
+              className='text-[12px] leading-[16px] text-[#08F]'
+              onClick={() => setSheetVisible(true)}
+            >
+              {HOTLINE}
+            </Text>
+          </View>
+          <Text className='mt-[20px] text-[12px] leading-[16px] text-black'>发送邮件：{EMAIL}</Text>
         </View>
-        <Text className='mt-[20px] text-[12px] leading-[16px] text-black'>发送邮件：{EMAIL}</Text>
-      </View>
+      )}
 
       {/*
         号码底部抽屉（用户 2026-10-12）：点号码弹出「呼叫 / 复制号码 / 取消」。

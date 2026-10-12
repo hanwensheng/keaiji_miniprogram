@@ -22,11 +22,18 @@
     "miniprogram": {
       "list": [
         {
-          "name": "联系客服",
-          "pathName": "pages-sub/customer-service/index",
+          "name": "pages-sub/add-address/index",
+          "pathName": "pages-sub/add-address/index",
           "query": "",
           "scene": null,
           "launchMode": "default"
+        },
+        {
+          "name": "联系客服",
+          "pathName": "pages-sub/customer-service/index",
+          "query": "",
+          "launchMode": "default",
+          "scene": null
         },
         {
           "name": "pages/mine/index",
