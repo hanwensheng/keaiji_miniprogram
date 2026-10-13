@@ -46,6 +46,10 @@ export default function OrderConfirmNew() {
 
   return (
     <BasePage navTitle='确认订单' bottomBarComponent={bottomBar}>
+      {/* 定制商品提示条（用户 2026-10-13）：宽 100%、高 26、浅红底 `#FFEDE9` + 红字 `#FF2A00` 12px */}
+      <View className='oc-notice'>
+        <Text className='oc-notice-text'>定制商品无质量问题不支持退换，付款后30分钟内可退款。</Text>
+      </View>
       <View className='oc-page'>
         {/* 地址卡：未选 → 「＋ 添加地址」；已选 → 省市区详址 + 收件人 / 电话 + 右箭头 */}
         <View className='oc-card oc-address' onClick={handleAddressClick}>
