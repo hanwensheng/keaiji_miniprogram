@@ -9,6 +9,7 @@ import IconEmpty from '@/assets/svgs/icon_order_default.svg';
 // import IconRight from '@/assets/svgs/icon_right2.svg';
 import { OrderStatus } from '@/api/modules/order';
 import type { MerchantOrder } from '@/api/modules/order';
+import { formatDeliveryPromise } from '@/utils/format';
 import { HIGHLIGHT_STATUSES, STATUS_TEXT_MAP, TABS, useMyOrdersNewLogic } from './index.logic';
 import './index.scss';
 
@@ -302,11 +303,14 @@ export default function MyOrdersNew() {
                       <Text className='mo-shipping-text'>预计2个工作日内发货</Text>
                     </View>
                   )}
-                  {status === OrderStatus.TO_BE_RECEIVED && (
+                  {/* 与 fridgemagnet 的我的订单一致：接口没给预计送达时间时，整行（含「运输中」）都不显示 */}
+                  {status === OrderStatus.TO_BE_RECEIVED && order.deliveryPromiseTime && (
                     <View className='mo-shipping'>
                       <Image className='mo-shipping-icon' src={IconCar} />
                       <Text className='mo-shipping-label'>运输中</Text>
-                      <Text className='mo-shipping-text'>{order.deliveryPromiseTime || ''}</Text>
+                      <Text className='mo-shipping-text'>
+                        {formatDeliveryPromise(order.deliveryPromiseTime)}
+                      </Text>
                       {/* 用户 2026-10-10：「查看物流」入口 + 箭头图标先注释隐藏（要恢复就把这段放开） */}
                       {/* <View
                         className='mo-shipping-link'

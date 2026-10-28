@@ -47,7 +47,7 @@ interface MockOrderInput {
   paidMinutesAgo?: number;
   /** 待发货卡片的「最晚 xx 发货」 */
   deliveryTime?: string;
-  /** 待收货卡片的「运输中 xx」 */
+  /** 待收货卡片的「运输中 xx」：按后端真实形态给时间串（`2026-10-12 24:00:00`），文案由 `formatDeliveryPromise` 拼 */
   deliveryPromiseTime?: string;
 }
 
@@ -161,7 +161,7 @@ export function getMockOrders(): MerchantOrder[] {
       payPrice: 199,
       createdMinutesAgo: 60 * 30,
       paidMinutesAgo: 60 * 29,
-      deliveryPromiseTime: '预计 10月12日 24:00 前送达',
+      deliveryPromiseTime: '2026-10-12 24:00:00',
     }),
     // 全部 / 待收货：第二条
     buildOrder({
@@ -172,7 +172,7 @@ export function getMockOrders(): MerchantOrder[] {
       payPrice: 107.3,
       createdMinutesAgo: 60 * 50,
       paidMinutesAgo: 60 * 49,
-      deliveryPromiseTime: '预计 10月13日 24:00 前送达',
+      deliveryPromiseTime: '2026-10-13 24:00:00',
     }),
     // 全部 / 已完成
     buildOrder({
