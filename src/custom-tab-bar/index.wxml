@@ -1,0 +1,25 @@
+<view class="custom-tab-bar" wx:if="{{!hidden}}">
+  <view class="custom-tab-bar__bar">
+    <view
+      wx:for="{{tabs}}"
+      wx:key="pagePath"
+      class="custom-tab-bar__item"
+      data-index="{{index}}"
+      bindtap="switchTab"
+    >
+      <image
+        class="custom-tab-bar__icon"
+        src="{{selected === index ? item.activeIcon : item.icon}}"
+        mode="aspectFit"
+      />
+      <text
+        class="custom-tab-bar__label {{selected === index ? 'custom-tab-bar__label--active' : ''}}"
+      >{{item.text}}</text>
+    </view>
+
+    <!-- 中间浮起的创作按钮：广播给当前 TabBar 页打开它自己的规格抽屉 -->
+    <view class="custom-tab-bar__add" bindtap="openSpecDrawer">
+      <image class="custom-tab-bar__add-img" src="{{addIcon}}" mode="aspectFit" />
+    </view>
+  </view>
+</view>
