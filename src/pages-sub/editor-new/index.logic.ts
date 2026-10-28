@@ -18,6 +18,8 @@ import {
   IMAGE_STROKE_EXTRA_PX,
   OUTLINE_WIDTH_SCALE,
   STROKE_DEFAULT_COLOR,
+  STROKE_DEFAULT_WIDTH,
+  STROKE_WIDTH_OPTIONS,
   TEXT_DEFAULT_FONT_SIZE,
   TEXT_LINE_HEIGHT,
   TEXT_PLACEHOLDER,
@@ -46,6 +48,8 @@ export {
   IMAGE_STROKE_EXTRA_PX,
   OUTLINE_WIDTH_SCALE,
   STROKE_DEFAULT_COLOR,
+  STROKE_DEFAULT_WIDTH,
+  STROKE_WIDTH_OPTIONS,
   TEXT_DEFAULT_FONT_SIZE,
   TEXT_LINE_HEIGHT,
   TEXT_PLACEHOLDER,
@@ -208,11 +212,6 @@ export const STROKE_COLOR_PRESETS = [
   '#7DCF72',
   '#DDE1FF',
 ];
-
-/** 描边粗细档位（0 = 关闭描边） */
-export const STROKE_WIDTH_OPTIONS = [0, 2, 4, 6, 8, 10];
-
-export const STROKE_DEFAULT_WIDTH = 4;
 
 /** 字重档位（label 给刻度下面显示；weight 写进图层，等真字体接上后作用到渲染） */
 export const TEXT_WEIGHT_OPTIONS: { label: string; weight: number }[] = [

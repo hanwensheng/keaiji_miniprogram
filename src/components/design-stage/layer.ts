@@ -52,11 +52,12 @@ export interface EditorLayer {
    */
   outlineColor?: string;
   /**
-   * 描边粗细（档位表 `STROKE_WIDTH_OPTIONS` / 默认值 `STROKE_DEFAULT_WIDTH` 在页面侧
-   * `pages-sub/editor-new/index.logic.ts`；0 = 关闭）
+   * 描边粗细（档位表 `STROKE_WIDTH_OPTIONS` / 默认值 `STROKE_DEFAULT_WIDTH`；0 = 关闭）
    *
-   * ⚠️ 是"逻辑单位"：渲染时**不乘图层自身的 `transform.scale`**（同 app 口径，放大图层描边不会变粗），
-   * 换算系数见 `OUTLINE_WIDTH_SCALE`
+   * ⚠️ 是"档位值"，**不等于屏幕可见宽度**：图片描边可见宽度 = 档位值（`getImageOutlineWidth`），
+   * 文字描边被压到 0~2px 内平分（`getTextOutlineWidth`）。
+   * ⚠️ 是"逻辑单位"：渲染时**不乘图层自身的 `transform.scale`**（同 app 口径，放大图层描边不会变粗）；
+   * 图片的换算系数见 `OUTLINE_WIDTH_SCALE`（文字不乘它，走 `getTextOutlineWidth`）
    */
   outlineWidth?: number;
   /** 基准尺寸：`transform.scale = 1` 时占的宽高（虚线框、缩略图、铺满换算都用它）
@@ -85,6 +86,14 @@ export const TEXT_PLACEHOLDER = '点击编辑文字';
 
 /* ---------------- 描边渲染口径 ---------------- */
 
+/** 描边粗细档位（0 = 关闭描边）—— 弹层刻度与图层字段 `outlineWidth` 用的都是这套**档位值** */
+export const STROKE_WIDTH_OPTIONS = [0, 2, 4, 6, 8, 10];
+
+export const STROKE_DEFAULT_WIDTH = 4;
+
+/** 档位表的最大档位值（当前 = 10）：文字描边按它把档位等比压到 `TEXT_STROKE_MAX_PX` 内 */
+const STROKE_WIDTH_MAX = Math.max(...STROKE_WIDTH_OPTIONS);
+
 export const STROKE_DEFAULT_COLOR = '#FFFFFF';
 /**
  * 描边宽度的 px 换算系数（⚠️ 写进样式的值**不要乘图层自身的 `transform.scale`**）
@@ -101,16 +110,24 @@ export const OUTLINE_WIDTH_SCALE = 1;
  * 文字描边的"可见宽度补偿系数"：**×2**
  *
  * `-webkit-text-stroke` 是**跨着字形轮廓**画的（内侧一半 + 外侧一半），而填充层会盖住内侧那一半
- * —— 所以屏幕上看得到的只有 `w / 2`。乘 2 之后"看得见的宽度"才等于 `outlineWidth`，
- * 和图片的外描边同口径。（同 app 抠图描边：`strokeWidth = (outlineWidth * 2) / scale`，
+ * —— 所以屏幕上看得到的只有 `w / 2`。乘 2 之后"看得见的宽度"才等于 `getTextOutlineWidth` 的值。
+ * （同 app 抠图描边：`strokeWidth = (outlineWidth * 2) / scale`，
  * 注释原文"原图盖住内侧一半，故画两倍"。）
  */
 export const TEXT_STROKE_WIDTH_SCALE = 2;
 /**
- * 文字描边的"可见宽度基准"（px）：**当前为 0 —— 可见宽度严格等于 `outlineWidth`**
+ * 文字描边"可见宽度"的上限（px）：**2**
  *
- * 2026-10-08 用户要求「屏幕上量的就是档位值 0/2/4/6/8/10、不要额外垫基准」，故归零
- * （历史：2026-09-30 曾取 1，让最细档更明显。要整体加减文字描边仍只调这个数。）
+ * 2026-10-28 用户要求：「文字描边用 0/2/4/6/8/10 这几档太粗了，文字最大只能是 2px，
+ * 这几档在 2px 里平分」→ 可见宽度 = 档位值 / 最大档位 × 2 = 0 / 0.4 / 0.8 / 1.2 / 1.6 / 2。
+ * **只影响文字**（图片描边仍 = 档位值，见 `getImageOutlineWidth`），弹层刻度照旧是 0~10 档位值。
+ */
+export const TEXT_STROKE_MAX_PX = 2;
+/**
+ * 文字描边的"可见宽度基准"（px）：**当前为 0**
+ *
+ * 2026-10-08 用户要求「不要额外垫基准」，故归零；2026-10-28 起档位先压到 `TEXT_STROKE_MAX_PX`，
+ * 基准仍只在 `outlineWidth > 0` 时生效。要整体加减文字描边仍只调这个数。
  */
 export const TEXT_STROKE_EXTRA_PX = 0;
 /**
@@ -131,4 +148,16 @@ export const IMAGE_STROKE_EXTRA_PX = 0;
 export function getImageOutlineWidth(layer: EditorLayer) {
   const ow = layer.outlineWidth ?? 0;
   return ow > 0 ? ow * OUTLINE_WIDTH_SCALE + IMAGE_STROKE_EXTRA_PX : 0;
+}
+/**
+ * 文字图层的**可见描边宽度**（px）= 档位值等比压到 `TEXT_STROKE_MAX_PX` 内 + 基准（当前 0）
+ *
+ * 档位 0/2/4/6/8/10 → 可见 0 / 0.4 / 0.8 / 1.2 / 1.6 / 2（2026-10-28：档位值对文字太粗）。
+ * 写进 `-webkit-text-stroke-width` 时还要再 × `TEXT_STROKE_WIDTH_SCALE`（内侧一半会被填充层盖住）。
+ * ⚠️ `0` = 关闭描边，必须真的是 0。
+ */
+export function getTextOutlineWidth(layer: EditorLayer) {
+  const ow = layer.outlineWidth ?? 0;
+  if (ow <= 0) return 0;
+  return (ow / STROKE_WIDTH_MAX) * TEXT_STROKE_MAX_PX + TEXT_STROKE_EXTRA_PX;
 }

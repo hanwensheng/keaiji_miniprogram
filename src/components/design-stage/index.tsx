@@ -2,13 +2,12 @@ import { Fragment, type ReactNode } from 'react';
 import { Image, Text, View } from '@tarojs/components';
 import {
   type EditorLayer,
-  OUTLINE_WIDTH_SCALE,
   STROKE_DEFAULT_COLOR,
   TEXT_DEFAULT_FONT_SIZE,
   TEXT_PLACEHOLDER,
-  TEXT_STROKE_EXTRA_PX,
   TEXT_STROKE_WIDTH_SCALE,
   getImageOutlineWidth,
+  getTextOutlineWidth,
 } from './layer';
 import './index.scss';
 
@@ -154,17 +153,14 @@ function DesignLayer({
      *
      * ⚠️ 为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认**，
      * 单层时整个字会被描边色糊掉（实测）。两层方案任何渲染器都对。
-     * 宽度：`outlineWidth + TEXT_STROKE_EXTRA_PX` 是**可见宽度**（基准当前为 0，即可见宽度 = 档位值），
-     * 再 × `TEXT_STROKE_WIDTH_SCALE` = 2 —— text-stroke 跨着字形轮廓画、内侧一半会被填充层盖住，
-     * 所以写进样式的值要翻倍。
+     * 宽度：可见宽度统一由 `getTextOutlineWidth` 算（**文字档位 0/2/4/6/8/10 被压到 0~2px 内平分**，
+     * 2026-10-28 用户要求；图片描边不受影响，仍 = 档位值），再 × `TEXT_STROKE_WIDTH_SCALE` = 2
+     * —— text-stroke 跨着字形轮廓画、内侧一半会被填充层盖住，所以写进样式的值要翻倍。
      * ⚠️ **占位文案（还没输入内容时的「点击编辑文字」）和真文字一模一样地渲染**（用户 2026-10-08）：
      * 吃图层自己的颜色、也照常描边 —— 它是"这段文字还没写内容"时的样子，不是灰色提示文案。
      */
-    // ⚠️ 基准只在"开着描边"（`ow > 0`）时垫 —— 0 档 = 关闭必须真的是 0，
-    // 否则 `(0 + 基准) × 2` 会在关闭时也画出描边来（上一版就是这个 bug）
-    const ow = layer.outlineWidth ?? 0;
-    const strokeCss =
-      ow <= 0 ? 0 : (ow * OUTLINE_WIDTH_SCALE + TEXT_STROKE_EXTRA_PX) * TEXT_STROKE_WIDTH_SCALE;
+    // 0 档 = 关闭必须真的是 0（getTextOutlineWidth 内部已保证，返回 0 时下面两层都不画描边）
+    const strokeCss = getTextOutlineWidth(layer) * TEXT_STROKE_WIDTH_SCALE;
     const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
     const fontSize = `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`;
     /** 真正渲染的文案：还没输入内容时用占位 —— **两层都用它**（占位一样要描边） */
