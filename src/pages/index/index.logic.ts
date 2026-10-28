@@ -94,7 +94,10 @@ export function useIndexLogic() {
     Taro.showToast({ title: '360° 预览开发中', icon: 'none' });
   };
 
-  /** 抽屉「去制作」回调：关抽屉 → 进编辑页（带机型 + 磁吸，与「我的」页同一套，见 utils/editor） */
+  /**
+   * 抽屉「去制作」回调：关抽屉 → 进编辑页（带机型 + 磁吸，与「我的」页同一套，见 utils/editor）
+   * 未登录时抽屉里已经走完微信手机号授权，回调到这里说明登录态 OK
+   */
   const handleConfirm = (selection: SpecSelection) => {
     closeSpecDrawer();
     navigateToEditor(selection);

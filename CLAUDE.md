@@ -878,7 +878,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 - ⚠️ **从草稿箱进编辑页不自动调起相册**（用户 2026-10-09）：`editor-new/index.logic.ts` 那个 `useReady` 的「进页面直接开相册」只在**没有 `draftId`**（从抽屉「去制作」进来）时执行 —— 草稿里本来就有图层。
 - **草稿按账号隔离**（用户 2026-10-09："加个用户标识不就行了吗"）：每条草稿带 `userId`（= `userInfo.pkId` 的字符串）；`readDesignDrafts()` 只返回「自己的 + 无主的」。因此**退出登录不再清草稿**（`store` 的 `logout` 里那一行已去掉）：草稿还在本地，但不是"当前账号"的了 —— 换账号进来是空列表，同一账号再登录又都回来。
-  - 「无主草稿」（`userId: ''`）**只存在于开发阶段**：现在登录拦截关着（`ENABLE_LOGIN_GUARD = false`）才可能没登录就存草稿。正式接上登录后**编辑页本身要求登录**（用户 2026-10-09："正式接入登录接口的时候只有登录才能进去编辑页保留草稿"；链路见 `utils/editor.ts` 那条 TODO：手机号授权 → `setToken`），草稿必然带账号，这条分支走不到。
+  - 「无主草稿」（`userId: ''`）**只存在于开发阶段**：现在进编辑页必经抽屉的手机号授权（2026-10-28，见第 24 节），草稿必然带账号，这条分支走不到（保留判定只为兼容早先存的本地草稿）。
   - ⚠️ 写回（`saveDesignDraft` / `removeDesignDraft`）必须基于 `readRawDrafts()`（**不做账号过滤**）—— 只按当前账号读再写回会把别人的草稿抹掉。
   - 首页草稿角标走同一个 `readDesignDrafts()`，天然跟着账号走。
 - **编辑页返回拦截**：`BasePage` 的 `onNavLeftClick`（传了它就**不再走默认的 `navigateBack`**，见 `base-nav-bar` 的 `handleLeftClick`）→ **有图层**弹退出弹层（`editor-new/components/exit-popup/`，样式照搬老编辑页 `.exit-popup*`：全屏遮罩 + 导航栏下方 220 宽一列 3 项）：「保存草稿并退出」= 白底黑字、「直接退出」/「取消」= `#1c1c1e` 底白字，**点遮罩 = 取消**；**空画布直接返回**（判据 `hasAnyLayers` = 背景 / 前景**任一**场景有图层，不是当前场景那一个）。
@@ -971,20 +971,20 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 > 用户 2026-10-12 给了设计图（头像 + 昵称 + ID → 「我的订单」卡片 + 功能卡片 + 退出登录），原话："这是我的页面的设计图，逻辑参考旧项目的我的页面"（旧项目 = `fridgemagnet_new/src/pages/mine`）。9 个图标（`icon_avatar` / `icon_more_right` / `icon_daizhif` / `icon_daifah` / `icon_daishouh` / `icon_yiwancheng` / `icon_quxiao` / `icon_customer_service` / `icon_addres`）**项目里本来就有、和设计图给的一致**，没有新增资源。
 
 - **尺寸是量图得来的**：设计图图形宽 511 ↔ 设计宽 375 → **缩放 ≈ 1.27**（校验：导航标题「我的」2 字 ↔ 43px → 17.7pt ≈ `BaseNavBar` 默认的 18px ✓；头像圆 82px ↔ 64pt = `icon_avatar.svg` 的原尺寸 ✓）。改成**独立 `index.scss` + 语义类名**（原来是 Tailwind 内联类，尺寸多了不好读）。
-- **头部**：`BasePage navTitle='我的' navShowBack={false}`；头像 **64×64** 圆形（`userInfo.userImg` 回退 `icon_avatar.svg`，黄圈 + 人形画在 svg 里）、距导航栏底 **23**；昵称 18px/600/`#000`（距头像 12）；ID 行 12px/`rgba(0,0,0,.4)`（距昵称 6）。
-  - ⚠️ **ID 文案只拼得出一半**：设计图是 `id2728602_9931108`，我们 `userInfo` 只有 `pkId` → 现在显示 `id{pkId}`，下划线后面那段等后端字段。
+- **头部**：`BasePage navTitle='我的' navShowBack={false}`；头像 **64×64** 圆形（**固定用 `icon_avatar.svg`，不取接口 `userImg`** —— 2026-10-28 用户要求；后端给的是 `/app/user_img/logo.png` 这种相对路径，小程序加载不出来）、距导航栏底 **23**；昵称 18px/600/`#000`（距头像 12）；ID 行 12px/`rgba(0,0,0,.4)`（距昵称 6）。
+  - **ID 就一段** = `id{pkId}`（用户 2026-10-28："Id 这里只有这个不会有下划线后面的字段"）。⚠️ `pkId` 后端下发的是**字符串**（19 位雪花，如 `"372906277090131969"`，声明成 `number` 会丢精度）。
 - **「我的订单」卡片**（`margin: 35px 20px 0` —— 35 是量出来的、比卡片之间那 16 大；`padding: 12`、圆角 16）：标题行 `我的订单` 14px/600 + 右侧 `全部` 14px `rgba(0,0,0,.5)` + `icon_more_right` 16px；下面 **5 个状态入口等分一行**：待支付 / 待发货 / 待收货 / 已完成 / 取消（图标 24px、文案 12px `#4d4d4d`、距图标 6）。
   - **点状态入口 = 打开订单列表并直接选中对应 tab**（`/pages-sub/my-orders-new/index?tab=<key>`）——为此给 `my-orders-new` 的 `activeTab` 初值加了读 `router.params.tab`（认不出就回「全部」）。⚠️ 注意两处文案不一致是**故意的**：这里按设计图叫「待支付」，列表页 tab 叫「待付款」；「取消」对应列表页的「交易取消」tab（`key: 'canceled'`）。
 - **功能卡片**（`margin: 16px 20px 0`）：两行 `地址管理` / `联系客服`，**行高 60**、左内边距 12、右内边距 16；左侧 **36 的浅黄圆**（`#FFFAE8`）+ 里面 **20px** 的图标（`icon_addres` / `icon_customer_service` 是 20 viewBox、**只有描边/图形、没有底圆**，底圆是页面画的）；文案 12px `#000` 距图标 8；右侧 `icon_more_right` 16px 靠右。
   - 行间分割线用 `.mine-fn-row + .mine-fn-row::before` 画：`#F5F5F5`、高 1、**左缩进 56**（= 12 内边距 + 36 图标 + 8 间距，正好和文字左对齐）、右边不留空。
 - **退出登录**：`fixed bottom: 137px`（12px / `#F24623`）—— 137 是算出来的：`custom-tab-bar` 总高 84（含安全区让位）+ 设计图里"距 TabBar 顶 79" = 163 中心距屏底，减自身高 52 的一半 → 137。⚠️ **改 TabBar 高度时这里要跟着算**。
+  - **流程（用户 2026-10-28）**：点它弹 `Taro.showModal` 二次确认（`content: '确定要退出登录吗？'`）→ 确认后调 **`userApi.logOut()`（`GET /logOut`，用户 2026-10-28 确认是 GET）** → 再 `logout()` 清本地登录态 → `switchTab` 回首页。⚠️ **接口失败也照常清本地**（`catch` 里不管），否则用户会卡在退不出去的状态。
 - **未登录态**：设计图只给了登录态，沿用原来的「欢迎体验刻爱记 / 立即登录」（`openType='getPhoneNumber'`）那套，只换了类名；卡片照样渲染，点入口会提示「请先登录」（口径同旧项目）。
 - **入口相关**：`pages/mine` 就是 TabBar 第二项（`useTabBar(1)`）；「我的订单」的 3 个入口（卡片右上「全部」、状态格子、原来那个 `handleMenuClick('order')`）都指向 `pages-sub/my-orders-new/index`。
 
-- ⚠️ **两个临时开关都在 `pages/mine/index.logic.ts` 顶部**（2026-10-12，都是为"接口/登录还没通时先看页面"加的）：
-  - `MOCK_LOGGED_IN`（当前 `false`）：改 `true` = 不看 token 一律按「已登录」渲染，昵称 / ID 用设计图那套假数据（头像走默认 `icon_avatar`）——用户当时就是要看登录态长什么样。
-  - `SKIP_LOGIN_CHECK`（当前 `true`）：用户 2026-10-12："我的页面 请先登录 拦截判断先关闭" → 未登录也放行所有入口。**两处入口（订单状态格子 / 功能行 + 卡片右上「全部」）统一走 `ensureLoggedIn()`**，改这一个常量就能恢复拦截。
-  - ⚠️ 接口层那条 401「请先登录」在 `src/api/request.ts`（全局，**没动**）—— 现在订单/详情走本地假数据不发请求所以碰不到；以后关掉 mock 而未登录时，进订单页仍可能被它弹一次。
+- ✅ **登录拦截已全部恢复（2026-10-28，登录接口测通）**：2026-10-12 那两个临时开关（`MOCK_LOGGED_IN` / `SKIP_LOGIN_CHECK`）**已删除**，`isLoggedIn` 回到 `!!token`、昵称/ID 直接取 `userInfo`；两处入口（订单状态格子 / 功能行 + 卡片右上「全部」）仍统一走 `ensureLoggedIn()` → 未登录提示「请先登录」。
+  - 接口层 `src/api/request.ts` 的 `ENABLE_LOGIN_GUARD` 也已改回 `true`（401 / `UNAUTHORIZED` → 清登录态 + 弹「登录已过期」+ 跳「我的」；`3005` → 清登录态 + 提示「请先登录」+ 跳「我的」）。
+  - 进编辑页也要登录，但**不在入口弹提示**（用户 2026-10-28："未登录打开抽屉的时候直接弹让他登录那个弹窗，然后登录完继续跳转不打断他的流程，老项目就是这么写的"）—— 见第 4 节「抽屉未登录 = 手机号授权按钮」那条。`utils/editor.ts` 的 `navigateToEditor()` **不再做登录判断**。
 
 ## 21. 联系客服页（`pages-sub/customer-service`，2026-10-12 加底部联系方式）
 
@@ -1030,9 +1030,17 @@ box-shadow:
 | --- | --- | --- | --- |
 | `USE_MOCK_ORDERS` | `src/mocks/orders.ts` | `true` | 订单列表 / 详情的假数据（含假物流轨迹），操作按钮也走本地假成功 |
 | `USE_MOCK_ADDRESS` | `src/mocks/address.ts` | `true` | **只短路地址列表读取**（`addressApi.findAllBySearch`）；删除 / 设为默认 / 选择仍走真实接口 |
-| `MOCK_LOGGED_IN` | `src/pages/mine/index.logic.ts` | `false` | 改 `true` = 不看 token 一律按「已登录」渲染（假昵称 / ID），用来看登录态样式 |
-| `SKIP_LOGIN_CHECK` | `src/pages/mine/index.logic.ts` | `true` | 关掉「我的」页的「请先登录」拦截，未登录也能点进各入口 |
+| `ENABLE_LOGIN_GUARD` | `src/api/request.ts` | `true` | 401 / `UNAUTHORIZED` / `3005` 是否清登录态并跳「我的」页（已恢复拦截） |
 | `SHOW_CONTACT_INFO` | `src/pages-sub/customer-service/index.tsx` | `false` | 客服页底部两行联系方式（客服热线 / 发送邮件）的显隐 |
 
 - ⚠️ 标 `boolean` 类型是为了让 TS 不把"死分支"判成 unreachable（`const X = true` 会被窄化成字面量）—— 新建同类开关照做。
-- ⚠️ 接口层的 401「请先登录」在 `src/api/request.ts`（全局，没动）。
+- ✅ **登录相关的临时开关已全部恢复（2026-10-28 登录接口测通）**：`ENABLE_LOGIN_GUARD`（`src/api/request.ts`）已改回 `true`，`pages/mine/index.logic.ts` 的 `MOCK_LOGGED_IN` / `SKIP_LOGIN_CHECK` **已删除**。
+
+## 24. 登录 / 退出登录（2026-10-28 接口测通）
+
+- **登录唯一实现** = `src/utils/login.ts` 的 **`loginByPhoneCode(phoneCode)`**：`Taro.login()` 拿 code + 按钮回调里的 `phoneCode` → `userApi.miniProgramLogin` → 写 storage（`token` / `userInfo`）+ store，返回 `true` 表示成功。两个入口共用它，别再各写一份。
+- **入口 1｜规格抽屉（首页 + 我的）未登录时「去制作」= 微信手机号授权按钮**（`components/spec-drawer/index.tsx`）：footer 按 `isLoggedIn` 切换 —— 登录态是 `View`，未登录态是 `<Button openType='getPhoneNumber' onGetPhoneNumber={handleLogin}>`；授权成功 → **接着走 `handleSubmit()`**（关抽屉 + 进编辑页），不打断用户选规格的流程。⚠️ 这是用户 2026-10-28 指定的口径（"老项目就是这么写的"，参考 `fridgemagnet_new/components/spec-select-popup`）；**不要**改成 toast「请先登录」或跳「我的」页。按钮外观靠 `.spec-drawer-submit-btn` 抹掉小程序 button 原生样式（含 `::after` 描边）。
+- **入口 2｜我的页未登录态「立即登录」**（`pages/mine`）同样走 `loginByPhoneCode`。
+- **进编辑页不再单独做登录判断**：`utils/editor.ts` 的 `navigateToEditor()` 直接跳转（登录在抽屉里已经完成）。
+- **退出登录**：`pages/mine` 二次确认「确定要退出登录吗？」→ `userApi.logOut()`（**`GET /logOut`**，静默）→ `store.logout()` 清本地 → 回首页；接口失败也照常清本地。
+- **接口层**：`ENABLE_LOGIN_GUARD = true`（第 23 节），401 / `UNAUTHORIZED` → 清登录态 + 「登录已过期」+ 跳「我的」；`3005` → 清登录态 + 「请先登录」+ 跳「我的」。

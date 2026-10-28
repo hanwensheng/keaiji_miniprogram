@@ -381,7 +381,7 @@ export function useEditorLogic() {
       }
       Taro.showToast({ title: '已复制', icon: 'none' });
     } else if (id === 'new') {
-      // TODO: 编辑器的「新建一个」等按机型 + 磁吸重做后再接（规格抽屉目前只有首页在用）
+      // 「新建一个」不会再做（用户 2026-10-28）：规格只在首页 / 我的的抽屉里选一次，选完不可改
       Taro.showToast({ title: '新建规格开发中', icon: 'none' });
     } else if (id === 'delete') {
       if (activeItem && specList.length > 1) {

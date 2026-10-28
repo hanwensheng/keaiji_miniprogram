@@ -8,8 +8,10 @@ export const EDITOR_PAGE_PATH = '/pages-sub/editor-new/index';
  * 抽屉「去制作」→ 进入编辑页，把选中的机型 + 磁吸带过去
  * （首页与「我的」页的抽屉是同一个组件、同一个行为，都走这里）
  *
- * TODO: 未登录时先走微信手机号授权（按钮换 openType='getPhoneNumber'：Taro.login 拿 code +
- *       phoneCode 调 userApi.miniProgramLogin，成功后 setToken/setUserInfo 再继续）
+ * 登录在抽屉里就解决了：未登录时抽屉的「去制作」是微信手机号授权按钮，
+ * 授权成功后才会回调 `onConfirm` 走到这里（`utils/login.ts` 的 `loginByPhoneCode`）——
+ * 所以这里不再做登录判断、也不弹「请先登录」打断流程。
+ *
  * 进编辑页会**直接调起相册**（`editor-new/index.logic.ts` 的 `useReady`）；从草稿箱进来时不调。
  */
 export function navigateToEditor(selection: SpecSelection) {

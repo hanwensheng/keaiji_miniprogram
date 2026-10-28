@@ -5,22 +5,21 @@ import { ApiResponse, RequestConfig, ErrorCode, HTTP_MESSAGES } from './common';
 const BASE_URL =
   process.env.NODE_ENV === 'production'
     ? 'https://api.zhongjiatong.vip/api'
-    : 'http://8.141.81.252:7098';
+    : 'http://192.168.110.85:8080/keaiji_app_bg';
+// : 'http://8.141.81.252:7098';
 // 'https://api.zhongjiatong.vip/api';
 
 /** 请求超时时间 (ms) */
 const TIMEOUT = 10000;
 
 /**
- * ⚠️ **登录拦截开关（临时关闭）**
+ * **登录拦截开关**（2026-10-28 登录接口已通，恢复拦截）
  *
- * 用户 2026-10-09："登录判断先注释，跟抽屉的一样，我现在没办法登录" —— 置 `false` 后，
- * HTTP 401 / 业务码 `UNAUTHORIZED` / 无登录凭证（`3005`）**只 reject，不弹提示、也不跳「我的」页**，
- * 方便未登录状态下调页面（拿不到数据的页面自己兜底，别被强制跳走）。
- *
- * 登录接上后（`spec-drawer` / `utils/editor.ts` 里那条 TODO：手机号授权 → `setToken`）改回 `true`。
+ * `true`：HTTP 401 / 业务码 `UNAUTHORIZED` 会 `logout()` + 弹「登录已过期」+ 跳「我的」页；
+ * 无登录凭证（`3005`）会清登录态 + 提示「请先登录」+ 跳「我的」页。
+ * （2026-10-09 ~ 10-28 因登录没通临时置 `false`，那时只 reject、不弹不跳。）
  */
-const ENABLE_LOGIN_GUARD = false;
+const ENABLE_LOGIN_GUARD = true;
 
 /** 当前并发请求数 */
 let requestCount = 0;
@@ -301,7 +300,7 @@ export async function request<T = any>(config: RequestConfig): Promise<T> {
     if (statusCode < 200 || statusCode >= 300) {
       const msg = HTTP_MESSAGES[statusCode] || `请求错误 (${statusCode})`;
       if (statusCode === 401) {
-        // 登录拦截临时关掉（见 `ENABLE_LOGIN_GUARD`）：只 reject，不弹窗、不跳页
+        // 登录拦截（见 `ENABLE_LOGIN_GUARD`）
         if (ENABLE_LOGIN_GUARD) handleUnauthorized();
         return Promise.reject({ code: ErrorCode.UNAUTHORIZED, message: msg });
       }
@@ -313,7 +312,7 @@ export async function request<T = any>(config: RequestConfig): Promise<T> {
     const apiRes = resData as ApiResponse<T>;
     if (!apiRes.status) {
       if (apiRes.code === '3005') {
-        // 无登录凭证：登录拦截临时关掉（见 `ENABLE_LOGIN_GUARD`）—— 不清本地状态、不弹提示、不跳页
+        // 无登录凭证：清登录态 + 提示 + 跳「我的」页（见 `ENABLE_LOGIN_GUARD`）
         if (ENABLE_LOGIN_GUARD) {
           import('@/store').then(({ useAppStore }) => {
             const { logout } = useAppStore.getState();

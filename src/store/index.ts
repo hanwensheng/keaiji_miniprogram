@@ -5,7 +5,8 @@ export interface UserInfo {
   accountType: number;
   douyinOpenId: string;
   gmtCreate: string;
-  pkId: number;
+  /** 后端返回的是**字符串**（19 位雪花 ID，转 number 会丢精度） */
+  pkId: string;
   refreshToken: string;
   status: number;
   token: string;

@@ -46,7 +46,6 @@ export default function MinePage() {
     isLoggedIn,
     displayName,
     userIdText,
-    userInfo,
     handleMenuClick,
     handleOrderEntry,
     handleLogin,
@@ -60,7 +59,8 @@ export default function MinePage() {
     <BasePage navTitle='我的' navShowBack={false}>
       {isLoggedIn ? (
         <View className='mine-user'>
-          <Image className='mine-avatar' src={userInfo?.userImg || AvatarIcon} mode='aspectFill' />
+          {/* 头像固定用默认图，不取接口的 `userImg`（后端返回的是 `/app/user_img/logo.png` 这种相对路径，小程序直接加载不出来） */}
+          <Image className='mine-avatar' src={AvatarIcon} mode='aspectFill' />
           <Text className='mine-name'>{displayName}</Text>
           {!!userIdText && <Text className='mine-id'>{userIdText}</Text>}
         </View>

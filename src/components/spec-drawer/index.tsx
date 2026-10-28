@@ -1,6 +1,9 @@
-import { View, Text, Image, ScrollView } from '@tarojs/components';
+import { View, Text, Image, ScrollView, Button } from '@tarojs/components';
 import { Popup } from '@nutui/nutui-react-taro';
+import Taro from '@tarojs/taro';
 import { useEffect, useMemo, useState } from 'react';
+import { useAppStore } from '@/store';
+import { loginByPhoneCode } from '@/utils/login';
 import CloseIcon from '@/assets/svgs/icon_popup_close.svg';
 import IconYellowRadio from '@/assets/svgs/icon_yellow_radio.svg';
 import IconRing from '@/assets/svgs/icon_ring.svg';
@@ -37,6 +40,9 @@ const DEFAULT_BRAND_ID = PHONE_BRANDS[0].id;
  * - 本机机型缺货或识别不出时：不选中任何机型、顶部提示、底部按钮置灰不可用
  */
 export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerProps) {
+  /** 未登录时「去制作」变成微信手机号授权按钮，登录成功再继续（口径同老项目 `spec-select-popup`） */
+  const isLoggedIn = !!useAppStore((s) => s.token);
+
   /** 本机机型命中的品牌 + 机型（仅在有货时才用于默认选中、置顶、标注「当前机型」） */
   const [device] = useState(() => {
     const matched = findDeviceModel(getDeviceModelName());
@@ -73,8 +79,6 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
   const selectedPrice = MAGNET_OPTIONS.find((item) => item.value === magnet)?.price ?? 0;
 
   const handleSubmit = () => {
-    // TODO: 未登录时先走微信手机号授权（按钮换 openType='getPhoneNumber'：Taro.login 拿 code +
-    //       phoneCode 调 userApi.miniProgramLogin，成功后 setToken/setUserInfo 再继续）
     if (!canSubmit) return;
     const model = brands
       .find((brand) => brand.id === activeBrandId)
@@ -89,6 +93,31 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
       magnet,
     });
   };
+
+  /**
+   * 未登录时点「去制作」= 微信手机号授权（原生弹窗）：
+   * 授权成功 → 登录态写入 store → **接着走 handleSubmit**，用户的选规格流程不被打断。
+   */
+  const handleLogin = async (e: any) => {
+    if (process.env.TARO_ENV !== 'weapp') {
+      Taro.showToast({ title: '请使用微信小程序登录', icon: 'none' });
+      return;
+    }
+    if (e.detail.errMsg !== 'getPhoneNumber:ok') {
+      Taro.showToast({ title: '您已拒绝授权', icon: 'none' });
+      return;
+    }
+    if (!canSubmit) return;
+    if (await loginByPhoneCode(e.detail.code)) handleSubmit();
+  };
+
+  /** 「去制作」按钮内容：登录态是 `View`、未登录态是授权 `Button`，两态外观与文案一致 */
+  const submitContent = (
+    <>
+      <Text className='spec-drawer-submit-price'>¥ {selectedPrice.toFixed(2)}</Text>
+      <Text className='spec-drawer-submit-text'>去制作</Text>
+    </>
+  );
 
   return (
     <>
@@ -238,15 +267,24 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
           </View>
         </View>
 
-        {/* 去制作：未选中机型时置灰不可用 */}
+        {/* 去制作：未选中机型时置灰不可用；未登录时换成微信手机号授权按钮，登录成功直接继续 */}
         <View className='spec-drawer-footer'>
-          <View
-            className={`spec-drawer-submit${canSubmit ? '' : ' spec-drawer-submit-disabled'}`}
-            onClick={handleSubmit}
-          >
-            <Text className='spec-drawer-submit-price'>¥ {selectedPrice.toFixed(2)}</Text>
-            <Text className='spec-drawer-submit-text'>去制作</Text>
-          </View>
+          {isLoggedIn ? (
+            <View
+              className={`spec-drawer-submit${canSubmit ? '' : ' spec-drawer-submit-disabled'}`}
+              onClick={handleSubmit}
+            >
+              {submitContent}
+            </View>
+          ) : (
+            <Button
+              className={`spec-drawer-submit spec-drawer-submit-btn${canSubmit ? '' : ' spec-drawer-submit-disabled'}`}
+              openType={canSubmit ? 'getPhoneNumber' : undefined}
+              onGetPhoneNumber={handleLogin}
+            >
+              {submitContent}
+            </Button>
+          )}
         </View>
       </Popup>
     </>

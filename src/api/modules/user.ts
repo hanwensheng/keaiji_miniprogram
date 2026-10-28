@@ -15,7 +15,8 @@ export interface LoginResult {
   accountType: number;
   douyinOpenId: string;
   gmtCreate: string;
-  pkId: number;
+  /** 后端返回的是**字符串**（19 位雪花 ID，转 number 会丢精度） */
+  pkId: string;
   refreshToken: string;
   status: number;
   token: string;
@@ -33,6 +34,17 @@ export const userApi = {
       method: 'POST',
       data: `loginCode=${params.loginCode}&phoneCode=${params.phoneCode}`,
       header: { 'content-type': 'application/x-www-form-urlencoded' },
+    });
+  },
+
+  /** 退出登录（GET） */
+  logOut() {
+    return request<null>({
+      url: '/logOut',
+      method: 'GET',
+      // 退出登录自己会清本地登录态、失败也不该弹"请先登录"，所以静默
+      showLoading: false,
+      showError: false,
     });
   },
 

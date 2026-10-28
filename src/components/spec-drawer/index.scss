@@ -404,6 +404,19 @@
   box-shadow: none;
 }
 
+/* 未登录时「去制作」是微信手机号授权按钮（`<Button openType='getPhoneNumber'>`）：
+   把小程序 button 的原生样式（灰底、内边距、行高、`::after` 描边）全部抹掉，外观与上面的 View 完全一致 */
+.spec-drawer-submit-btn {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  line-height: normal;
+
+  &::after {
+    border: none;
+  }
+}
+
 /* 价格 + 文案并排，样式先跟文案一致，要区分大小/粗细改这两条即可 */
 .spec-drawer-submit-price {
   margin-right: 6px;
