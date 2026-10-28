@@ -3,7 +3,7 @@
  * 设计稿基准：375px（小程序端 px 自动转 rpx）
  */
 
-// 自定义 TabBar 白底栏总高度，需与 components/custom-tab-bar/index.scss 的 $bar-height 保持一致
+// 自定义 TabBar 白底栏总高度，需与 src/custom-tab-bar/index.wxss 的 .custom-tab-bar__bar height 保持一致
 $tabbar-height: 84px;
 // 底部操作行与 TabBar 之间的间距
 $bottom-gap: 35px;
