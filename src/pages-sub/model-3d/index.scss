@@ -1,0 +1,60 @@
+/* 360° 全屏 3D 预览：整页黑底、舞台铺满（页面用原生导航栏，可见区高度就是 100vh） */
+.model-3d-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  background-color: #000000;
+}
+
+.model-3d-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #000000;
+}
+
+/* 超采样外壳：自己按 2 倍尺寸铺开，再被内联 transform 缩回 1 倍，等于给 3D 场景更高的渲染分辨率 */
+.model-3d-supersample {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* 加载中：屏幕中央一个小白圈（模型就绪前的空档） */
+.model-3d-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 10;
+  transform: translate(-50%, -50%);
+}
+
+.model-3d-loading-ring {
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  /* 3px：用户 2026-10-29「loading 稍微粗一点」（原 2px 太细） */
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: model-3d-spin 0.8s linear infinite;
+}
+
+@keyframes model-3d-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.model-3d-tip {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+}

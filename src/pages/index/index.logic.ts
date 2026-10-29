@@ -1,16 +1,13 @@
 import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
 import { useState, useEffect, useCallback } from 'react';
-import HomeSwipeImg from '@/assets/images/home_swipe_img.png';
 import ShareBg from '@/assets/images/share_bg.png';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
+import { productApi } from '@/api/modules/product';
 import { useSpecDrawer } from '@/hooks/useSpecDrawer';
 import { readDesignDrafts, saveDesignDraft } from '@/utils/design-draft';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { clearWorkingDesign, readPendingWorkingDesign } from '@/utils/design-working';
 import { navigateToEditor, navigateToResumeEditor } from '@/utils/editor';
-
-/** 效果预览轮播图（占位：待接口下发真实预览图后替换，数量决定指示器圆点数） */
-const PREVIEW_IMAGES: string[] = Array.from({ length: 5 }, () => HomeSwipeImg);
 
 /**
  * 首页逻辑
@@ -24,6 +21,8 @@ export function useIndexLogic() {
   const { specDrawerVisible, closeSpecDrawer } = useSpecDrawer(0);
   // 预览轮播当前索引
   const [previewIndex, setPreviewIndex] = useState(0);
+  /** 轮播图（**完全由接口下发**，没有本地占位图） */
+  const [previewImages, setPreviewImages] = useState<string[]>([]);
   /** 「意外退出」待处理的那份设计（非空 = 弹弹窗） */
   const [resumeDesign, setResumeDesign] = useState<DesignPreviewData | null>(null);
 
@@ -35,6 +34,27 @@ export function useIndexLogic() {
   useEffect(() => {
     checkDrafts();
   }, [checkDrafts]);
+
+  /**
+   * 轮播图数据：`/v1/bizPrintEffect/findAllBySearch` → **取 `data[0].imgLinks`**
+   * （用户 2026-10-28："轮播数据用 data 数组下第一个对象元素里面的 imgLinks"）。
+   *
+   * ⚠️ **不需要登录**（用户 2026-10-28："当前接口不需要登录，未登录也显示，默认进入首页就得加载显示这个"）
+   * → 一进首页就无条件请求，**没有本地占位图**（全部走接口）。
+   */
+  useEffect(() => {
+    productApi
+      .getPrintEffects()
+      .then((list) => {
+        const links = list?.[0]?.imgLinks;
+        if (!Array.isArray(links) || links.length === 0) return;
+        setPreviewImages(links);
+        setPreviewIndex(0);
+      })
+      .catch((err) => {
+        console.error('[首页轮播] 获取轮播图失败：', err);
+      });
+  }, []);
 
   /**
    * 每次显示首页都检查两件事：
@@ -89,9 +109,9 @@ export function useIndexLogic() {
     Taro.navigateTo({ url: '/pages-sub/draft/index' });
   };
 
-  /** 360° 全景预览（TODO: 接入 360° 预览能力） */
+  /** 360° 全景预览 → 全屏 3D 模型页（`pages-sub/model-3d`，xr-frame 渲染） */
   const handle360Click = () => {
-    Taro.showToast({ title: '360° 预览开发中', icon: 'none' });
+    Taro.navigateTo({ url: '/pages-sub/model-3d/index' });
   };
 
   /**
@@ -111,7 +131,7 @@ export function useIndexLogic() {
     handleResumeReopen,
     popupVisible: specDrawerVisible,
     previewIndex,
-    previewImages: PREVIEW_IMAGES,
+    previewImages,
     handlePreviewChange,
     handleDraftClick,
     handle360Click,

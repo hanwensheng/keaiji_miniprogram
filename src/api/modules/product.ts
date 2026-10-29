@@ -151,7 +151,49 @@ export interface BizPopularDesignListData {
   total: string;
 }
 
+/** 效果预览（bizPrintEffect，首页轮播的数据源；字段按接口实测 2026-10-28） */
+export interface BizPrintEffect {
+  pkId: string;
+  /** 效果名，如「双层图立体高级」 */
+  effectName: string;
+  /** 效果主图 */
+  effectImg: string;
+  /** 效果文案 */
+  effectIntro: string;
+  /** 3D 效果模型（glb） */
+  effectLink3d: string;
+  effectPrice: number;
+  goodsGuidePrice: number;
+  ringGuidePrice: number;
+  /** 轮播图列表（首页取第一条的它） */
+  imgLinks: string[];
+  imgNum: string;
+  /** 1 = 带磁环 */
+  isRing: string;
+  isShow: string;
+  editAreaType: string;
+  /** 机型模型（glb）列表 */
+  modelLinks: string[];
+  gmtCreate: string;
+  gmtModified: string;
+}
+
 export const productApi = {
+  /**
+   * 首页「效果预览」轮播（`/v1/bizPrintEffect/findAllBySearch`）
+   *
+   * ⚠️ 首页**只用到第一条**（`data[0].imgLinks` 当轮播图，用户 2026-10-28）；
+   * 其余字段（价格 / 3D 模型 / 编辑区类型…）暂未消费，先按接口原样声明。
+   */
+  getPrintEffects(params?: { pageNum?: number; pageSize?: number }) {
+    return request<BizPrintEffect[]>({
+      url: '/v1/bizPrintEffect/findAllBySearch',
+      method: 'POST',
+      data: { pageNum: 1, pageSize: 999, ...params },
+      showLoading: false,
+    });
+  },
+
   /** 获取话语列表 */
   getWordList() {
     return request<BizWordListData>({

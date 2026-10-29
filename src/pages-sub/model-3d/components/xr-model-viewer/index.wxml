@@ -1,0 +1,82 @@
+<!-- 手势走 xr-frame 自己的事件系统（`scene.event.add('touchstart'|'touchmove'|'touchend')`，见 index.js）：
+     wxml 上的 bindtouch* 在 xr-scene 上收不到（2026-10-29 实测，拖不动） -->
+<view class="xr-wrap">
+  <!-- width/height = **物理渲染分辨率**（CSS px × 设备像素比），只给 CSS 尺寸会按 1x 渲染 → 边缘发虚 -->
+  <xr-scene
+    id="xr-scene"
+    class="xr-scene"
+    bind:ready="handleSceneReady"
+    width="{{renderWidth}}"
+    height="{{renderHeight}}"
+  >
+    <xr-env env-data="xr-frame-team-workspace-day" />
+
+    <!-- 灯光保持最小一套：环境光 + 一盏主方向光。
+         ⚠️ 2026-10-29 试过加「左侧补光 + 后方轮廓光」→ 太亮、看不清材质纹理，已撤回；之后又把
+         环境光 3 / 主光 2 调暗到 2 / 1.2（用户"还是有点亮"）。**别再往上加灯**，要调只改这两个 intensity。 -->
+    <xr-light
+      type="ambient"
+      color="1 1 1"
+      intensity="2"
+    />
+
+    <xr-light
+      type="directional"
+      rotation="40 70 0"
+      color="1 1 1"
+      intensity="1.2"
+    />
+
+    <!-- ⚠️ 旋转必须转**父节点**、而不是直接转 xr-gltf：
+         节点变换是 T·R·S（位移最后加），把 rotation 和 position 放在同一个节点上时，
+         position 不参与旋转 → 模型中心依然会被甩开。放到父节点上，子节点的 position
+         先把它自己的包围盒中心挪到父节点原点，再被父级旋转 → 才是真正的"绕模型自身中心转"。
+
+         ⚠️ **两个轴要分成两层节点**（用户 2026-10-29："左右旋转的时候上下也会跟着动前后，我想保持一条直线平面"）：
+         同一个节点的欧拉角 (x, y) 会互相耦合（先转的轴会被后转的轴带着歪）。
+         外层 `model-tilt` 只转 X（上下俯仰）、内层 `model-pivot` 只转 Y（左右）→ 左右就是绕世界竖轴纯平转。 -->
+    <xr-node
+      id="model-tilt"
+      node-id="model-tilt"
+      rotation="{{rotationX}}"
+    >
+      <xr-node
+        id="model-pivot"
+        node-id="model-pivot"
+        rotation="{{rotationY}}"
+      >
+        <!-- position = −包围盒中心 × scale（页面按模型文件自动算）→ 模型中心落在 pivot 原点 -->
+        <xr-gltf
+          node-id="model-node"
+          model="{{currentModelId}}"
+          scale="{{scale}}"
+          position="{{position}}"
+        />
+      </xr-node>
+    </xr-node>
+
+    <!-- 相机固定：模型已归一化成最长边 8、中心在原点，看向原点即可，任何模型构图一致。
+         ⚠️ post-process 关联的是**后处理资源的 asset-id**，必须先声明资源（xr-asset-post-process），
+         只写 post-process="fxaa" 而没有对应资源 = 静默不生效（2026-10-29 用户追问后才确认这点）。 -->
+    <xr-asset-post-process
+      asset-id="fxaa"
+      type="fxaa"
+    />
+
+    <xr-camera
+      id="camera"
+      position="0 0 11.5"
+      target="model-tilt"
+      clear-color="0 0 0 1"
+      post-process="fxaa"
+    />
+  </xr-scene>
+</view>
+
+<!-- 模型加载中：中央小白圈（不然黑屏干等，用户以为卡了） -->
+<view wx:if="{{loading}}" class="xr-loading">
+  <view class="xr-loading-ring" />
+</view>
+
+<!-- 加载失败提示：不然解不出来时整页就是纯黑，用户以为卡死 -->
+<view wx:if="{{errorText}}" class="xr-model-error">{{errorText}}</view>

@@ -1,5 +1,4 @@
-import { View, Text, Image } from '@tarojs/components';
-import { Swiper } from '@nutui/nutui-react-taro';
+import { View, Text, Image, Swiper, SwiperItem } from '@tarojs/components';
 import BasePage from '@/components/base-page';
 import ConfirmDialog from '@/components/confirm-dialog';
 import SpecDrawer from '@/components/spec-drawer';
@@ -47,20 +46,17 @@ export default function Index() {
           <Image className='home-tip__icon' src={Icon360} onClick={handle360Click} />
         </View>
 
-        {/* 效果预览轮播 */}
+        {/* 效果预览轮播：用微信原生 `swiper`（NutUI 那层在小程序里手势不可靠，手动划不动） */}
         <View className='home-preview'>
-          <Swiper
-            className='home-preview__swiper'
-            loop
-            height='100%'
-            onChange={handlePreviewChange}
-          >
-            {previewImages.map((img, index) => (
-              <Swiper.Item key={index} className='home-preview__item'>
-                <Image className='home-preview__img' src={img} mode='aspectFit' />
-              </Swiper.Item>
-            ))}
-          </Swiper>
+          {previewImages.length > 0 && (
+            <Swiper className='home-preview__swiper' circular onChange={handlePreviewChange}>
+              {previewImages.map((img) => (
+                <SwiperItem key={img} className='home-preview__item'>
+                  <Image className='home-preview__img' src={img} mode='aspectFit' />
+                </SwiperItem>
+              ))}
+            </Swiper>
+          )}
         </View>
 
         {/* 草稿箱入口 + 轮播指示器 */}
@@ -73,16 +69,19 @@ export default function Index() {
             </View>
           )}
 
-          <View className='home-indicator'>
-            {previewImages.map((_, index) => (
-              <View
-                key={index}
-                className={`home-indicator__dot${
-                  index === previewIndex ? ' home-indicator__dot--active' : ''
-                }`}
-              />
-            ))}
-          </View>
+          {/* 指示器：图还没到手时整块不渲染，避免出现一个空白胶囊 */}
+          {previewImages.length > 0 && (
+            <View className='home-indicator'>
+              {previewImages.map((_, index) => (
+                <View
+                  key={index}
+                  className={`home-indicator__dot${
+                    index === previewIndex ? ' home-indicator__dot--active' : ''
+                  }`}
+                />
+              ))}
+            </View>
+          )}
         </View>
 
         <SpecDrawer visible={popupVisible} onClose={handlePopupClose} onConfirm={handleConfirm} />
