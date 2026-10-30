@@ -18,6 +18,12 @@
   }
 }
 
+/* 效果不支持磁环（`isRing=0`）→ 磁吸区块整块隐藏，抽屉跟着矮一截：
+   714 − 磁吸区块 150（标题 46 + 面板 104）− 区块间距 16 = 548（用户 2026-10-29） */
+.spec-drawer-no-magnet {
+  height: 548px;
+}
+
 /* ⚠️ 滑入动画写在这里、不要用 NutUI Popup 自带的（Popup 上已传 `transition='none'`）：
    NutUI 的动画挂在 `-enter-active` 上，而元素无动画类时的静止位置就是终态 —— 小程序里 `display: block`
    会先落地一帧（抽屉先在最终位置画出来），下一帧才被动画拉到屏幕外 → "闪一下、瞬间收起又展开"。
@@ -306,6 +312,20 @@
   min-width: 0;
 }
 
+/* 型号加载中 / 空态 */
+.model-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 60px;
+}
+
+.model-empty-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.3);
+  font-weight: 300;
+}
+
 .model-row {
   position: relative;
   display: flex;
@@ -334,10 +354,6 @@
   color: #1c1c1e;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-.model-row-disabled .model-name {
-  color: #bfbfbf;
 }
 
 .model-current {

@@ -1,6 +1,6 @@
 import Taro, { useReady } from '@tarojs/taro';
 import { useEffect, useState } from 'react';
-import { productApi } from '@/api/modules/product';
+import { loadSpecEffect } from '@/utils/spec-effect';
 import { readGlbBounds } from './glb-bounds';
 
 /**
@@ -84,16 +84,14 @@ export function useModel3dLogic() {
     let cancelled = false;
 
     const load = async () => {
-      let src = '';
-      try {
-        const list = await productApi.getPrintEffects();
-        src = list?.[0]?.modelLinks?.[MODEL_LINK_INDEX] || '';
-      } catch (err) {
-        console.error('[360°预览] 获取模型地址失败：', err);
+      // 与首页轮播 / 规格抽屉同一个效果：走共享 loader（结果缓存），进过首页就不再请求
+      const detail = await loadSpecEffect();
+      if (!detail) {
         if (!cancelled) setTip('模型加载失败，请稍后重试');
         return;
       }
 
+      const src = detail.modelLinks?.[MODEL_LINK_INDEX] || '';
       if (!src) {
         if (!cancelled) setTip('暂无可预览的 3D 模型');
         return;

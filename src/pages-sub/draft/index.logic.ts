@@ -3,7 +3,7 @@ import Taro, { useDidShow } from '@tarojs/taro';
 import { navigateToDraftEditor } from '@/utils/editor';
 import { readDesignDrafts, removeDesignDraft } from '@/utils/design-draft';
 import type { DesignDraft } from '@/utils/design-draft';
-import { buildSpecText, findModelName } from '@/utils/product';
+import { buildSpecText } from '@/utils/product';
 
 /**
  * 草稿箱逻辑（用户 2026-10-09：展示逻辑样式同老草稿箱，卡片按新设计图重排）
@@ -35,7 +35,7 @@ export function useDraftLogic() {
       readDesignDrafts().map((draft) => ({
         id: draft.id,
         design: draft.design,
-        title: draft.design.modelName || findModelName(draft.design.modelId),
+        title: draft.design.modelName || draft.design.modelId,
         spec: buildSpecText(draft.design.magnet),
         savedAt: draft.savedAt,
       })),

@@ -1,7 +1,7 @@
 import { View, Text, Image, ScrollView, Button } from '@tarojs/components';
 import { Popup } from '@nutui/nutui-react-taro';
 import Taro from '@tarojs/taro';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/store';
 import { loginByPhoneCode } from '@/utils/login';
 import CloseIcon from '@/assets/svgs/icon_popup_close.svg';
@@ -10,12 +10,14 @@ import IconRing from '@/assets/svgs/icon_ring.svg';
 import IconRingActive from '@/assets/svgs/icon_ring_active.svg';
 import IconBar from '@/assets/svgs/icon_bar.svg';
 import IconBarActive from '@/assets/svgs/icon_bar_active.svg';
+import { usePhoneCatalog } from './catalog';
 import {
-  MAGNET_OPTIONS,
-  PHONE_BRANDS,
-  findDeviceModel,
-  getDeviceModelName,
-  withPinnedModel,
+  buildMagnetOptions,
+  findDeviceBrandId,
+  findDeviceSelection,
+  getDeviceIdentity,
+  pinModel,
+  supportsMagnet,
   type MagnetType,
   type SpecSelection,
 } from './phone-models';
@@ -29,61 +31,147 @@ interface SpecDrawerProps {
   onConfirm?: (selection: SpecSelection) => void;
 }
 
-/** 识别不出本机机型时默认展开的品牌分类 */
-const DEFAULT_BRAND_ID = PHONE_BRANDS[0].id;
-
 /**
  * 首页规格抽屉：选择磁吸 + 机型
  *
  * - 磁吸默认「无磁吸」
- * - 默认选中本机机型的品牌分类，并把本机机型置顶 + 标注「当前机型」
- * - 本机机型缺货或识别不出时：不选中任何机型、顶部提示、底部按钮置灰不可用
+ * - 品牌 / 型号数据来自 `./catalog`（品牌 `/v1/bizBrand/findAllBySearch`、型号 `/v1/bizModel/findAllBySearch`）：
+ *   **进页面预取「品牌列表 + 本机品牌的型号」**（识别不到本机品牌才用第一个），切换品牌时按需拉一次并缓存
+ * - 默认展开「本机机型所属品牌」（型号没命中则是本机品牌 → 再退列表第一个），本机机型置顶 + 标注「当前机型」并默认选中
+ * - 识别不出本机机型时：不选中任何机型、顶部提示、底部按钮置灰不可用
  */
 export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerProps) {
   /** 未登录时「去制作」变成微信手机号授权按钮，登录成功再继续（口径同老项目 `spec-select-popup`） */
   const isLoggedIn = !!useAppStore((s) => s.token);
 
-  /** 本机机型命中的品牌 + 机型（仅在有货时才用于默认选中、置顶、标注「当前机型」） */
-  const [device] = useState(() => {
-    const matched = findDeviceModel(getDeviceModelName());
-    return matched && matched.model.inStock ? matched : null;
-  });
-  const deviceModelId = device ? device.model.id : null;
-  const defaultBrandId = device ? device.brand.id : DEFAULT_BRAND_ID;
+  /** 本机设备身份（挂载时读一次，识别品牌 + 型号都靠它） */
+  const [device] = useState(() => getDeviceIdentity());
+
+  const brands = usePhoneCatalog((s) => s.brands);
+  const brandsLoaded = usePhoneCatalog((s) => s.brandsLoaded);
+  const modelsByBrand = usePhoneCatalog((s) => s.modelsByBrand);
+  const pendingBrandIds = usePhoneCatalog((s) => s.pendingBrandIds);
+  const effect = usePhoneCatalog((s) => s.effect);
+  const prefetch = usePhoneCatalog((s) => s.prefetch);
+  const loadBrands = usePhoneCatalog((s) => s.loadBrands);
+  const ensureModels = usePhoneCatalog((s) => s.ensureModels);
+  const loadEffect = usePhoneCatalog((s) => s.loadEffect);
+
+  /** 磁吸卡片：文案本地、价格来自效果接口 */
+  const magnetOptions = useMemo(() => buildMagnetOptions(effect), [effect]);
+  /** 效果不支持磁环（`isRing=0`）→ 整块「磁吸」隐藏，只留型号，价格也不加磁环价 */
+  const magnetEnabled = supportsMagnet(effect);
 
   // 磁吸类型
   const [magnet, setMagnet] = useState<MagnetType>('none');
-  // 当前品牌分类
-  const [activeBrandId, setActiveBrandId] = useState(defaultBrandId);
+  // 用户点选的品牌（null = 还没点，自动落到本机机型所属品牌 / 列表第一个）
+  const [pickedBrandId, setPickedBrandId] = useState<string | null>(null);
   // 选中的机型（null = 未选中，底部按钮不可用）
-  const [selectedModelId, setSelectedModelId] = useState<string | null>(deviceModelId);
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  /** 用户手动点过机型后，不再被「本机机型」覆盖选中 */
+  const pickedModelRef = useRef(false);
+  /** 是否已经处理过「这次打开」（打开那一刻重置一次，之后数据晚到也不重置用户的选择） */
+  const openedRef = useRef(false);
 
-  /** 每次打开都重置回默认值（磁吸无磁吸、默认选中本机机型） */
+  /** 本机机型命中的品牌 + 型号（在已加载的型号里找；苹果一般直接命中，华为看代号表覆盖） */
+  const deviceHit = useMemo(
+    () => findDeviceSelection(brands, modelsByBrand, device),
+    [brands, modelsByBrand, device],
+  );
+  const deviceModelId = deviceHit?.modelId ?? null;
+  /** 本机品牌对应的目录品牌（型号没命中时也优先展开它，用户一眼看到自己的品牌） */
+  const deviceBrandId = useMemo(() => findDeviceBrandId(brands, device), [brands, device]);
+
+  const activeBrand =
+    brands.find((brand) => brand.id === pickedBrandId) ||
+    brands.find((brand) => brand.id === deviceHit?.brandId) ||
+    brands.find((brand) => brand.id === deviceBrandId) ||
+    brands[0] ||
+    null;
+  const activeBrandId = activeBrand?.id ?? null;
+  const models = useMemo(
+    () => (activeBrandId && modelsByBrand[activeBrandId]) || [],
+    [activeBrandId, modelsByBrand],
+  );
+  const modelsLoaded = !!activeBrandId && !!modelsByBrand[activeBrandId];
+  const modelsLoading = !!activeBrandId && pendingBrandIds.includes(activeBrandId);
+  // 当前机型置顶后的型号列表
+  const displayModels = useMemo(() => pinModel(models, deviceModelId), [models, deviceModelId]);
+  // 已经有品牌型号加载过（决定"识别不到本机机型"什么时候判定：等型号回来再判，避免打开瞬间闪一下红条；
+  // 切品牌时条件不变，也不会闪）
+  const anyModelsLoaded = brands.some((brand) => !!modelsByBrand[brand.id]);
+
+  /** 进入首页 / 「我的」页就预取品牌 + 本机品牌的型号（两个 TabBar 页共用一份，只跑一次） */
+  useEffect(() => {
+    prefetch();
+  }, [prefetch]);
+
+  /** 抽屉打开时兜底：品牌列表没拿到就再试一次（预取失败 / 还没回来） */
+  useEffect(() => {
+    if (!visible || brands.length) return;
+    void loadBrands();
+  }, [visible, brands.length, loadBrands]);
+
+  /** 打开时兜底：当前品牌的型号不在缓存就拉（预取还没轮到时） */
+  useEffect(() => {
+    if (!visible || !activeBrandId || modelsByBrand[activeBrandId]) return;
+    ensureModels(activeBrandId);
+  }, [visible, activeBrandId, modelsByBrand, ensureModels]);
+
+  /**
+   * 每次打开抽屉都同步一次效果详情（磁吸价格）
+   *
+   * 首页按 `SPEC_EFFECT_MAX_AGE_MS` 刷新后，这里读的是那份"最近一次"结果 —— 有缓存时 0 请求。
+   */
   useEffect(() => {
     if (!visible) return;
+    void loadEffect();
+  }, [visible, loadEffect]);
 
+  /** 效果接口说这个工艺不支持磁环（`isRing=0`）→ 把「有磁吸」的选中态退回「无磁吸」 */
+  useEffect(() => {
+    if (magnetEnabled || magnet !== 'magnetic') return;
     setMagnet('none');
-    setActiveBrandId(defaultBrandId);
-    setSelectedModelId(deviceModelId);
-  }, [visible, defaultBrandId, deviceModelId]);
+  }, [magnetEnabled, magnet]);
 
-  /** 当前机型置顶后的品牌列表 */
-  const brands = useMemo(() => withPinnedModel(PHONE_BRANDS, deviceModelId), [deviceModelId]);
+  /** 每次打开都重置回默认值（磁吸无磁吸、品牌回到本机机型所属品牌、机型回到本机机型） */
+  useEffect(() => {
+    if (!visible) {
+      openedRef.current = false;
+      return;
+    }
+    if (openedRef.current) return;
 
-  const activeBrand = brands.find((brand) => brand.id === activeBrandId) || brands[0];
+    openedRef.current = true;
+    setMagnet('none');
+    setPickedBrandId(null);
+    setSelectedModelId(deviceHit?.modelId ?? null);
+    pickedModelRef.current = false;
+  }, [visible, deviceHit]);
+
+  /** 目录晚到（打开时还没命中本机机型）→ 补上默认选中；用户已手选过就不动 */
+  useEffect(() => {
+    if (!visible || !deviceHit || pickedModelRef.current) return;
+    setSelectedModelId(deviceHit.modelId);
+  }, [visible, deviceHit]);
+
   // 未选中机型 → 底部按钮不可用
   const canSubmit = !!selectedModelId;
-  // 检测不到本机机型（含本机机型无货）→ 顶部提示常驻，不随用户选择消失
-  const showDeviceTip = !device;
-  // 底部按钮展示当前选中的磁吸价格（TODO: 价格以后按「机型 × 磁吸」由后端下发）
-  const selectedPrice = MAGNET_OPTIONS.find((item) => item.value === magnet)?.price ?? 0;
+  // 已加载的品牌里都没识别到本机机型 → 顶部提示，不随用户选择消失
+  // （切到含本机机型的品牌会命中，提示自动消失）
+  const showDeviceTip = anyModelsLoaded && !deviceHit;
+  // 底部按钮展示当前选中的磁吸价格（未拿到效果详情时 undefined → 显示 `--`）
+  const selectedPrice = magnetOptions.find((item) => item.value === magnet)?.price;
+
+  const handleSelectModel = (modelId: string) => {
+    pickedModelRef.current = true;
+    setSelectedModelId(modelId);
+  };
 
   const handleSubmit = () => {
-    if (!canSubmit) return;
-    const model = brands
-      .find((brand) => brand.id === activeBrandId)
-      ?.models.find((item) => item.id === selectedModelId);
-    if (!model || !activeBrand) return;
+    if (!canSubmit || !activeBrand) return;
+    const model = displayModels.find((item) => item.id === selectedModelId);
+    if (!model) return;
 
     onConfirm?.({
       brandId: activeBrand.id,
@@ -111,10 +199,13 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
     if (await loginByPhoneCode(e.detail.code)) handleSubmit();
   };
 
+  /** 价格文案：效果详情还没回来时显示 `--`（不假装 0 元） */
+  const priceText = typeof selectedPrice === 'number' ? selectedPrice.toFixed(2) : '--';
+
   /** 「去制作」按钮内容：登录态是 `View`、未登录态是授权 `Button`，两态外观与文案一致 */
   const submitContent = (
     <>
-      <Text className='spec-drawer-submit-price'>¥ {selectedPrice.toFixed(2)}</Text>
+      <Text className='spec-drawer-submit-price'>¥ {priceText}</Text>
       <Text className='spec-drawer-submit-text'>去制作</Text>
     </>
   );
@@ -142,7 +233,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
         closeable
         overlay={false}
         closeIcon={<Image src={CloseIcon} className='w-[16PX] h-[16PX]' />}
-        className={`spec-drawer${visible ? ' spec-drawer-visible' : ''}`}
+        className={`spec-drawer${visible ? ' spec-drawer-visible' : ''}${magnetEnabled ? '' : ' spec-drawer-no-magnet'}`}
         style={{ backgroundColor: '#F2F2F2' }}
         zIndex={1002}
         /* ⚠️ 关掉 NutUI 自带的滑入动画（它在 `-enter-active` 的 keyframes 上，小程序里会先渲染一帧终态
@@ -154,55 +245,57 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
         </View>
 
         <View className='spec-drawer-body'>
-          {/* 磁吸 */}
-          <View className='spec-section'>
-            <View className='spec-section-title'>磁吸</View>
-            <View className='magnet-panel'>
-              {MAGNET_OPTIONS.map((item) => {
-                const active = magnet === item.value;
-                return (
-                  <View
-                    key={item.value}
-                    className={`magnet-card${active ? ' magnet-card-active' : ''}`}
-                    onClick={() => setMagnet(item.value)}
-                  >
-                    {/* 机型示意图：无磁吸 = 手机描边，有磁吸 = 描边 + 磁环/磁条图标 */}
-                    <View className={`magnet-icon${active ? ' magnet-icon-active' : ''}`}>
-                      {item.value === 'magnetic' && (
-                        <>
-                          <Image
-                            className='magnet-icon-ring'
-                            src={active ? IconRingActive : IconRing}
-                          />
-                          <Image
-                            className='magnet-icon-bar'
-                            src={active ? IconBarActive : IconBar}
-                          />
-                        </>
+          {/* 磁吸：效果不支持磁环（`isRing=0`）时整块隐藏，只留型号 */}
+          {magnetEnabled && (
+            <View className='spec-section'>
+              <View className='spec-section-title'>磁吸</View>
+              <View className='magnet-panel'>
+                {magnetOptions.map((item) => {
+                  const active = magnet === item.value;
+                  return (
+                    <View
+                      key={item.value}
+                      className={`magnet-card${active ? ' magnet-card-active' : ''}`}
+                      onClick={() => setMagnet(item.value)}
+                    >
+                      {/* 机型示意图：无磁吸 = 手机描边，有磁吸 = 描边 + 磁环/磁条图标 */}
+                      <View className={`magnet-icon${active ? ' magnet-icon-active' : ''}`}>
+                        {item.value === 'magnetic' && (
+                          <>
+                            <Image
+                              className='magnet-icon-ring'
+                              src={active ? IconRingActive : IconRing}
+                            />
+                            <Image
+                              className='magnet-icon-bar'
+                              src={active ? IconBarActive : IconBar}
+                            />
+                          </>
+                        )}
+                      </View>
+                      <View className='magnet-text'>
+                        <Text className={`magnet-label${active ? ' magnet-label-active' : ''}`}>
+                          {item.label}
+                        </Text>
+                        <Text className={`magnet-desc${active ? ' magnet-desc-active' : ''}`}>
+                          {item.desc}
+                        </Text>
+                        <Text className={`magnet-price${active ? ' magnet-price-active' : ''}`}>
+                          ¥ {typeof item.price === 'number' ? item.price.toFixed(2) : '--'}
+                        </Text>
+                      </View>
+                      {active && <Image className='magnet-check' src={IconYellowRadio} />}
+                      {item.tag && (
+                        <View className='magnet-tag'>
+                          <Text className='magnet-tag-text'>{item.tag}</Text>
+                        </View>
                       )}
                     </View>
-                    <View className='magnet-text'>
-                      <Text className={`magnet-label${active ? ' magnet-label-active' : ''}`}>
-                        {item.label}
-                      </Text>
-                      <Text className={`magnet-desc${active ? ' magnet-desc-active' : ''}`}>
-                        {item.desc}
-                      </Text>
-                      <Text className={`magnet-price${active ? ' magnet-price-active' : ''}`}>
-                        ¥ {item.price.toFixed(2)}
-                      </Text>
-                    </View>
-                    {active && <Image className='magnet-check' src={IconYellowRadio} />}
-                    {item.tag && (
-                      <View className='magnet-tag'>
-                        <Text className='magnet-tag-text'>{item.tag}</Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </View>
             </View>
-          </View>
+          )}
 
           {/* 型号 */}
           <View className='spec-section spec-section-model'>
@@ -217,21 +310,21 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
                 {/* 品牌分类 */}
                 <ScrollView className='brand-column' scrollY showScrollbar={false}>
                   {brands.map((brand, index) => {
-                    const isActive = brand.id === activeBrand.id;
+                    const isActive = brand.id === activeBrandId;
                     // 与选中项相邻的那条灰底，朝向选中项的角做 16 圆角（设计稿效果）
                     const roundTop =
-                      !isActive && brands[index - 1]?.id === activeBrand.id
+                      !isActive && brands[index - 1]?.id === activeBrandId
                         ? ' brand-item-round-top'
                         : '';
                     const roundBottom =
-                      !isActive && brands[index + 1]?.id === activeBrand.id
+                      !isActive && brands[index + 1]?.id === activeBrandId
                         ? ' brand-item-round-bottom'
                         : '';
                     return (
                       <View
                         key={brand.id}
                         className={`brand-item${isActive ? ' brand-item-active' : ''}${roundTop}${roundBottom}`}
-                        onClick={() => setActiveBrandId(brand.id)}
+                        onClick={() => setPickedBrandId(brand.id)}
                       >
                         <Text className='brand-name'>{brand.name}</Text>
                       </View>
@@ -241,13 +334,30 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
 
                 {/* 机型列表 */}
                 <ScrollView className='model-list' scrollY showScrollbar={false}>
-                  {activeBrand.models.map((model) => {
+                  {/* 加载中：品牌列表还没回来，或**这个品牌第一次被点开**（之后都有缓存，不再出现） */}
+                  {(!brandsLoaded || modelsLoading) && (
+                    <View className='model-empty'>
+                      <Text className='model-empty-text'>加载中…</Text>
+                    </View>
+                  )}
+                  {/* 空态：品牌加载完但一个品牌都没有（接口失败 / 后台没配），或某品牌确实没有型号 */}
+                  {brandsLoaded &&
+                    !modelsLoading &&
+                    (modelsLoaded || !brands.length) &&
+                    !displayModels.length && (
+                      <View className='model-empty'>
+                        <Text className='model-empty-text'>
+                          {brands.length ? '暂无型号' : '暂无数据'}
+                        </Text>
+                      </View>
+                    )}
+                  {displayModels.map((model) => {
                     const selected = model.id === selectedModelId;
                     return (
                       <View
                         key={model.id}
-                        className={`model-row${model.inStock ? '' : ' model-row-disabled'}`}
-                        onClick={() => model.inStock && setSelectedModelId(model.id)}
+                        className='model-row'
+                        onClick={() => handleSelectModel(model.id)}
                       >
                         <Text className='model-name'>{model.name}</Text>
                         {model.id === deviceModelId && (

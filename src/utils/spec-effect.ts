@@ -1,0 +1,65 @@
+import { productApi } from '@/api/modules/product';
+import type { BizPrintEffect } from '@/api/modules/product';
+
+/**
+ * 首页轮播 / 360° 3D 预览 / 规格抽屉（磁吸价格）/ 确认订单页**共用的效果（商品）id**
+ *
+ * 用户 2026-10-29：这几处本来就是同一个效果，以前轮播和 3D 走
+ * `POST /v1/bizPrintEffect/findAllBySearch` 再取 `data[0]`，依赖数组下标、容易错位；
+ * 现在统一用 `GET /v1/bizPrintEffect/findById/{pkId}` 精确取这一条。
+ *
+ * ⚠️ 换效果时只改这里（各页面一起生效）。
+ */
+export const SPEC_EFFECT_PK_ID = '287051206910062594';
+
+/**
+ * 缓存有效期：这段时间内重复进首页不再请求（用户 2026-10-29："重复加载还是不太好"）
+ *
+ * 轮播图 / 价格这类配置改一次用很久，而首页 `onShow` 很频繁（切 tab、从编辑页返回都会触发），
+ * 每次进都打接口没意义。5 分钟内看到的是同一份数据，超过 5 分钟进入会重新拉最新。
+ * 要更省就调大；要"每次都最新"就改成 0。
+ *
+ * ⚠️ 这里只是**时间戳比较**，没有任何定时器/轮询。
+ */
+export const SPEC_EFFECT_MAX_AGE_MS = 5 * 60 * 1000;
+
+/** 最近一次拿到的效果详情 */
+let cachedEffect: BizPrintEffect | null = null;
+/** 上次成功拉取的时间戳（配合 `SPEC_EFFECT_MAX_AGE_MS` 判断是否过期） */
+let fetchedAt = 0;
+/** 请求中（并发去重：同一瞬间多个页面要也只发一次） */
+let effectPromise: Promise<BizPrintEffect | null> | null = null;
+
+/**
+ * 取这条效果详情
+ *
+ * ⚠️ 必须走这里、不要各自调 `productApi.getPrintEffectById`：
+ * 首页（轮播）和抽屉（磁吸价格）是同时挂载的，各调一次就会出现"刷新时接口走两遍"。
+ *
+ * @param maxAgeMs 允许用缓存的最长时间：不传 = 有缓存就用（抽屉 / 3D / 确认订单页走这条，0 请求）；
+ *   首页传 `SPEC_EFFECT_MAX_AGE_MS`（过期才重新拉）；传 0 = 强制刷新。
+ *   若此刻已有请求在飞，一律复用它，不会并发打两次。失败不缓存，下次进入重试。
+ */
+export function loadSpecEffect(
+  maxAgeMs: number = Number.POSITIVE_INFINITY,
+): Promise<BizPrintEffect | null> {
+  const fresh = !!cachedEffect && Date.now() - fetchedAt <= maxAgeMs;
+  if (fresh && cachedEffect) return Promise.resolve(cachedEffect);
+  if (effectPromise) return effectPromise;
+
+  const task = productApi
+    .getPrintEffectById(SPEC_EFFECT_PK_ID)
+    .then((detail) => {
+      cachedEffect = detail ?? null;
+      fetchedAt = Date.now();
+      return cachedEffect;
+    })
+    .catch(() => null)
+    .then((result) => {
+      effectPromise = null;
+      return result;
+    });
+
+  effectPromise = task;
+  return task;
+}

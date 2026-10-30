@@ -151,7 +151,58 @@ export interface BizPopularDesignListData {
   total: string;
 }
 
-/** 效果预览（bizPrintEffect，首页轮播的数据源；字段按接口实测 2026-10-28） */
+/** 手机品牌（BizBrandBeanVO） */
+export interface BizBrand {
+  pkId: number;
+  /** 品牌名称，如「华为」 */
+  brandName: string;
+  /** 品牌 logo */
+  brandLogo: string;
+  /** 排序 */
+  sortNum: number;
+  gmtCreate: string;
+  gmtModified: string;
+}
+
+/** 手机型号（BizModelBeanVO） */
+export interface BizModel {
+  pkId: number;
+  brandId: number;
+  brandName: string;
+  /** 型号名称，如「x60」 */
+  modelName: string;
+  /**
+   * 机型识别别名 / 内部代号（后台管理系统配置，用于识别用户手机型号）
+   *
+   * 实测为**逗号分隔的字符串**（中英文逗号都有，如 `PLR-AL00，PLR-AL30，PLR-AL50`），数组也兼容；
+   * 前端归一化后与手机的 `model` 值比对（详见 `components/spec-drawer/phone-models.ts` 的匹配键逻辑）。
+   * 同时兼容 `modelCode` / `alias` / `aliases` 等命名，后端改叫法不用改前端。
+   */
+  modelAlias?: string | string[];
+  /** 手机壳底图 */
+  modelImg: string;
+  /** 线稿图 */
+  modelDrawImg: string;
+  /** 遮罩图（不可编辑） */
+  modelEditImg: string;
+  /** 3D 模型文件（glb） */
+  modelLink3d: string;
+  /** 是否有磁环（0 没有 1 有） */
+  isRing: number;
+  /** 是否上架（0 未上架 1 已上架） */
+  isShow: number;
+  /** 排序 */
+  sortNum: number;
+  gmtCreate: string;
+  gmtModified: string;
+}
+
+/**
+ * 效果 / 工艺（bizPrintEffect）
+ *
+ * 首页轮播、360° 3D 预览、规格抽屉的「磁吸 + 价格」共用这一条数据（id 见 `@/utils/spec-effect`），
+ * 字段按接口实测（2026-10-28 / 10-29）。
+ */
 export interface BizPrintEffect {
   pkId: string;
   /** 效果名，如「双层图立体高级」 */
@@ -162,17 +213,20 @@ export interface BizPrintEffect {
   effectIntro: string;
   /** 3D 效果模型（glb） */
   effectLink3d: string;
+  /** App 价格（小程序用 `goodsGuidePrice`） */
   effectPrice: number;
+  /** 小程序官方指导价（无磁吸价） */
   goodsGuidePrice: number;
+  /** 磁环附加价（有磁吸 = 指导价 + 它） */
   ringGuidePrice: number;
-  /** 轮播图列表（首页取第一条的它） */
+  /** 轮播图列表（首页轮播直接用它） */
   imgLinks: string[];
   imgNum: string;
-  /** 1 = 带磁环 */
+  /** 1 = 带磁环、0 = 没有（没有再整块隐藏磁吸） */
   isRing: string;
   isShow: string;
   editAreaType: string;
-  /** 机型模型（glb）列表 */
+  /** 机型模型（glb）列表（3D 预览取下标 1） */
   modelLinks: string[];
   gmtCreate: string;
   gmtModified: string;
@@ -180,17 +234,50 @@ export interface BizPrintEffect {
 
 export const productApi = {
   /**
-   * 首页「效果预览」轮播（`/v1/bizPrintEffect/findAllBySearch`）
+   * 手机品牌列表（`/v1/bizBrand/findAllBySearch`）
    *
-   * ⚠️ 首页**只用到第一条**（`data[0].imgLinks` 当轮播图，用户 2026-10-28）；
-   * 其余字段（价格 / 3D 模型 / 编辑区类型…）暂未消费，先按接口原样声明。
+   * `pageNum / pageSize 传 0` = 后端默认返回 200 条（品牌量级远小于 200，等于全量），
+   * 前端不再分页（用户 2026-10-29 指定）。
+   *
+   * ⚠️ 抽屉是**进首页就预取**的（见 `components/spec-drawer/catalog.ts`），失败不弹 toast
+   * （否则一进页面可能连弹好几条），错误由抽屉自己表现为空列表。
    */
-  getPrintEffects(params?: { pageNum?: number; pageSize?: number }) {
-    return request<BizPrintEffect[]>({
-      url: '/v1/bizPrintEffect/findAllBySearch',
+  getBrandList() {
+    return request<BizBrand[]>({
+      url: '/v1/bizBrand/findAllBySearch',
       method: 'POST',
-      data: { pageNum: 1, pageSize: 999, ...params },
+      data: { pageNum: 0, pageSize: 0 },
       showLoading: false,
+      showError: false,
+    });
+  },
+
+  /**
+   * 某个品牌下的型号列表（`/v1/bizModel/findAllBySearch`，`brandId` 必填）
+   *
+   * ⚠️ 不用 `findById/{pkId}`：那个是按**型号主键**查单条，拉不了「某品牌的型号列表」。
+   * 后台管理端 / App 端拉列表也都是这个接口（口径一致）。
+   */
+  getModelListByBrand(brandId: string | number) {
+    return request<BizModel[]>({
+      url: '/v1/bizModel/findAllBySearch',
+      method: 'POST',
+      data: { brandId, pageNum: 0, pageSize: 0 },
+      showLoading: false,
+      showError: false,
+    });
+  },
+
+  /**
+   * 效果 / 工艺详情（`/v1/bizPrintEffect/findById/{pkId}`），抽屉的「磁吸 + 价格」用它：
+   * `goodsGuidePrice` = 官方指导价（无磁吸）、`ringGuidePrice` = 磁环附加价（有磁吸要加上）、
+   * `isRing` = 是否支持磁环（0 时不卖有磁吸）。
+   */
+  getPrintEffectById(pkId: string | number) {
+    return request<BizPrintEffect>({
+      url: `/v1/bizPrintEffect/findById/${pkId}`,
+      showLoading: false,
+      showError: false,
     });
   },
 

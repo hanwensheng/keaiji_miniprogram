@@ -1,23 +1,26 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Taro, { useDidShow, useUnload } from '@tarojs/taro';
 import { addressApi } from '@/api/modules/address';
 import type { AddressItem } from '@/api/modules/address';
-import { MAGNET_OPTIONS } from '@/components/spec-drawer/phone-models';
+import { usePhoneCatalog } from '@/components/spec-drawer/catalog';
+import { buildMagnetOptions, type MagnetType } from '@/components/spec-drawer/phone-models';
+import type { BizPrintEffect } from '@/api/modules/product';
 import { removeDesignDraft } from '@/utils/design-draft';
 import { clearWorkingDesign } from '@/utils/design-working';
 import { readDesignPreview } from '@/utils/design-preview';
-import type { DesignPreviewData } from '@/utils/design-preview';
-import { buildSpecText, findModelName } from '@/utils/product';
+import { buildSpecText } from '@/utils/product';
 
 /**
  * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 支付。
  *
  * 数据来自**编辑页写的那份设计快照**（`utils/design-preview.ts` 的 `designPreview`）。
  *
- * ⚠️ 三处**占位**（都等接口，用户 2026-10-09 选定"页面自己凑占位"）：
- *   1. 单价：沿用规格抽屉里那份占位价（`MAGNET_OPTIONS`，无磁吸 109 / 有磁吸 129）
- *   2. 规格行的工艺文案：见 `utils/product.ts` 的 `CRAFT_TEXT_PLACEHOLDER`（接口就绪后由商品数据下发）
- *   3. 支付：**假支付**（点了直接弹「支付成功」弹窗），真正下单见 `handlePay` 的 TODO
+ * ⚠️ 还剩两处占位：
+ *   1. 规格行的工艺文案：见 `utils/product.ts` 的 `CRAFT_TEXT_PLACEHOLDER`（接口就绪后由商品数据下发）
+ *   2. 支付：**假支付**（点了直接弹「支付成功」弹窗），真正下单见 `handlePay` 的 TODO
+ *
+ * 💰 单价已接真数据（2026-10-29）：与规格抽屉同一份效果详情（`/v1/bizPrintEffect/findById`）——
+ * 无磁吸 = `goodsGuidePrice`、有磁吸 = 再加 `ringGuidePrice`（见 `resolveMagnetPrice`）。
  */
 
 /** 满多少元包邮 */
@@ -65,9 +68,12 @@ export interface OrderConfirmItem {
   quantity: number;
 }
 
-/** 单价占位值：沿用规格抽屉那份（TODO 接口按「机型 × 磁吸」下发） */
-function resolvePlaceholderPrice(magnet: DesignPreviewData['magnet']) {
-  return MAGNET_OPTIONS.find((option) => option.value === magnet)?.price ?? 0;
+/**
+ * 单价：与规格抽屉同一口径（效果详情 `goodsGuidePrice`，有磁吸再加 `ringGuidePrice`）
+ * TODO(接口)：真下单要等「机型 × 磁吸 → 商品 id/价格」的映射
+ */
+function resolveMagnetPrice(effect: BizPrintEffect | null, magnet: MagnetType) {
+  return buildMagnetOptions(effect).find((option) => option.value === magnet)?.price ?? 0;
 }
 
 export function useOrderConfirmNewLogic() {
@@ -79,17 +85,24 @@ export function useOrderConfirmNewLogic() {
   /** 设计快照（编辑页点 ✓ 时写的）；读不到就是空态（理论进不来） */
   const design = useMemo(() => readDesignPreview(), []);
 
-  /** 唯一的商品（单价是占位价） */
+  /** 单价来自规格抽屉同一份效果详情（`/v1/bizPrintEffect/findById`），进页面就拉 */
+  const effect = usePhoneCatalog((s) => s.effect);
+  const loadEffect = usePhoneCatalog((s) => s.loadEffect);
+  useEffect(() => {
+    void loadEffect();
+  }, [loadEffect]);
+
+  /** 唯一的商品（单价见 `resolveMagnetPrice`） */
   const item = useMemo<OrderConfirmItem | null>(() => {
     if (!design) return null;
     return {
       id: design.modelId,
-      name: design.modelName || findModelName(design.modelId),
+      name: design.modelName || design.modelId,
       spec: buildSpecText(design.magnet),
-      price: resolvePlaceholderPrice(design.magnet),
+      price: resolveMagnetPrice(effect, design.magnet),
       quantity: 1,
     };
-  }, [design]);
+  }, [design, effect]);
 
   const items = useMemo(() => (item ? [item] : []), [item]);
 

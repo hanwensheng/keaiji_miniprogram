@@ -1,13 +1,13 @@
 import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import ShareBg from '@/assets/images/share_bg.png';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
-import { productApi } from '@/api/modules/product';
 import { useSpecDrawer } from '@/hooks/useSpecDrawer';
 import { readDesignDrafts, saveDesignDraft } from '@/utils/design-draft';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { clearWorkingDesign, readPendingWorkingDesign } from '@/utils/design-working';
 import { navigateToEditor, navigateToResumeEditor } from '@/utils/editor';
+import { SPEC_EFFECT_MAX_AGE_MS, loadSpecEffect } from '@/utils/spec-effect';
 
 /**
  * 首页逻辑
@@ -23,6 +23,8 @@ export function useIndexLogic() {
   const [previewIndex, setPreviewIndex] = useState(0);
   /** 轮播图（**完全由接口下发**，没有本地占位图） */
   const [previewImages, setPreviewImages] = useState<string[]>([]);
+  /** 同一份轮播图的 ref：每次 onShow 拿回来的图要和它比对，没变就不刷 UI */
+  const previewImagesRef = useRef<string[]>([]);
   /** 「意外退出」待处理的那份设计（非空 = 弹弹窗） */
   const [resumeDesign, setResumeDesign] = useState<DesignPreviewData | null>(null);
 
@@ -36,25 +38,42 @@ export function useIndexLogic() {
   }, [checkDrafts]);
 
   /**
-   * 轮播图数据：`/v1/bizPrintEffect/findAllBySearch` → **取 `data[0].imgLinks`**
-   * （用户 2026-10-28："轮播数据用 data 数组下第一个对象元素里面的 imgLinks"）。
+   * 轮播图数据：`GET /v1/bizPrintEffect/findById/{SPEC_EFFECT_PK_ID}` → `imgLinks`
+   *
+   * 用户 2026-10-29：轮播 / 3D 预览 / 规格抽屉是**同一个效果**，统一用 id 精确查，
+   * 不再走 `findAllBySearch` 再取 `data[0]`（以前换个顺序就错位）。
+   *
+   * ⚠️ 首页每次显示都会调，但**只有超过 `SPEC_EFFECT_MAX_AGE_MS`（5 分钟）才真的请求**——
+   * 切 tab / 从编辑页返回这种高频 onShow 不会重复打接口；抽屉 / 3D / 确认订单页读同一份结果。
+   *
+   * ⚠️ **拿到数据要和当前比对**：图片一模一样就什么都不做（不 setState、不动指示器），
+   * 只有真的换了图才替换 —— 否则每次刷新都会重渲染、还会把指示器和图片搞错位。
    *
    * ⚠️ **不需要登录**（用户 2026-10-28："当前接口不需要登录，未登录也显示，默认进入首页就得加载显示这个"）
    * → 一进首页就无条件请求，**没有本地占位图**（全部走接口）。
    */
-  useEffect(() => {
-    productApi
-      .getPrintEffects()
-      .then((list) => {
-        const links = list?.[0]?.imgLinks;
-        if (!Array.isArray(links) || links.length === 0) return;
-        setPreviewImages(links);
-        setPreviewIndex(0);
-      })
-      .catch((err) => {
-        console.error('[首页轮播] 获取轮播图失败：', err);
-      });
-  }, []);
+  useDidShow(() => {
+    void loadSpecEffect(SPEC_EFFECT_MAX_AGE_MS).then((detail) => {
+      const links = detail?.imgLinks;
+      if (!Array.isArray(links) || links.length === 0) {
+        console.error('[首页轮播] 没有拿到轮播图');
+        return;
+      }
+
+      // 内容级比对：长度 + 每一项都要一致才算"没变"
+      const sameLinks =
+        links.length === previewImagesRef.current.length &&
+        links.every((link, index) => link === previewImagesRef.current[index]);
+      if (sameLinks) return;
+
+      previewImagesRef.current = links;
+      setPreviewImages(links);
+      // ⚠️ **不要 setPreviewIndex(0)**：Swiper 没受控（不传 `current`，见首页约定），
+      // 图片位置由用户手势决定，强制改下标只会让指示器与图片错位；
+      // 只有新列表比当前位置短（越界）时才回到第一张，其余交给 `onChange` 同步。
+      setPreviewIndex((prev) => (prev < links.length ? prev : 0));
+    });
+  });
 
   /**
    * 每次显示首页都检查两件事：
