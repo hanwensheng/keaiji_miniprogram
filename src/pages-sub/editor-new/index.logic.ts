@@ -38,6 +38,7 @@ import {
 import { readDesignDraft, saveDesignDraft } from '@/utils/design-draft';
 import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
 import type { DesignPreviewData } from '@/utils/design-preview';
+import { confirmSpecOnShelf } from '@/utils/spec-effect';
 
 // 图层模型（`EditorLayer` / `Transform`）与渲染口径（描边/文字的常量 + `getImageOutlineWidth`）
 // 2026-10-09 搬到共享组件 `components/design-stage/layer.ts` —— 预览页也要渲染同一套图层，
@@ -819,8 +820,19 @@ export function useEditorNewLogic() {
    * 再弹一次相册莫名其妙 —— 判据就是路由里有没有 `draftId` / `resume`。
    */
   useReady(() => {
-    if (draftId || resuming) return;
-    handleChooseImage();
+    // 商品下架 → 整条设计链路都不该进来（草稿箱 / 「重新打开」绕过了规格抽屉，这里兜底）
+    void confirmSpecOnShelf().then((ok) => {
+      if (!ok) {
+        setTimeout(() => {
+          Taro.navigateBack().catch(() => {});
+        }, 800);
+        return;
+      }
+
+      // 从草稿箱 / 「重新打开」进来不调起相册（画布本来就有图层）
+      if (draftId || resuming) return;
+      handleChooseImage();
+    });
   });
 
   // ========== 手势：单指拖拽 / 双指缩放（手势绑在工作区容器上） ==========

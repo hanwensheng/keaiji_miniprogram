@@ -1,3 +1,4 @@
+import Taro from '@tarojs/taro';
 import { productApi } from '@/api/modules/product';
 import type { BizPrintEffect } from '@/api/modules/product';
 
@@ -22,6 +23,30 @@ export const SPEC_EFFECT_PK_ID = '287051206910062594';
  * ⚠️ 这里只是**时间戳比较**，没有任何定时器/轮询。
  */
 export const SPEC_EFFECT_MAX_AGE_MS = 5 * 60 * 1000;
+
+/**
+ * 这个效果是否**上架**（`isShow`：1 上架 / 0 下架）
+ *
+ * 用户 2026-10-30：下架就**不展示后续字段**（首页轮播图不显示、抽屉价格不显示、3D 不预览）。
+ * 后端 `isShow` 实测是字符串 `"1"`，这里用 `String()` 兼容数字 1 / 字符串 "1"。
+ */
+export function isSpecEffectOnShelf(effect?: BizPrintEffect | null): boolean {
+  return !!effect && String(effect.isShow) === '1';
+}
+
+/**
+ * 各入口的下架拦截（统一收口）：返回 `false` = 已下架、**提示已经弹过**，调用方直接 return
+ *
+ * ⚠️ 接口失败（拿不到详情）时**放行** —— 不能因为商品接口挂了就不让用户用。
+ * 用在草稿箱点卡片、编辑页 `useReady`、确认订单页「微信支付」这些"绕过规格抽屉"的入口。
+ */
+export async function confirmSpecOnShelf(): Promise<boolean> {
+  const detail = await loadSpecEffect();
+  if (!detail || isSpecEffectOnShelf(detail)) return true;
+
+  Taro.showToast({ title: '商品已下架', icon: 'none' });
+  return false;
+}
 
 /** 最近一次拿到的效果详情 */
 let cachedEffect: BizPrintEffect | null = null;

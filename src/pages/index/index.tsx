@@ -21,6 +21,7 @@ export default function Index() {
     popupVisible,
     previewIndex,
     previewImages,
+    offShelf,
     handlePreviewChange,
     handleDraftClick,
     handle360Click,
@@ -48,7 +49,7 @@ export default function Index() {
 
         {/* 效果预览轮播：用微信原生 `swiper`（NutUI 那层在小程序里手势不可靠，手动划不动） */}
         <View className='home-preview'>
-          {previewImages.length > 0 && (
+          {previewImages.length > 0 ? (
             <Swiper className='home-preview__swiper' circular onChange={handlePreviewChange}>
               {previewImages.map((img) => (
                 <SwiperItem key={img} className='home-preview__item'>
@@ -56,13 +57,21 @@ export default function Index() {
                 </SwiperItem>
               ))}
             </Swiper>
+          ) : (
+            /* 商品下架时给一句空态（页面内提示、不弹窗），避免看起来像图片没加载出来 */
+            offShelf && (
+              <View className='home-preview__empty'>
+                <Text className='home-preview__empty-text'>商品已下架，敬请期待</Text>
+              </View>
+            )
           )}
         </View>
 
         {/* 草稿箱入口 + 轮播指示器 */}
         <View className='home-bottom'>
-          {/* 草稿箱入口：有草稿才显示，角标 = 真实条数（用户 2026-10-09：接入草稿数据） */}
-          {draftCount > 0 && (
+          {/* 草稿箱入口：有草稿才显示，角标 = 真实条数（用户 2026-10-09：接入草稿数据）
+              ⚠️ 商品下架时整个入口隐藏（用户 2026-10-30）—— 草稿能绕过规格抽屉直达编辑页 */}
+          {draftCount > 0 && !offShelf && (
             <View className='home-draft' onClick={handleDraftClick}>
               <Image className='home-draft__icon' src={IconDraft} />
               <View className='home-draft__badge'>{draftCount}</View>

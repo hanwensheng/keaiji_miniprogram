@@ -1,6 +1,6 @@
 import Taro, { useReady } from '@tarojs/taro';
 import { useEffect, useState } from 'react';
-import { loadSpecEffect } from '@/utils/spec-effect';
+import { isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
 import { readGlbBounds } from './glb-bounds';
 
 /**
@@ -88,6 +88,11 @@ export function useModel3dLogic() {
       const detail = await loadSpecEffect();
       if (!detail) {
         if (!cancelled) setTip('模型加载失败，请稍后重试');
+        return;
+      }
+      // `isShow=0`（下架）→ 不展示后续字段（模型地址也不给）
+      if (!isSpecEffectOnShelf(detail)) {
+        if (!cancelled) setTip('该效果已下架，暂不可预览');
         return;
       }
 

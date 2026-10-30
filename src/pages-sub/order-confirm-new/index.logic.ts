@@ -9,6 +9,7 @@ import { removeDesignDraft } from '@/utils/design-draft';
 import { clearWorkingDesign } from '@/utils/design-working';
 import { readDesignPreview } from '@/utils/design-preview';
 import { buildSpecText } from '@/utils/product';
+import { confirmSpecOnShelf, isSpecEffectOnShelf } from '@/utils/spec-effect';
 
 /**
  * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 支付。
@@ -70,10 +71,13 @@ export interface OrderConfirmItem {
 
 /**
  * 单价：与规格抽屉同一口径（效果详情 `goodsGuidePrice`，有磁吸再加 `ringGuidePrice`）
+ *
+ * `isShow=0`（下架）→ 不展示后续字段，这里按"没有价格"处理（0）。
  * TODO(接口)：真下单要等「机型 × 磁吸 → 商品 id/价格」的映射
  */
 function resolveMagnetPrice(effect: BizPrintEffect | null, magnet: MagnetType) {
-  return buildMagnetOptions(effect).find((option) => option.value === magnet)?.price ?? 0;
+  const usableEffect = isSpecEffectOnShelf(effect) ? effect : null;
+  return buildMagnetOptions(usableEffect).find((option) => option.value === magnet)?.price ?? 0;
 }
 
 export function useOrderConfirmNewLogic() {
@@ -167,9 +171,15 @@ export function useOrderConfirmNewLogic() {
 
   /**
    * 「微信支付」—— **暂时是假支付**（用户 2026-10-09 选定）：点一下就当支付成功，先把 UI 流程走通
+   *
+   * ⚠️ 商品下架时拦住（用户 2026-10-30）：正常路径进不来这个页面（抽屉 / 草稿箱 / 编辑页都拦了），
+   * 这里是最后一道兜底，避免 0 元「下单成功」。
    */
   const handlePay = useCallback(() => {
-    handlePaySuccess();
+    void confirmSpecOnShelf().then((ok) => {
+      if (!ok) return;
+      handlePaySuccess();
+    });
   }, [handlePaySuccess]);
 
   const closePayPopup = useCallback(() => setPayPopupVisible(false), []);

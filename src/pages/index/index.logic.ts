@@ -7,7 +7,7 @@ import { readDesignDrafts, saveDesignDraft } from '@/utils/design-draft';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { clearWorkingDesign, readPendingWorkingDesign } from '@/utils/design-working';
 import { navigateToEditor, navigateToResumeEditor } from '@/utils/editor';
-import { SPEC_EFFECT_MAX_AGE_MS, loadSpecEffect } from '@/utils/spec-effect';
+import { SPEC_EFFECT_MAX_AGE_MS, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
 
 /**
  * 首页逻辑
@@ -25,6 +25,8 @@ export function useIndexLogic() {
   const [previewImages, setPreviewImages] = useState<string[]>([]);
   /** 同一份轮播图的 ref：每次 onShow 拿回来的图要和它比对，没变就不刷 UI */
   const previewImagesRef = useRef<string[]>([]);
+  /** 商品（效果）是否已下架：下架时轮播区给一句空态文案（用户 2026-10-30 选"页面内状态、不弹窗"） */
+  const [offShelf, setOffShelf] = useState(false);
   /** 「意外退出」待处理的那份设计（非空 = 弹弹窗） */
   const [resumeDesign, setResumeDesign] = useState<DesignPreviewData | null>(null);
 
@@ -54,11 +56,15 @@ export function useIndexLogic() {
    */
   useDidShow(() => {
     void loadSpecEffect(SPEC_EFFECT_MAX_AGE_MS).then((detail) => {
-      const links = detail?.imgLinks;
-      if (!Array.isArray(links) || links.length === 0) {
-        console.error('[首页轮播] 没有拿到轮播图');
+      if (!detail) {
+        console.error('[首页轮播] 没有拿到效果详情');
         return;
       }
+
+      // `isShow=0`（下架）→ 不展示后续字段，轮播图按空处理（之前有图也要清掉），并给空态文案
+      const onShelf = isSpecEffectOnShelf(detail);
+      setOffShelf(!onShelf);
+      const links = onShelf && Array.isArray(detail.imgLinks) ? detail.imgLinks : [];
 
       // 内容级比对：长度 + 每一项都要一致才算"没变"
       const sameLinks =
@@ -101,11 +107,32 @@ export function useIndexLogic() {
     checkDrafts();
   }, [resumeDesign, checkDrafts]);
 
-  /** 「重新打开」：回编辑页接着做（编辑页用 `?resume=1` 从工作快照恢复画布） */
+  /**
+   * 「重新打开」：回编辑页接着做（编辑页用 `?resume=1` 从工作快照恢复画布）
+   *
+   * ⚠️ 商品下架时**不再跳编辑页**（用户 2026-10-30：原来会先进页面再被 `navigateBack` 弹回来）：
+   * 直接 toast + 按「忽略」处理（存成草稿、清工作快照），下次进来不会再弹。
+   */
   const handleResumeReopen = useCallback(() => {
+    if (offShelf) {
+      Taro.showToast({ title: '商品已下架', icon: 'none' });
+      handleResumeIgnore();
+      return;
+    }
     setResumeDesign(null);
     navigateToResumeEditor();
-  }, []);
+  }, [offShelf, handleResumeIgnore]);
+
+  /**
+   * 下架时「意外退出」弹窗没有意义（点哪个都做不了）→ 自动收掉
+   *
+   * 时序上 `offShelf` 是接口回来才知道的，弹窗可能先弹出来；这里在它变 true 时补一刀：
+   * 按「忽略」口径存成草稿（用户以后还能找回来）+ 清工作快照。
+   */
+  useEffect(() => {
+    if (!offShelf || !resumeDesign) return;
+    handleResumeIgnore();
+  }, [offShelf, resumeDesign, handleResumeIgnore]);
 
   // 分享给朋友
   useShareAppMessage(() => ({
@@ -123,8 +150,17 @@ export function useIndexLogic() {
     setPreviewIndex(e.detail.current);
   };
 
-  /** 打开草稿箱 */
+  /**
+   * 打开草稿箱
+   *
+   * ⚠️ 商品下架时入口按钮**直接不渲染**（`index.tsx`），这里的 toast 只是防御
+   * （草稿能绕过规格抽屉直达编辑页；草稿箱页 / 编辑页 / 支付处另有三道兜底）。
+   */
   const handleDraftClick = () => {
+    if (offShelf) {
+      Taro.showToast({ title: '商品已下架', icon: 'none' });
+      return;
+    }
     Taro.navigateTo({ url: '/pages-sub/draft/index' });
   };
 
@@ -151,6 +187,8 @@ export function useIndexLogic() {
     popupVisible: specDrawerVisible,
     previewIndex,
     previewImages,
+    /** 商品已下架 → 轮播区显示空态文案 */
+    offShelf,
     handlePreviewChange,
     handleDraftClick,
     handle360Click,

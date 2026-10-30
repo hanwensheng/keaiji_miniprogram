@@ -4,6 +4,7 @@ import { navigateToDraftEditor } from '@/utils/editor';
 import { readDesignDrafts, removeDesignDraft } from '@/utils/design-draft';
 import type { DesignDraft } from '@/utils/design-draft';
 import { buildSpecText } from '@/utils/product';
+import { confirmSpecOnShelf } from '@/utils/spec-effect';
 
 /**
  * 草稿箱逻辑（用户 2026-10-09：展示逻辑样式同老草稿箱，卡片按新设计图重排）
@@ -44,8 +45,14 @@ export function useDraftLogic() {
 
   useDidShow(loadDrafts);
 
-  /** 点卡片 → 回编辑页接着改（只带 `draftId`，机型与图层都在草稿里） */
-  const handleEdit = useCallback((draft: DraftCardItem) => {
+  /**
+   * 点卡片 → 回编辑页接着改（只带 `draftId`，机型与图层都在草稿里）
+   *
+   * ⚠️ **商品下架时这条口子要封住**（用户 2026-10-30）：草稿可以绕过规格抽屉直达编辑页，
+   * 不拦的话下架后还能一路做到下单。
+   */
+  const handleEdit = useCallback(async (draft: DraftCardItem) => {
+    if (!(await confirmSpecOnShelf())) return;
     navigateToDraftEditor(draft.id);
   }, []);
 

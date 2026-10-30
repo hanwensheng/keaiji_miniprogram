@@ -10,6 +10,7 @@ import IconRing from '@/assets/svgs/icon_ring.svg';
 import IconRingActive from '@/assets/svgs/icon_ring_active.svg';
 import IconBar from '@/assets/svgs/icon_bar.svg';
 import IconBarActive from '@/assets/svgs/icon_bar_active.svg';
+import { confirmSpecOnShelf, isSpecEffectOnShelf } from '@/utils/spec-effect';
 import { usePhoneCatalog } from './catalog';
 import {
   buildMagnetOptions,
@@ -57,10 +58,16 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
   const ensureModels = usePhoneCatalog((s) => s.ensureModels);
   const loadEffect = usePhoneCatalog((s) => s.loadEffect);
 
-  /** 磁吸卡片：文案本地、价格来自效果接口 */
-  const magnetOptions = useMemo(() => buildMagnetOptions(effect), [effect]);
-  /** 效果不支持磁环（`isRing=0`）→ 整块「磁吸」隐藏，只留型号，价格也不加磁环价 */
-  const magnetEnabled = supportsMagnet(effect);
+  /** 商品已下架（`isShow=0`）：磁吸整块不显示、价格不展示、点「去制作」直接拦截（用户 2026-10-30） */
+  const offShelf = !!effect && !isSpecEffectOnShelf(effect);
+
+  /** 可用的效果数据：下架时按"没有数据"处理（价格显示 `--`） */
+  const usableEffect = offShelf ? null : effect;
+
+  /** 磁吸卡片：文案本地、价格来自效果接口（下架时无价格） */
+  const magnetOptions = useMemo(() => buildMagnetOptions(usableEffect), [usableEffect]);
+  /** 磁吸区块是否展示：**下架就不显示**；否则看 `isRing`（0 = 这个工艺不带磁环，也不显示） */
+  const magnetEnabled = !offShelf && supportsMagnet(effect);
 
   // 磁吸类型
   const [magnet, setMagnet] = useState<MagnetType>('none');
@@ -168,7 +175,14 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
     setSelectedModelId(modelId);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    // 商品下架：直接拦在抽屉里，不进编辑页（用户 2026-10-30）
+    if (offShelf) {
+      Taro.showToast({ title: '商品已下架', icon: 'none' });
+      return;
+    }
+    // 效果还没拿到（冷启动秒点）：先确认一次再跳，避免"进了编辑页又被弹回"
+    if (!effect && !(await confirmSpecOnShelf())) return;
     if (!canSubmit || !activeBrand) return;
     const model = displayModels.find((item) => item.id === selectedModelId);
     if (!model) return;
@@ -389,8 +403,10 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
           ) : (
             <Button
               className={`spec-drawer-submit spec-drawer-submit-btn${canSubmit ? '' : ' spec-drawer-submit-disabled'}`}
-              openType={canSubmit ? 'getPhoneNumber' : undefined}
+              /* 下架时不挂授权（否则先弹手机号授权再提示下架），点一下直接提示 */
+              openType={!offShelf && canSubmit ? 'getPhoneNumber' : undefined}
               onGetPhoneNumber={handleLogin}
+              onClick={offShelf ? handleSubmit : undefined}
             >
               {submitContent}
             </Button>

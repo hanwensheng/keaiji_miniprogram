@@ -61,6 +61,8 @@ function isSameEffect(prev: BizPrintEffect | null, next: BizPrintEffect): boolea
 
   return (
     String(prev.pkId) === String(next.pkId) &&
+    // 上下架也会影响展示（下架后价格要撤掉），必须比进去
+    String(prev.isShow) === String(next.isShow) &&
     String(prev.isRing) === String(next.isRing) &&
     Number(prev.goodsGuidePrice) === Number(next.goodsGuidePrice) &&
     Number(prev.ringGuidePrice) === Number(next.ringGuidePrice) &&
