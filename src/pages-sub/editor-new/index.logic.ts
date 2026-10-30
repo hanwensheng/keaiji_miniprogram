@@ -6,12 +6,13 @@ import IconFont from '@/assets/edit/icon_edit_font.svg';
 import IconHorizontal from '@/assets/edit/icon_edit_horizontal.svg';
 import IconTop from '@/assets/edit/icon_edit_top.svg';
 import IconVertical from '@/assets/edit/icon_edit_vertical.svg';
-import Font1 from '@/assets/edit/icon_edit_ttf1.svg';
-import Font2 from '@/assets/edit/icon_edit_ttf2.svg';
-import Font3 from '@/assets/edit/icon_edit_ttf3.svg';
-import Font4 from '@/assets/edit/icon_edit_ttf4.svg';
-import Font5 from '@/assets/edit/icon_edit_ttf5.svg';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
+import {
+  getDiyFonts,
+  loadDiyFonts,
+  resolveFontVariant,
+  useFontRevision,
+} from '@/components/design-stage/font-library';
 import {
   type EditorLayer,
   type Transform,
@@ -164,21 +165,11 @@ export const TEXT_MAX_LENGTH = 100;
 export type TextSheetMode = 'font' | 'style';
 
 /**
- * 字体预设
+ * 文字颜色预设（和 app 的 `DIY_TEXT_COLOR_PRESETS` 一致）
  *
- * 字体接口还没接，先用设计给的**字体名图片**（`icon_edit_ttf1~5.svg`，68×16 上下）
- * 当预览；`key` 写进图层，接口接上后按 key 去拉真字体（`wx.loadFontFace` 只吃 https 地址）。
- * ⚠️ 没用 `icon_edit_ttf6.svg`：那个文件 1.5MB（内嵌高清图），会把 pages-sub 分包顶过 2M 上限。
+ * 字体列表 2026-10-30 起走接口（`POST /v1/bizFont/findAllBySearch`），口径在
+ * `components/design-stage/font-library.ts`；本地那 5 张字体名图片已不再引用。
  */
-export const TEXT_FONT_PRESETS: { key: string; src: string }[] = [
-  { key: 'font-1', src: Font1 },
-  { key: 'font-2', src: Font2 },
-  { key: 'font-3', src: Font3 },
-  { key: 'font-4', src: Font4 },
-  { key: 'font-5', src: Font5 },
-];
-
-/** 文字颜色预设（和 app 的 `DIY_TEXT_COLOR_PRESETS` 一致） */
 export const TEXT_COLOR_PRESETS = [
   '#FFFFFF',
   '#FFE863',
@@ -216,14 +207,13 @@ export const STROKE_COLOR_PRESETS = [
   '#DDE1FF',
 ];
 
-/** 字重档位（label 给刻度下面显示；weight 写进图层，等真字体接上后作用到渲染） */
-export const TEXT_WEIGHT_OPTIONS: { label: string; weight: number }[] = [
-  { label: '超细', weight: 200 },
-  { label: '细', weight: 300 },
-  { label: '正常', weight: 400 },
-  { label: '中', weight: 500 },
-  { label: '加粗', weight: 700 },
-];
+/**
+ * 字重默认值
+ *
+ * 现在字重**不是固定 5 档**了（用户 2026-10-30）：思源黑体的每个字重是接口里一条独立记录，
+ * 聚合后成为该字体的「变体」（超细 250 / 细 300 / 常规 400 / 中等 500 / 粗 700 / 加粗 900），
+ * 刻度由 `font-library.ts` 的 `DiyFont.variants` 动态生成；其它字体只有一个变体、不显示刻度。
+ */
 export const TEXT_WEIGHT_DEFAULT = 400;
 /**
  * 单个场景的图层数上限（用户 2026-09-29 定的 20，超出给提示）
@@ -356,6 +346,15 @@ export function useEditorNewLogic() {
     void ensureArtMeasured();
   }, [ensureArtMeasured]);
 
+  /**
+   * 字体列表：进页面就预取（用户建文字图层时默认字体要用第一项）
+   *
+   * 失败不弹提示，字体弹层里自己给「加载失败，点击重试」。
+   */
+  useEffect(() => {
+    void loadDiyFonts();
+  }, []);
+
   /** 工作区展示尺寸（高固定 430，宽/圆角按线稿图比例；宽高没量到前是 0 宽） */
   const layout = useMemo(() => getArtLayout(art), [art]);
 
@@ -409,10 +408,44 @@ export function useEditorNewLogic() {
   const ringSrc = tab === 'fg' && selection?.magnet === 'magnetic' ? art.ringSrc : undefined;
   /** 前景图能不能用：必须先有背景图（app 的流程也是先做背景图再做前景图） */
   const canUseForeground = layersByScene.bg.length > 0;
-  /** 当前选中的图层 */
+  /**
+   * 弹层的**实时预览**（不写进图层，用户 2026-10-30）
+   *
+   * 字体 / 样式 / 描边弹层里点选就立刻调这里 → 画布跟着变；
+   * X / 点遮罩 = 清空 → 画布还原图层原值；✓ = 把草稿写进图层（同一次更新里清空预览，不会闪回）。
+   * 只作用于**当前选中图层**（弹层是模态的，正常路径下选中项不会变）。
+   */
+  const [stylePreview, setStylePreview] = useState<Partial<EditorLayer> | null>(null);
+
+  const handleStylePreview = useCallback((patch: Partial<EditorLayer>) => {
+    setStylePreview(patch);
+  }, []);
+
+  /** 画布渲染用的图层：当前选中图层套上预览值，其余原样 */
+  const renderLayers = useMemo(
+    () =>
+      stylePreview && activeLayerId
+        ? layers.map((layer) =>
+            layer.id === activeLayerId ? { ...layer, ...stylePreview } : layer,
+          )
+        : layers,
+    [layers, stylePreview, activeLayerId],
+  );
+
+  /** 选中项变了（切场景 / 删图层 / 点了别的图层）→ 丢掉预览，别作用到新选中图层上 */
+  useEffect(() => {
+    setStylePreview(null);
+  }, [activeLayerId]);
+
+  /**
+   * 当前选中的图层
+   *
+   * ⚠️ 取的是**渲染版**（`renderLayers`）：预览换了字体后，量尺节点也要用新字体量，
+   * 否则虚线框宽度跟画布上的文字对不上。
+   */
   const activeLayer = useMemo(
-    () => layers.find((layer) => layer.id === activeLayerId) || null,
-    [layers, activeLayerId],
+    () => renderLayers.find((layer) => layer.id === activeLayerId) || null,
+    [renderLayers, activeLayerId],
   );
   /**
    * 焦点：**有选中图层就是聚焦**（显示虚线框 + 三个操作图标 + 壳外半透明部分，操作可用）；
@@ -514,14 +547,18 @@ export function useEditorNewLogic() {
         // 0 / 12 / 24 / 36 循环错开（每 4 个回到中心，避免跑太偏）
         const step =
           (layers.filter((layer) => layer.type === 'text').length % 4) * LAYER_OFFSET_STEP;
+        // 默认字体 = 接口列表第一项 + 它的默认变体（同 app）；列表还没回来（极快点击）就先不设
+        const defaultFont = getDiyFonts()[0];
+        const defaultVariant = defaultFont ? resolveFontVariant(defaultFont) : null;
         const layer: EditorLayer = {
           id: createLayerId(),
           type: 'text',
           text: '', // 空串 → 画布上显示「点击编辑文字」占位
           fontSize: TEXT_DEFAULT_FONT_SIZE,
           color: TEXT_DEFAULT_COLOR,
-          fontPresetKey: TEXT_FONT_PRESETS[0].key,
-          fontWeight: TEXT_WEIGHT_DEFAULT,
+          fontPresetKey: defaultFont?.key,
+          fontFamily: defaultVariant?.family,
+          fontWeight: defaultVariant?.weight ?? TEXT_WEIGHT_DEFAULT,
           // 先估一个（让虚线框和文字同一帧出现），下一帧量尺节点会回写真实宽高覆盖它
           base: estimateTextSize('', TEXT_DEFAULT_FONT_SIZE),
           transform: { ...DEFAULT_TRANSFORM, x: step, y: step },
@@ -644,6 +681,14 @@ export function useEditorNewLogic() {
   const measureTextId = activeTextLayer?.id ?? '';
   const measureTextContent = activeTextLayer?.text ?? '';
   const measureTextFontSize = activeTextLayer?.fontSize ?? 0;
+  const measureTextFontFamily = activeTextLayer?.fontFamily ?? '';
+  const measureTextFontWeight = activeTextLayer?.fontWeight ?? TEXT_WEIGHT_DEFAULT;
+  /**
+   * 字体文件加载完成 → 字形变了 → **必须重新量尺寸**（否则虚线框 / 手柄停留在默认字体的宽度上）
+   *
+   * 量尺节点用的就是图层自己的 `fontFamily`（见视图），这里只是加一个"重跑触发器"。
+   */
+  const fontRevision = useFontRevision();
 
   useEffect(() => {
     if (!measureTextId) return;
@@ -673,7 +718,16 @@ export function useEditorNewLogic() {
       });
     }, 30);
     return () => clearTimeout(timer);
-  }, [measureTextId, measureTextContent, measureTextFontSize, layout.height, updateLayers]);
+  }, [
+    measureTextId,
+    measureTextContent,
+    measureTextFontSize,
+    measureTextFontFamily,
+    measureTextFontWeight,
+    fontRevision,
+    layout.height,
+    updateLayers,
+  ]);
 
   const handleTextChange = useCallback(
     (value: string) => {
@@ -695,27 +749,38 @@ export function useEditorNewLogic() {
   /** null = 关闭；打开哪个一级视图由右侧面板点的是「字体」还是「样式」决定 */
   const [textSheet, setTextSheet] = useState<TextSheetMode | null>(null);
 
-  /** 弹层用的当前值（= 弹层里草稿的初值）；没选中文字图层时给默认值 */
+  /**
+   * 弹层用的当前值（= 弹层里草稿的初值）；没选中文字图层时给默认值
+   *
+   * 字体为空 = 还没选过（系统默认字体）→ 弹层打开时会自动落到列表第一项，见 `text-sheet`。
+   */
   const textSheetValue = useMemo(
     () => ({
       color: activeTextLayer?.color ?? TEXT_DEFAULT_COLOR,
-      fontPresetKey: activeTextLayer?.fontPresetKey ?? TEXT_FONT_PRESETS[0].key,
+      fontPresetKey: activeTextLayer?.fontPresetKey ?? '',
+      fontFamily: activeTextLayer?.fontFamily ?? '',
       fontWeight: activeTextLayer?.fontWeight ?? TEXT_WEIGHT_DEFAULT,
     }),
     [activeTextLayer],
   );
 
-  const handleTextSheetClose = useCallback(() => setTextSheet(null), []);
+  /** X / 点遮罩：**丢弃预览**（画布还原成图层原值）+ 关弹层 */
+  const handleTextSheetClose = useCallback(() => {
+    setStylePreview(null);
+    setTextSheet(null);
+  }, []);
 
-  /** 弹层点 ✓：把草稿（颜色 / 字体 key / 字重）写回当前文字图层 */
+  /** 弹层点 ✓：把草稿（颜色 / 字体 / 字重）写回当前文字图层 */
   const handleTextSheetConfirm = useCallback(
-    (value: { color: string; fontPresetKey: string; fontWeight: number }) => {
+    (value: { color: string; fontPresetKey: string; fontFamily: string; fontWeight: number }) => {
       // 兜底：只往文字图层写（弹层是模态的，正常路径下选中项不会变）
       if (activeLayer?.type === 'text') {
         updateLayers((prev) =>
           prev.map((layer) => (layer.id === activeLayer.id ? { ...layer, ...value } : layer)),
         );
       }
+      // 写回与清预览在同一次更新里 → 不会闪回旧值
+      setStylePreview(null);
       setTextSheet(null);
     },
     [activeLayer, updateLayers],
@@ -740,7 +805,11 @@ export function useEditorNewLogic() {
     [activeLayer],
   );
 
-  const handleStrokeSheetClose = useCallback(() => setStrokeSheetVisible(false), []);
+  /** X / 点遮罩：**丢弃预览**（画布还原成图层原来的描边）+ 关弹层 */
+  const handleStrokeSheetClose = useCallback(() => {
+    setStylePreview(null);
+    setStrokeSheetVisible(false);
+  }, []);
 
   /** 弹层点 ✓：把草稿写回**当前图层**（图片 / 文字都支持；只写 outlineColor / outlineWidth，别直接展开） */
   const handleStrokeSheetConfirm = useCallback(
@@ -754,6 +823,8 @@ export function useEditorNewLogic() {
           ),
         );
       }
+      // 写回与清预览在同一次更新里 → 不会闪回旧值
+      setStylePreview(null);
       setStrokeSheetVisible(false);
     },
     [activeLayer, updateLayers],
@@ -1552,7 +1623,12 @@ export function useEditorNewLogic() {
     selection,
     art,
     layout,
+    /** 原始图层（禁用态 / 图层面板等用） */
     layers,
+    /** 画布渲染用（当前选中图层套了弹层预览值） */
+    renderLayers,
+    /** 弹层实时预览（字体 / 颜色 / 描边） */
+    handleStylePreview,
     activeLayer,
     transform,
     frameSize,

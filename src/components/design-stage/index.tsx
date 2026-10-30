@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, type ReactNode } from 'react';
 import { Image, Text, View } from '@tarojs/components';
 import {
   type EditorLayer,
@@ -9,6 +9,7 @@ import {
   getImageOutlineWidth,
   getTextOutlineWidth,
 } from './layer';
+import { ensureDiyFontLoaded, useFontRevision } from './font-library';
 import './index.scss';
 
 /**
@@ -163,6 +164,20 @@ function DesignLayer({
     const strokeCss = getTextOutlineWidth(layer) * TEXT_STROKE_WIDTH_SCALE;
     const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
     const fontSize = `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`;
+    /**
+     * 字体：`fontFamily` 是接口字体注册的族名（`DiyRemoteFont-<pkId>`），为空 = 系统默认字体。
+     * ⚠️ **两层文字都要带**，否则描边层和填充层字形不同、描边会错位。
+     * 字重同理：接口字体不支持改字重时后端 `isSupportModify=false`（弹层不允许选），这里照写不影响。
+     */
+    const fontStyle = {
+      fontFamily: layer.fontFamily || undefined,
+      /**
+       * ⚠️ 接口字体的字重**已经由选中的那份字体文件决定**（思源黑体每个字重是一个独立文件），
+       * 这里必须固定 400 —— 再写 700 会在静态文件上叠一次伪加粗（同 app 的 `getDiyRenderedFontWeight`）。
+       * 只有没设 `fontFamily`（系统默认字体）时才按图层字重渲染。
+       */
+      fontWeight: layer.fontFamily ? 400 : (layer.fontWeight ?? 400),
+    };
     /** 真正渲染的文案：还没输入内容时用占位 —— **两层都用它**（占位一样要描边） */
     const content = layer.text || TEXT_PLACEHOLDER;
     return (
@@ -177,6 +192,7 @@ function DesignLayer({
           <Text
             className='edit-text'
             style={{
+              ...fontStyle,
               fontSize,
               color: strokeColor,
               WebkitTextStrokeWidth: `${strokeCss}px`,
@@ -190,7 +206,7 @@ function DesignLayer({
         {/* 填充层：在上 —— 只填字色，盖住描边内侧那一半（有描边时脱离文档流压上去） */}
         <Text
           className={`edit-text${strokeCss > 0 ? ' edit-text--over-stroke' : ''}`}
-          style={{ fontSize, color: layer.color }}
+          style={{ ...fontStyle, fontSize, color: layer.color }}
           {...layerAttrs}
         >
           {content}
@@ -213,6 +229,29 @@ export default function DesignStage({
   onTouchMove,
   onTouchEnd,
 }: DesignStageProps) {
+  /**
+   * 图层里用到的**接口字体**：统一在这里自动注册
+   *
+   * 编辑页、预览页、确认订单缩略图都走这个组件 —— 只在一处做，才不会出现"预览里字体退化成系统默认"。
+   * `fontFamilies` 拼成字符串当依赖（数组每次渲染都是新的引用，会白跑）。
+   * 加载完成后 `useFontRevision` 触发重渲染，自定义字体才真正生效。
+   */
+  const fontFamilies = groups
+    .flatMap((group) => group.layers)
+    .filter((layer) => layer.type === 'text' && !!layer.fontFamily)
+    .map((layer) => layer.fontFamily as string)
+    .join('|');
+
+  useFontRevision();
+
+  useEffect(() => {
+    if (!fontFamilies) return;
+
+    fontFamilies.split('|').forEach((family) => {
+      void ensureDiyFontLoaded(family);
+    });
+  }, [fontFamilies]);
+
   return (
     <View
       className='design-stage'

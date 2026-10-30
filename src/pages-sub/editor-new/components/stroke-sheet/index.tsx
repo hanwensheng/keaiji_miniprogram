@@ -8,6 +8,7 @@ import IconEditY from '@/assets/edit/icon_edit_y.svg';
 import IconColorY from '@/assets/edit/icon_color_y.svg';
 import ColorPickerIcon from '@/assets/images/color-picker.png';
 
+import type { EditorLayer } from '@/components/design-stage/layer';
 import {
   STROKE_COLOR_PRESETS,
   STROKE_DEFAULT_WIDTH,
@@ -32,6 +33,12 @@ interface StrokeSheetProps {
   onClose: () => void;
   /** ✓：写回并关闭 */
   onConfirm: (value: StrokeSheetValue) => void;
+  /**
+   * 点选**即时预览**（用户 2026-10-30）：草稿一变就调，父组件把它套到当前图层上渲染
+   *
+   * 只影响画布显示、不写进图层；X / 点遮罩由父组件丢弃（`onClose`），✓ 时写回图层。
+   */
+  onPreview?: (patch: Partial<EditorLayer>) => void;
 }
 
 /** 可拖区域（触摸位置换算成比例，需要先量位置尺寸）—— id 前面加 stroke 前缀，别和文字弹层撞 */
@@ -63,7 +70,13 @@ const ACTIVE_DOT_SIZE = 16;
  * 数据全部同 app（`DIY_IMAGE_OUTLINE_COLOR_PRESETS` / `DIY_IMAGE_OUTLINE_WIDTH_PRESETS`）；
  * 样式复用文字弹层的 scss，故类名都是 text-sheet-*。
  */
-export default function StrokeSheet({ visible, value, onClose, onConfirm }: StrokeSheetProps) {
+export default function StrokeSheet({
+  visible,
+  value,
+  onClose,
+  onConfirm,
+  onPreview,
+}: StrokeSheetProps) {
   /** 当前视图：样式 / 色板（色板是样式的二级视图） */
   const [mode, setMode] = useState<'style' | 'color'>('style');
   /** 草稿：X = 丢弃，✓ = 写回；customColor 只在草稿里（和文字弹层同一套语义） */
@@ -180,6 +193,21 @@ export default function StrokeSheet({ visible, value, onClose, onConfirm }: Stro
   }, [mode, picker, draft, onConfirm]);
 
   const pickerColor = hsvToHex(picker);
+
+  /**
+   * **实时预览**（用户 2026-10-30）：颜色 / 粗细一变就把值交给父组件套到画布上
+   *
+   * 只影响显示、不写图层；X / 点遮罩由父组件的 `onClose` 丢弃预览、✓ 时写回。
+   * 色板里拖动时预览的是拖动中的颜色（`pickerColor`）。
+   */
+  useEffect(() => {
+    if (!visible) return;
+
+    onPreview?.({
+      outlineColor: mode === 'color' ? pickerColor : draft.color,
+      outlineWidth: draft.width,
+    });
+  }, [visible, mode, pickerColor, draft.color, draft.width, onPreview]);
 
   const styleView = (
     <>

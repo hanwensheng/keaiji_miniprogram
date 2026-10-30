@@ -43,7 +43,8 @@ export default function EditorNew() {
   const {
     art,
     layout,
-    layers,
+    renderLayers,
+    handleStylePreview,
     activeLayer,
     transform,
     frameSize,
@@ -334,7 +335,8 @@ export default function EditorNew() {
                 layout={layout}
                 groups={[
                   { layers: backdropLayers, opacity: backdropOpacity, readonly: true },
-                  { layers, interactive: true },
+                  // ⚠️ 用 `renderLayers`（当前选中图层套了弹层实时预览），不是原始 `layers`
+                  { layers: renderLayers, interactive: true },
                 ]}
                 ringSrc={ringSrc}
                 empty={!hasCanvasContent}
@@ -363,7 +365,13 @@ export default function EditorNew() {
                 <Text
                   className='edit-text-measure'
                   id={TEXT_MEASURE_ID}
-                  style={{ fontSize: `${activeTextLayer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px` }}
+                  style={{
+                    fontSize: `${activeTextLayer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`,
+                    // ⚠️ 量尺节点必须和画布上的文字**同一字体 / 同一字重**，否则量出来的宽高不对、
+                    // 虚线框和手柄会偏（字体接口接上后才有的坑）
+                    fontFamily: activeTextLayer.fontFamily || undefined,
+                    fontWeight: activeTextLayer.fontWeight ?? 400,
+                  }}
                 >
                   {activeTextLayer.text || TEXT_PLACEHOLDER}
                 </Text>
@@ -493,6 +501,7 @@ export default function EditorNew() {
         value={textSheetValue}
         onClose={handleTextSheetClose}
         onConfirm={handleTextSheetConfirm}
+        onPreview={handleStylePreview}
       />
 
       {/* 描边弹层：点底部「描边」tab 或右侧「样式」都会打开（图片和文字图层共用） */}
@@ -501,6 +510,7 @@ export default function EditorNew() {
         value={strokeSheetValue}
         onClose={handleStrokeSheetClose}
         onConfirm={handleStrokeSheetConfirm}
+        onPreview={handleStylePreview}
       />
 
       {/* 「前景图缺失」确认弹窗：前景图场景没有图层时点底部 ✓ 弹出（fixed 遮罩，盖在底部固定栏之上） */}

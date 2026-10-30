@@ -79,12 +79,18 @@
 }
 
 .text-sheet-font-item {
+  /* 相对定位：给下载中的 loading 圈当定位父级（圈叠在字体名上，不占布局） */
+  position: relative;
   display: inline-block;
   box-sizing: border-box;
+  /* 最小宽度：用户 2026-10-30「字体图标按钮设置一个最小宽度 100px」——
+     不同字体名图宽窄不一，定住最小宽度 + 内容居中，加载前后胶囊不会忽宽忽窄 */
+  min-width: 100px;
   height: 38px;
   padding: 0 10px;
   margin-right: 10px;
   line-height: 34px;
+  text-align: center;
   border: 1px solid rgba(34, 34, 34, 0.1);
   border-radius: 8px;
 }
@@ -100,6 +106,70 @@
   max-width: 110px;
   vertical-align: middle;
 }
+
+/* 没有字体名图片时的回退文案（接口只给了 fontName 的情况） */
+.text-sheet-font-name {
+  display: inline-block;
+  max-width: 110px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 34px;
+  color: #222222;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+/* 注：加载中**不再给胶囊加 opacity** —— 小程序里透明度会建合成层，
+   加载结束时销毁合成层会让胶囊"闪一下 / 抖一下"（用户 2026-10-30 报的）。
+   状态只由下面这个圈表达。 */
+
+/* 字体下载中的小 loading 圈：**绝对定位居中叠在字体名上**
+   用户 2026-10-30：「不要放在后面会影响按钮的大小，放在按钮的上下左右居中就行在文字上面」
+   ⚠️ 居中用 `margin` 负值，**不能用 `translate(-50%,-50%)`** —— 下面的动画会覆盖 transform，
+      圈会甩到右下角。白底是为了盖住下面的字、让圈在字体名图中也看得清。 */
+.text-sheet-font-spinner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: #ffffff;
+  border: 2px solid rgba(34, 34, 34, 0.18);
+  border-top-color: #222222;
+  border-radius: 50%;
+  animation: text-sheet-font-spin 0.8s linear infinite;
+}
+
+@keyframes text-sheet-font-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 列表加载中 / 失败重试：塞在横向滚动的第一格，保持和胶囊同高 */
+.text-sheet-fonts-tip {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  padding: 0 10px;
+  margin-right: 10px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.4);
+  vertical-align: top;
+}
+
+.text-sheet-fonts-retry {
+  font-size: 12px;
+  color: #222222;
+  text-decoration: underline;
+}
+
+/* 注：字重刻度只有多字重变体的字体（思源黑体）才渲染，单文件字体整块不出现 ——
+   所以这里没有"禁用态"样式（也不再按 `isSupportModify` 置灰）。 */
 
 /* 字重刻度：2px 灰线 + 5 个越来越大的圆点（越大 = 越粗）
    首尾两个圆点**压在线的两端**上（不是放在等宽格子里居中）——

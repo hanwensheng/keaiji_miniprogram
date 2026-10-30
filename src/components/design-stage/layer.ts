@@ -40,9 +40,26 @@ export interface EditorLayer {
   fontSize?: number;
   /** 文字图层的颜色 */
   color?: string;
-  /** 文字图层的字体预设 key（见 `TEXT_FONT_PRESETS`；字体接口接上后按它拉真字体） */
+  /**
+   * 文字图层的字体**稳定键**：`remote-font-<pkId>`（接口字体，见 `font-library.ts`）
+   *
+   * 弹层里用它比选中态；**渲染不用它**（渲染用下面的 `fontFamily`，不依赖列表是否已加载）。
+   * 老数据 / 没选过字体时为空 → 用系统默认字体。
+   */
   fontPresetKey?: string;
-  /** 文字图层的字重（见 `TEXT_WEIGHT_OPTIONS`：超细 200 / 细 300 / 正常 400 / 中 500 / 加粗 700） */
+  /**
+   * 文字图层的**运行时字体族名**：`DiyRemoteFont-<pkId>`（`wx.loadFontFace` 注册的名字）
+   *
+   * 直接写进 `style.fontFamily` 渲染；草稿 / 预览页恢复时由 `DesignStage` 自动重新注册。
+   */
+  fontFamily?: string;
+  /**
+   * 文字图层的字重（250 / 300 / 350 / 400 / 500 / 600 / 700 / 900）
+   *
+   * ⚠️ 对**接口字体**来说它只是"选了哪个变体"的标记：真正的粗细由 `fontFamily` 对应的
+   * 那份字体文件决定，渲染时 `font-weight` 一律写 400（否则会叠一次伪加粗）。
+   * 只有没设 `fontFamily`（系统默认字体）时才真的把 `font-weight` 写进样式。
+   */
   fontWeight?: number;
   /**
    * 描边颜色（**图片 / 文字**图层都支持；`STROKE_COLOR_PRESETS`，没设置过时用 `STROKE_DEFAULT_COLOR`）

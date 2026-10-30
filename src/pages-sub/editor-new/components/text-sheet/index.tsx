@@ -1,19 +1,25 @@
 import { View, Text, Image, ScrollView } from '@tarojs/components';
 import { Popup } from '@nutui/nutui-react-taro';
 import Taro from '@tarojs/taro';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CloseIcon from '@/assets/svgs/icon_popup_close.svg';
 import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
 import IconColorY from '@/assets/edit/icon_color_y.svg';
 import ColorPickerIcon from '@/assets/images/color-picker.png';
-
+import type { EditorLayer } from '@/components/design-stage/layer';
 import {
-  TEXT_COLOR_PRESETS,
-  TEXT_FONT_PRESETS,
-  TEXT_WEIGHT_DEFAULT,
-  TEXT_WEIGHT_OPTIONS,
-} from '../../index.logic';
+  type DiyFont,
+  type DiyFontVariant,
+  getDiyFonts,
+  isDiyFontLoaded,
+  isDiyFontsLoaded,
+  loadDiyFonts,
+  resolveFontVariant,
+  retryDiyFontLoad,
+} from '@/components/design-stage/font-library';
+
+import { TEXT_COLOR_PRESETS, TEXT_WEIGHT_DEFAULT } from '../../index.logic';
 import type { TextSheetMode } from '../../index.logic';
 
 import './index.scss';
@@ -21,7 +27,10 @@ import './index.scss';
 /** 弹层里可编辑的三项（草稿；点 ✓ 才写回图层） */
 export interface TextSheetValue {
   color: string;
+  /** 字体稳定键 `remote-font-<pkId>`（空串 = 还没选过 = 系统默认字体） */
   fontPresetKey: string;
+  /** 运行时字体族名 `DiyRemoteFont-<pkId>`（画布渲染用的就是它） */
+  fontFamily: string;
   fontWeight: number;
 }
 
@@ -50,6 +59,12 @@ interface TextSheetProps {
   onClose: () => void;
   /** ✓：写回并关闭 */
   onConfirm: (value: TextSheetValue) => void;
+  /**
+   * 点选**即时预览**（用户 2026-10-30）：草稿一变就调，父组件把它套到当前图层上渲染
+   *
+   * 只影响画布显示、不写进图层；X / 点遮罩时由父组件丢弃（`onClose`），✓ 时写回图层。
+   */
+  onPreview?: (patch: Partial<EditorLayer>) => void;
 }
 
 /** 三个可拖区域（触摸位置要换算成比例，所以得先量出它们的位置尺寸） */
@@ -59,8 +74,12 @@ const HUE_TRACK_ID = 'text-sheet-hue-track';
 
 type Rect = { left: number; top: number; width: number; height: number };
 
-/** 字重圆点尺寸（按档位递增：6 / 8 / 10 / 12 / 14） */
-const WEIGHT_DOT_SIZES = [6, 8, 10, 12, 14];
+/** 字重圆点尺寸：按档位在 6 → 14 之间线性递增（5 档时正好是 6/8/10/12/14） */
+const weightDotSize = (index: number, total: number) =>
+  total <= 1 ? 14 : Math.round(6 + (index / (total - 1)) * 8);
+
+/** 字体默认变体的 family（没有字体名图时，用该字体自己渲染字体名） */
+const defaultFamilyOf = (font: DiyFont) => resolveFontVariant(font)?.family ?? '';
 /** 选中档位的圆点固定这么大（白底 + 2px #222 边框，比本体更醒目） */
 const WEIGHT_DOT_ACTIVE_SIZE = 14;
 
@@ -68,8 +87,7 @@ const WEIGHT_DOT_ACTIVE_SIZE = 14;
  * 第 index 个档位在刻度条上的百分比位置
  * 首档 0%、末档 100% —— 让首尾两个圆点正好压住那条线的两端（用户要的"堵上"）
  */
-const weightStopPercent = (index: number) =>
-  (index / Math.max(TEXT_WEIGHT_OPTIONS.length - 1, 1)) * 100;
+const weightStopPercent = (index: number, total: number) => (index / Math.max(total - 1, 1)) * 100;
 
 export const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -167,6 +185,7 @@ export default function TextSheet({
   value,
   onClose,
   onConfirm,
+  onPreview,
 }: TextSheetProps) {
   /** 当前视图：字体 / 样式 / 色板 */
   const [mode, setMode] = useState<TextSheetMode | 'color'>(openMode);
@@ -174,6 +193,29 @@ export default function TextSheet({
   const [draft, setDraft] = useState<TextSheetDraft>(value);
   /** 色板的 hsv（拖动中独立维护，✓ 时才并回草稿） */
   const [picker, setPicker] = useState(() => hexToHsv(value.color));
+
+  /* ---------------- 字体（接口列表 + 按需加载） ---------------- */
+
+  /** 字体列表（`/v1/bizFont/findAllBySearch`；编辑页已预取过就直接用缓存） */
+  const [fonts, setFonts] = useState<DiyFont[]>(() => getDiyFonts());
+  /** 列表态：idle = 还没请求；error = 请求失败（给"点击重试"） */
+  const [fontStatus, setFontStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(() =>
+    isDiyFontsLoaded() ? 'ready' : 'idle',
+  );
+  /** 正在下载的字体 key（同一字体连点不会重复下载，见 `ensureDiyFontLoaded`） */
+  const [loadingFontKeys, setLoadingFontKeys] = useState<string[]>([]);
+
+  /** 拉字体列表（失败保持 error，让用户点重试） */
+  const requestFonts = useCallback(() => {
+    setFontStatus('loading');
+    void loadDiyFonts().then((list) => {
+      setFonts(list);
+      setFontStatus(isDiyFontsLoaded() ? 'ready' : 'error');
+    });
+  }, []);
+
+  /** 选中项对应的字体（字重刻度能不能点由它的 `supportsWeight` 决定） */
+  const activeFont = fonts.find((font) => font.key === draft.fontPresetKey) || null;
 
   /**
    * 打开那一瞬间重置视图 + 草稿
@@ -189,11 +231,53 @@ export default function TextSheet({
     setWasVisible(visible);
     if (visible) {
       setMode(openMode);
-      // 打开时按"图层当前的色不在预设里"推导自定义色（和 app 的 openColor 一致）
-      setDraft({ ...value, customColor: isPresetColor(value.color) ? undefined : value.color });
+
+      // 字体：还没选过（老数据 / 新建时列表还没回来）→ 默认落到列表第一项 + 它的默认变体（同 app）
+      const cachedFonts = getDiyFonts();
+      const fallbackFont = value.fontPresetKey ? null : cachedFonts[0] || null;
+      const fallbackVariant = fallbackFont
+        ? resolveFontVariant(fallbackFont, value.fontWeight)
+        : null;
+      setFonts(cachedFonts);
+      setLoadingFontKeys([]);
+      setDraft({
+        color: value.color,
+        fontPresetKey: value.fontPresetKey || fallbackFont?.key || '',
+        fontFamily: value.fontFamily || fallbackVariant?.family || '',
+        fontWeight: value.fontWeight || fallbackVariant?.weight || TEXT_WEIGHT_DEFAULT,
+        // 打开时按"图层当前的色不在预设里"推导自定义色（和 app 的 openColor 一致）
+        customColor: isPresetColor(value.color) ? undefined : value.color,
+      });
       setPicker(hexToHsv(value.color));
+
+      // 列表状态与缓存对齐
+      // ⚠️ 弹层是常驻 DOM：`fontStatus` 的初值取自"组件首次挂载时"列表有没有加载好，
+      //    如果挂载时还没加载、之后编辑页预取成功了，不在这里同步就会**一直停在 idle**
+      //    → 最左侧那个"字体加载中…"永远消不掉（2026-10-30 用户报的）。
+      if (isDiyFontsLoaded()) {
+        setFontStatus('ready');
+      } else {
+        requestFonts();
+      }
     }
   }
+
+  /** 列表晚到（打开时还在加载）→ 草稿还没选字体就补上第一项 + 它的默认变体 */
+  useEffect(() => {
+    if (!visible || !fonts.length) return;
+
+    setDraft((prev) => {
+      if (prev.fontPresetKey) return prev;
+
+      const variant = resolveFontVariant(fonts[0], prev.fontWeight);
+      return {
+        ...prev,
+        fontPresetKey: fonts[0].key,
+        fontFamily: variant?.family ?? '',
+        fontWeight: variant?.weight ?? prev.fontWeight,
+      };
+    });
+  }, [fonts, visible]);
 
   /**
    * 量三个可拖区域的位置尺寸（视图切换后要重新量）
@@ -226,24 +310,81 @@ export default function TextSheet({
     };
   }, [visible, mode]);
 
-  /** 当前字重对应的档位下标（值不在档位里时回落到默认档「正常」） */
-  const matchWeightIndex = TEXT_WEIGHT_OPTIONS.findIndex(
-    (item) => item.weight === draft.fontWeight,
-  );
-  const activeWeightIndex =
-    matchWeightIndex >= 0
-      ? matchWeightIndex
-      : TEXT_WEIGHT_OPTIONS.findIndex((item) => item.weight === TEXT_WEIGHT_DEFAULT);
+  /**
+   * 当前字体的**字重变体**（用户 2026-10-30）
+   *
+   * 思源黑体在接口里是 6 条独立记录（超细 250 / 细 300 / 常规 400 / 中等 500 / 粗 700 / 加粗 900），
+   * `font-library` 把它们聚合成一个字体、每个字重对应一份**独立字体文件**；
+   * 其它字体只有一个变体 → **整块字重刻度不显示**（同 app）。
+   */
+  const weightVariants = useMemo<DiyFontVariant[]>(() => activeFont?.variants ?? [], [activeFont]);
+  const showWeight = weightVariants.length > 1;
 
-  /** 字重：点/拖刻度条 → 最近的那一档 */
-  const handleWeightTouch = useCallback((e: any) => {
-    const rect = rectRef.current[WEIGHT_TRACK_ID];
-    const touch = e.touches?.[0];
-    if (!rect?.width || !touch) return;
-    const ratio = clamp01(((touch.clientX || touch.x) - rect.left) / rect.width);
-    const index = Math.round(ratio * (TEXT_WEIGHT_OPTIONS.length - 1));
-    setDraft((prev) => ({ ...prev, fontWeight: TEXT_WEIGHT_OPTIONS[index].weight }));
+  /** 当前字重对应的变体与档位下标（值不在变体里时回落到默认 400 那一档） */
+  const activeVariant = activeFont ? resolveFontVariant(activeFont, draft.fontWeight) : null;
+  const activeWeightIndex = Math.max(
+    weightVariants.findIndex((variant) => variant.weight === activeVariant?.weight),
+    0,
+  );
+
+  /**
+   * 下载某个变体的字体文件，并在它所属的胶囊上显示 loading 圈
+   *
+   * 切字重也是一次下载（每个字重是独立文件），所以这里和 `handlePickFont` 共用一个入口。
+   * 用 **family** 而不是字体 key 记录加载中 —— 同一字体不同字重是不同文件，各自独立。
+   */
+  const loadVariant = useCallback((family: string) => {
+    if (!family || isDiyFontLoaded(family)) return;
+
+    setLoadingFontKeys((prev) => (prev.includes(family) ? prev : [...prev, family]));
+    // 用 `retryDiyFontLoad`：用户再点一次就该重新试（自动加载那条路才走"失败不重试"，防死循环）
+    void retryDiyFontLoad(family).then((ok) => {
+      setLoadingFontKeys((prev) => prev.filter((item) => item !== family));
+      if (!ok) Taro.showToast({ title: '字体加载失败，请重试', icon: 'none' });
+    });
   }, []);
+
+  /**
+   * 点某个字体：写进草稿（✓ 才落到图层）+ 换成该字体在**当前字重**下的变体，再按需下载
+   *
+   * ⚠️ 换字体时必须同时换 `fontFamily` 和 `fontWeight`：单变体字体只有 400，
+   * 沿用思源黑体选过的 700 会让它变成"400 文件 + 伪加粗"。
+   */
+  const handlePickFont = useCallback(
+    (font: DiyFont) => {
+      const variant = resolveFontVariant(font, draft.fontWeight);
+      setDraft((prev) => ({
+        ...prev,
+        fontPresetKey: font.key,
+        fontFamily: variant?.family ?? '',
+        fontWeight: variant?.weight ?? TEXT_WEIGHT_DEFAULT,
+      }));
+
+      if (!variant) return;
+      loadVariant(variant.family);
+    },
+    [draft.fontWeight, loadVariant],
+  );
+
+  /** 字重：点/拖刻度条 → 最近的那一档变体（同时换 family，字重是用不同字体文件实现的） */
+  const handleWeightTouch = useCallback(
+    (e: any) => {
+      if (!showWeight) return;
+
+      const rect = rectRef.current[WEIGHT_TRACK_ID];
+      const touch = e.touches?.[0];
+      if (!rect?.width || !touch) return;
+
+      const ratio = clamp01(((touch.clientX || touch.x) - rect.left) / rect.width);
+      const variant = weightVariants[Math.round(ratio * (weightVariants.length - 1))];
+      if (!variant) return;
+
+      setDraft((prev) => ({ ...prev, fontFamily: variant.family, fontWeight: variant.weight }));
+      // 切字重也是一次字体文件下载 → 同样给胶囊上 loading 圈
+      loadVariant(variant.family);
+    },
+    [loadVariant, showWeight, weightVariants],
+  );
 
   /** 色板：亮度 + 饱和度（横轴 = 饱和度，纵轴 = 亮度反向） */
   const handleColorTouch = useCallback((e: any) => {
@@ -285,12 +426,31 @@ export default function TextSheet({
     onConfirm({
       color: draft.color,
       fontPresetKey: draft.fontPresetKey,
+      fontFamily: draft.fontFamily,
       fontWeight: draft.fontWeight,
     });
   }, [mode, picker, draft, onConfirm]);
 
   const title = mode === 'font' ? '文字 – 字体' : '文字 – 样式';
   const pickerColor = hsvToHex(picker);
+
+  /**
+   * **实时预览**（用户 2026-10-30）：草稿一变就把值交给父组件套到画布上
+   *
+   * - 字体视图 → 字体 / 字重
+   * - 样式视图 → 颜色
+   * - 色板视图 → 拖动中的颜色（实时）
+   * ⚠️ 不写图层：X / 点遮罩由父组件的 `onClose` 丢弃预览、✓ 时写回。
+   */
+  useEffect(() => {
+    if (!visible) return;
+
+    if (mode === 'font') {
+      onPreview?.({ fontFamily: draft.fontFamily, fontWeight: draft.fontWeight });
+      return;
+    }
+    onPreview?.({ color: mode === 'color' ? pickerColor : draft.color });
+  }, [visible, mode, draft.fontFamily, draft.fontWeight, draft.color, pickerColor, onPreview]);
 
   const fontView = (
     <>
@@ -301,59 +461,106 @@ export default function TextSheet({
         showScrollbar={false}
         onClick={(e) => e.stopPropagation()}
       >
-        {TEXT_FONT_PRESETS.map((preset) => {
-          const active = draft.fontPresetKey === preset.key;
+        {fontStatus !== 'ready' && (
+          <View className='text-sheet-fonts-tip'>
+            {fontStatus === 'error' ? (
+              <Text className='text-sheet-fonts-retry' onClick={requestFonts}>
+                字体加载失败，点击重试
+              </Text>
+            ) : (
+              <Text>字体加载中…</Text>
+            )}
+          </View>
+        )}
+        {fontStatus === 'ready' && !fonts.length && (
+          <View className='text-sheet-fonts-tip'>
+            <Text>暂无可用字体</Text>
+          </View>
+        )}
+
+        {fonts.map((font) => {
+          const active = draft.fontPresetKey === font.key;
+          // 该字体**任一**变体正在下载就转圈（切字重时下载的是别的变体文件）
+          const loading = font.variants.some((variant) => loadingFontKeys.includes(variant.family));
           return (
             <View
-              key={preset.key}
+              key={font.key}
               className={`text-sheet-font-item${active ? ' text-sheet-font-item--active' : ''}`}
-              onClick={() => setDraft((prev) => ({ ...prev, fontPresetKey: preset.key }))}
+              onClick={() => handlePickFont(font)}
             >
-              {/* ⚠️ 必须 heightFix：字体名图片**高度都是 16、宽度各不相同**（37~92），
-                  用 widthFix 会「宽度不变」→ 拿不到宽度就用 weapp 默认的 320px，图会被拉巨大 */}
-              <Image className='text-sheet-font-img' src={preset.src} mode='heightFix' />
+              {font.img ? (
+                /* ⚠️ 必须 heightFix：字体名图片高度固定 16、宽度各不相同，
+                   用 widthFix 会「宽度不变」→ 拿不到宽度就用 weapp 默认的 320px，图会被拉巨大 */
+                <Image className='text-sheet-font-img' src={font.img} mode='heightFix' />
+              ) : (
+                /* 没有字体名图 → 用字体名文字；已加载就用该字体自己渲染（同 app） */
+                <Text
+                  className='text-sheet-font-name'
+                  style={{
+                    fontFamily: isDiyFontLoaded(defaultFamilyOf(font))
+                      ? defaultFamilyOf(font)
+                      : undefined,
+                  }}
+                >
+                  {font.label}
+                </Text>
+              )}
+
+              {/* 字体文件正在下载（中文字体几 MB，会有明显等待）：小圈**叠在字体名正中**，
+                  绝对定位、不占布局，所以不会把胶囊撑大（用户 2026-10-30）。
+                  ⚠️ 节点**常驻、只切 display**：增删节点会让胶囊在加载结束时轻微抖一下。 */}
+              <View
+                className='text-sheet-font-spinner'
+                style={{ display: loading ? 'block' : 'none' }}
+              />
             </View>
           );
         })}
       </ScrollView>
 
-      <View className='text-sheet-weight'>
-        <View
-          className='text-sheet-weight-track'
-          id={WEIGHT_TRACK_ID}
-          catchMove
-          onTouchStart={handleWeightTouch}
-          onTouchMove={handleWeightTouch}
-        >
-          <View className='text-sheet-weight-line' />
-          {TEXT_WEIGHT_OPTIONS.map((item, index) => {
-            const active = activeWeightIndex === index;
-            const size = active ? WEIGHT_DOT_ACTIVE_SIZE : WEIGHT_DOT_SIZES[index];
-            return (
-              <View
-                key={item.label}
-                className={`text-sheet-weight-dot${active ? ' text-sheet-weight-dot--active' : ''}`}
-                style={{
-                  left: `${weightStopPercent(index)}%`,
-                  width: `${size}px`,
-                  height: `${size}px`,
-                }}
-              />
-            );
-          })}
+      {/* 字重刻度：**只有多字重变体的字体才显示**（当前 = 思源黑体 6 档）；
+          单文件字体（得意黑之类）没有粗细之分 → 整块不渲染（用户 2026-10-30，同 app） */}
+      {showWeight && (
+        <View className='text-sheet-weight'>
+          <View
+            className='text-sheet-weight-track'
+            id={WEIGHT_TRACK_ID}
+            catchMove
+            onTouchStart={handleWeightTouch}
+            onTouchMove={handleWeightTouch}
+          >
+            <View className='text-sheet-weight-line' />
+            {weightVariants.map((variant, index) => {
+              const active = activeWeightIndex === index;
+              const size = active
+                ? WEIGHT_DOT_ACTIVE_SIZE
+                : weightDotSize(index, weightVariants.length);
+              return (
+                <View
+                  key={variant.weight}
+                  className={`text-sheet-weight-dot${active ? ' text-sheet-weight-dot--active' : ''}`}
+                  style={{
+                    left: `${weightStopPercent(index, weightVariants.length)}%`,
+                    width: `${size}px`,
+                    height: `${size}px`,
+                  }}
+                />
+              );
+            })}
+          </View>
+          <View className='text-sheet-weight-labels'>
+            {weightVariants.map((variant, index) => (
+              <Text
+                key={variant.weight}
+                className='text-sheet-weight-label'
+                style={{ left: `${weightStopPercent(index, weightVariants.length)}%` }}
+              >
+                {variant.label}
+              </Text>
+            ))}
+          </View>
         </View>
-        <View className='text-sheet-weight-labels'>
-          {TEXT_WEIGHT_OPTIONS.map((item, index) => (
-            <Text
-              key={item.label}
-              className='text-sheet-weight-label'
-              style={{ left: `${weightStopPercent(index)}%` }}
-            >
-              {item.label}
-            </Text>
-          ))}
-        </View>
-      </View>
+      )}
     </>
   );
 
