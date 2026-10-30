@@ -748,10 +748,19 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **底部 X / ✓ 用绝对定位 `bottom: 38px`**（不是 `margin-top: auto`）：这样字体 / 样式 / 色板三个弹层的 footer 位置完全一致，也不会随内容多少漂。
     - ⚠️ **不要给 `.text-sheet` 加 `position: relative`**：NutUI 的 `.nut-popup` 本身就是 `position: fixed`（`.nut-popup-bottom{bottom:0}` 贴屏幕底），而**页面 wxss 在 `app.wxss` 之后加载**，写 relative 会把它覆盖掉 → 弹层脱离贴底、footer 直接跑到视野外。fixed 的弹层自己就是绝对定位 footer 的参照（`layer-drawer` 里那个绝对定位的关闭图标同理，它也没加 relative）。
   - **顶部 ✕ 自己画**（`.text-sheet-close`，`top: 23px; right: 0`），**不要用 NutUI 的 `closeable`**：它内部有"已关闭"状态，遇到"只切视图、不真关弹层"（色板 ✕ = 返回样式）会先播一次关闭动画再失效，第二次点就没反应。自绘的 ✕ 和底部 X 走同一个 `handleCancel`。
-  - 字体视图 = 字体名图片横向滚动（`icon_edit_ttf1~5.svg`，选中 = 黑边框，**`mode='heightFix'`**：图片高都是 16、宽各不相同）+ 字重刻度 5 档（超细 200 / 细 300 / 正常 400 / 中 500 / 加粗 700）。
-    - 刻度视觉规格（用户 2026-09-30 给的）：线 **2px `#D9D9D9`**；圆点按档位 **6 / 8 / 10 / 12 / 14**；**选中的那个固定 14×14、白底 + 2px `#222` 边框**（不论它在第几档）；标签 **12px `#000`**，与圆点用同一个 left 百分比对齐。
+  - **字体视图 = 接口字体列表（2026-10-30 接的，`POST /v1/bizFont/findAllBySearch`）+ 字重刻度（按字体的"变体"动态生成）**。
+    - **聚合规则（同 app，用户 2026-10-30 明确"思源黑体属于一个分类下面的不同粗细"）**：接口里 `fontFullName` 形如 `思源黑体-超细-250 / -细-300 / -常规-400 / -中等-500 / -粗-700 / -加粗-900` 的 6 条记录，在 `font-library.ts` 里被**聚合成 1 个字体**（`key = remote-font-source-han-sans`），每个字重是一个**变体**（`weight` + `label` + **各自的字体文件与 family**）；其它字体只有 1 条记录 = 1 个变体（400）。
+    - **字重刻度只有多变体的字体才渲染**（整块不出现，不是置灰）；刻度档位/标签来自变体（思源黑体 6 档：超细/细/常规/中等/粗/加粗）。⚠️ **接口的 `isSupportModify` 不参与判断**（同 app，那个字段是脏的）。
+    - **切字重 = 换字体文件**（不是 CSS 字重）：`handleWeightTouch` 会把 `fontFamily` 换成对应变体的 family 并加载它；⚠️ 渲染时图层 `font-weight` **一律 400**（`layer.fontFamily ? 400 : layer.fontWeight`），否则会在静态文件上再叠一次伪加粗 —— 同 app 的 `getDiyRenderedFontWeight`。
+    - 列表：横向滚动胶囊，字体名用接口的 **`fontImg`**（**`mode='heightFix'`**，高 16、宽按比例；无图回退 `fontName` 文本、已加载则用该字体自己渲染）；选中 = 黑边框。**列表阶段不下载任何字体文件**。
+    - 加载：点某个字体才 `wx.loadFontFace`（`family = DiyRemoteFont-<pkId>`、`source = url("<fontLink>")`、`global: true`、`scopes: ['webview','native']`），进行中去重、失败可重试；加载中胶囊淡显。口径全在 `components/design-stage/font-library.ts`。
+    - ⚠️ **`wx.loadFontFace` 的 `source` 必须是 https**，字体域名要在「downloadFile 合法域名」里；中文字体 ttf 动辄几 MB，首次选中要等（也正因如此列表才用 `fontImg` 图片，而不是给每个字体渲染预览）。
+    - 刻度视觉规格（用户 2026-09-30 给的）：线 **2px `#D9D9D9`**；圆点按档位递增 **6 → 14** 线性插值（5 档时正好 6/8/10/12/14）；**选中的那个固定 14×14、白底 + 2px `#222` 边框**；标签 **12px `#000`**，与圆点用同一个 left 百分比对齐。
     - **首尾两个圆点压在线两端**（位置 = 0% 与 100%，线/点/标签同一坐标系 + `translate` 居中），不是等宽格子里居中。
-  - ⚠️ **不用 `icon_edit_ttf6.svg`**：那个文件 1.5MB（内嵌高清图），会把 `pages-sub` 分包顶过 **2M 上限**。
+    - 图层的字体字段：`fontPresetKey`（稳定键 `remote-font-<pkId>` / `remote-font-source-han-sans`，弹层比选中用）+ `fontFamily`（**变体**的运行时族名，渲染用）+ `fontWeight`（选了哪个变体的标记）；`DesignStage` 会自动给图层里用到的 family `loadFontFace`（编辑页 / 预览页 / 订单缩略图都走它），加载完成通过 `useFontRevision()` 触发重渲染。
+    - ⚠️ **量尺节点必须带同一 `fontFamily` / `fontWeight`**，且字体加载完成后要**重新量**（否则虚线框停留在默认字体的宽度上）；`fontRevision` 已在量尺 effect 的依赖里。
+    - ⚠️ 换字体时 `fontFamily` 与 `fontWeight` 要**一起换**（单变体字体只有 400，沿用思源黑体选过的 700 会变成"400 文件 + 伪加粗"）。
+  - 本地那 5 张字体名图（`icon_edit_ttf1~5.svg`）**已不再引用**（2026-10-30 接口化）；`icon_edit_ttf6.svg` 1.5MB 从来没用过，别引。
   - 样式视图 = **一行**放「颜色」二字 + 色盘：最左边是「色盘」（图标 `src/assets/images/color-picker.png`，44×44 的 2 倍图）—— **它只能点击（打开色板），不参与选中、永远不显示对勾**；后面 6 个预设色固定为 `#FFFFFF / #FFE863 / #5C85FF / #69FF78 / #F14800 / #000000`（同 app 的 `DIY_TEXT_COLOR_PRESETS`）。⚠️ **色盘这个圆形缩略图本身不描边**（`.text-sheet-color--custom { border: 0 }` —— 用户 2026-09-30 指出设计上它没有边框；预设色块仍保留 1px `rgba(0,0,0,.1)`）。
     - 规格（用户 2026-09-30）：色块 **22×22**、`1px rgba(0,0,0,0.1)` 边框、**间距 12px**（含「颜色」二字与第一个色块之间）；**选中不加黑边框**，只显示对勾。
     - **在色板里选出的自定义色**会**额外插一个色块**在预设前面（app 同做法），**它是「草稿级」状态、不写进图层**：打开时按"图层当前的色不在 6 个预设里"推导；色板里取完色后 `color` 与 `customColor` 一起更新 —— 所以之后就算点预设，**这块也不会立刻消失**（要关闭弹层再进来才消失）；反过来说，确认的就是那个自定义色 → 下次打开它还在。这一块可以点回来重新选中（同 app）。
@@ -759,7 +768,10 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **字号不做**（用户 2026-09-29：文字大小靠缩放手柄调）。
   - 色板视图 = 亮度饱和度方块 + 色相条（在「样式」里点自定义进来；色板里的 ✓ 只是并回样式草稿并返回，不关闭整个弹层）。
     - 色相条左右各内缩 **7px**（= 滑块 14 的一半），否则滑块在两端会顶出弹层的 20px 内边距；**方块里的指示点同理** —— 位置用 `calc((100% - 14px) * 比例 + 7px)` 算（不要写 `比例 * 100%`），否则贴边时中心正好压住边缘，会被方块那层 `overflow:hidden` 裁得只剩一小块。
-  - X / 点遮罩 = 取消丢弃草稿；✓ = 写回图层并关闭。**颜色立刻生效**；字体 key 与字重只写进图层字段（真字体接口未接、字重暂未作用到渲染）。
+  - **点选即时预览（用户 2026-10-30，同 app）**：字体 / 字重 / 颜色**点一下就立刻反映到画布上**，但**不写进图层**——弹层通过 `onPreview` 把草稿交给编辑页，编辑页存 `stylePreview` 并生成 `renderLayers`（只给当前选中图层套上预览值）渲染画布；`X` / 点遮罩 / 顶部 ✕ = **丢弃预览**（画布还原图层原值），`✓` = 写回图层并关闭（写回与清预览在同一次更新里，不会闪回旧值）。
+    - ⚠️ 预览也要作用在**量尺节点**上（`activeLayer` 取的是 `renderLayers` 版本）：换字体后文字宽度会变，量尺不跟着换就会让虚线框和文字对不上。
+    - ⚠️ 图层抽屉 / 禁用态 / 空态判断仍用**原始 `layers`**，不要跟着预览闪。
+  - 字体文件在弹层里点选时就开始下载（中文字体几 MB），`✓` 时通常已就绪；即使没下完，画布那边的 `DesignStage` 也会自动等它加载完再重渲染。
 
 ### 15.4 描边弹层（图片 + 文字，各按自己的形状描边）
 
@@ -768,6 +780,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - 数据同 app（`DIY_IMAGE_OUTLINE_*`）：颜色预设 10 个（`#FFFFFF / #000000 / #FFFF9E / #FFEFA9 / #FFC3A9 / #FFA9A9 / #F14800 / #D8FFA9 / #7DCF72 / #DDE1FF`）、**横向滚动**（一行放不下）；粗细档位 `[0,2,4,6,8,10]`（**0 = 关闭描边**）、默认白 + 4。
 - 粗细行 = 「粗细」二字 + 刻度条（圆点大小按档位递增 6~16，**选中那个固定 16**、白底 + 2px `#222` 边框；⚠️ 和文字弹层字重刻度的选中 **14** 不一样，别改成一个数）。
 - 写回图层的字段是 **`outlineColor` / `outlineWidth`**（不要直接把弹层的 `{color,width}` 展开写进图层）。
+- **点选即时预览**：颜色 / 粗细一点就反映到画布（含色板拖动过程），X / 遮罩丢弃、✓ 才写回 —— 与文字弹层同一套机制（`onPreview` → 编辑页 `stylePreview` → `renderLayers`），见 15.3。
 - **画布渲染（2026-09-30 已做，矩形版）**：所有图片图层**常显**（不看是否选中），`outlineWidth > 0` 才画，颜色 hex 直用 —— 这三条和 app 一致。具体行为：
   - **外描边**：整圈画在图片**外侧**，可见宽度 = `outlineWidth`（等价 app 的 SVG 口径：`Rect` 外扩 `strokeWidth/2` + 居中 stroke）。⚠️ app 的 iOS 分支是"边框内绘 + inset -w/2"，可见宽只有一半，**不要照抄 iOS 那条**。
   - **宽度写的是逻辑值，不乘 `transform.scale`**：app 里描边是"逻辑画布单位"，改图层尺寸是写 `width/height`，描边始终是那个逻辑常量 → 这边就取 `outlineWidth` px。校准系数是 `OUTLINE_WIDTH_SCALE`。⚠️ 但**视觉上描边仍会随图层等比放大** —— 描边元素套在图层那层 `transform: scale()` 里，CSS 会把边框一起缩放（描边∶内容 的比例不变）；app 是靠改元素 width/height 缩放、描边是绝对逻辑值，所以它放大后描边相对更细，**两边在这一点上不一样**。
