@@ -788,10 +788,27 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - 虚线框：**直角**、边框 **2px dashed rgba(28,28,30,.5)**（2026-09-30 用户要求「虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角」，`FRAME_RADIUS` 常量与那几层圆角代码已一并删除；若以后恢复圆角，屏幕 8px 要写成 `FRAME_RADIUS / scale`，因为图片/描边/ghost 都带 scale）。
 - 选中框尺寸 = 当前图层基准尺寸 × 缩放。
 
-### 15.6 线稿图资源与尺寸
+### 15.6 机型素材与接口字段（2026-10-30 起全走接口，无本地兜底）
 
-- 资源放 `src/assets/edit/models/<机型id>.png`（和 `phone-models.ts` 的机型 id 同名），配置在 `src/components/design-stage/model-art.ts`（`w/h/radius` + `getArtLayout()`）—— 2026-10-09 从 `editor-new/` 搬到共享组件目录，编辑页与预览页共用。
-- 尺寸与圆角用 `tools/png-measure.mjs` **从 PNG 的 alpha 通道量**，不要手写。
+> 用户 2026-10-30（第二轮修正）："首页不需要我本地的兜底图了…直接走接口就行，而且也不用走新的 get id 接口吧，我在首页抽屉型号所有数据都返回了其实直接带过来就行"；"壳型圆角不会有这个字段，我记得原来就是 js 分析的圆角，虽然给的二倍图但是展示大小是根据高度 430 固定自适应宽度的"；"磁环图字段 `modelRingImg`，这个图是原尺寸图很大，但是比例是一样的"。
+
+- 素材全部收敛在 `src/components/design-stage/model-art.ts`（编辑页 / 预览页 / 确认订单缩略图 / 草稿箱缩略图共用这一份）：
+  - **线稿图 = `bizModel.modelAppletDrawImg`（小程序 2 倍图）**，⚠️ **不是** `modelDrawImg`（1 倍图）
+  - **空态预览图**（原来写死的 `icon_edit_img`）= `bizModel.modelImgList[0].modelImg`（手机壳底图）
+  - **磁环线稿 = `bizModel.modelRingImg`**（已确认）：接口给的是**原尺寸大图**，但**比例与线稿一致** → 直接按 `layout` 宽高铺满，不做任何定位/缩放换算
+  - **宽高 = `Taro.getImageInfo({ src }).width/height`**（`measureModelArt`，用户 2026-10-30 确认「上线肯定会在后台配置合法域名」）。它一次还能拿到**本地临时 `path`**，正好给圆角分析用，网络图只下一次。2 倍图读出来就是 2 倍像素，按 430 高缩放时倍率自动抵消
+  - ⚠️ **宽高是插入图片的前提**：`layout.width === 0` 时 contain 只剩 `FIT_INSET` 的 40px 兜底 → 图片会被缩得极小。所以 `useReady` 里**先 `await ensureArtMeasured()` 再开相册**，`applyImage` 里也有一道排队兜底（`pendingUploadRef`）。2026-10-30 用户报"选完图回到编辑器图特别小"就是这个
+  - ⚠️ **`applyImage` 里不能读闭包里的 `layout`**：`useReady` 只注册一次、捕获的是首帧（`width: 0`），`await` 之后仍是旧闭包 → 第一张图会被误判成"尺寸未就绪"排队，而 `layout` 早已变过、补插 effect 不再触发 → 表现为"选完图没回显，再点一次上传才出现、且多一个图层"（2026-10-30）。正确做法：`layoutRef` 存最新 layout，并**在 `getImageInfo` 回调里再读一次**（两步都异步）；补插走独立的 `flushPendingUpload()`
+- **数据来源 = 抽屉的型号接口，编辑页不再请求机型详情**（`getModelDetail` / `loadModelArt` 已删）：
+  - `spec-drawer/phone-models.ts` 映射型号时顺手 `buildModelArt(model)`，存进 `PhoneModel.art`；
+  - 编辑页取 `findCachedPhoneModel(pkId)?.art`（`spec-drawer/catalog.ts`）—— 从抽屉进来时必定命中（选机型必先展开该品牌）；
+  - 草稿 / 「重新打开」优先用设计快照里的 `DesignPreviewData.art`（宽高已量好、与图层坐标匹配，直接用不会错位）。
+- **壳型圆角没有接口字段**（用户确认，以后也不会加）→ **运行时从线稿图的 alpha 通道量**（用户 2026-10-30 选定"alpha 更精准就用它"）：
+  - `measureRadiusRatio()`：`getImageInfo` 拿本地 `path` → 离屏 canvas（`Taro.createOffscreenCanvas`）**只画左上角 `160×160`** → `getImageData` → 沿 **x = y 对角线**找第一个不透明像素 d → `R = d / (1 − √2/2) + 3`（同 `tools/png-measure.mjs` 口径），返回 `R / 线稿图宽` 存进 `radiusRatio`。
+  - 开销：`getImageData` 只有约 100KB，一次十几毫秒；**整个设计流程只量一次**（结果随 `art` 快照进草稿 / 预览，不再量）。前提是域名已配好（用户会配）。
+  - 兜底：`createOffscreenCanvas` 不可用 / 图没有透明背景（`d < 3`）/ 任何异常 → 退回按机型名的经验比例（iPhone `46/243`、华为 `30/244`，认不出用 iPhone 的偏大值）。展示高度固定 430、宽度自适应，按宽度比例换算与按高度换算等价。
+- ⚠️ **没有本地兜底图**（用户 2026-10-30 明确要删，`assets/edit/models/*.png` 与 `icon_edit_img.png` 都会删掉）：素材只从接口组装，拿不到（老草稿、机型不在缓存里）→ `EMPTY_ART`，画布不渲染。
+- **机型 id = 后端 `pkId`**：`DesignPreviewData.modelId` 存它，`DesignPreviewData.art` 另存素材快照（`src` / `previewSrc` / `ringSrc` / `w` / `h` / `radius` / `radiusRatio`）—— 预览页、缩略图、草稿恢复都直接吃这份，**不二次请求**，也不会出现"先按兜底图排版、再换尺寸"的图层错位。
 - ⚠️ **圆角不能按切线点量**：iPhone 的角是连续曲率（超椭圆），按切线量出 39、对角线实际要 42.7，用 39 裁照片会从角上露出来。正确做法：找 **x≈y 的对角交点 d**，`R = d / 0.2929`。
 
 ### 15.7 其它交互约定
@@ -820,8 +837,8 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **语义：值就是参照层的 `opacity`**（1 = 背景原样），滑块显示的百分比 = 值 × 100 —— 所以默认 0.5 显示「50%」，与 app 的 `backgroundOpacity` 同口径（**不是**"越透明数字越大"）。⚠️ **下限 10%**（`BACKDROP_OPACITY_MIN = 0.1`，用户 2026-10-08：不能把背景压到完全看不见）—— 拖到底会停在 10%，把手/已选段/百分比都按这个值算。
   - 交互：`onTouchStart` / `onTouchMove` 共用 `handleBackdropTouch`（绝对定位，不需要拖动基准点）：`clamp((rect.bottom - y) / rect.height, 0, 1)`。轨道位置在切到前景图后用 `createSelectorQuery` 量（30ms + 400ms 各一次，同 stroke-sheet）；容器要 `catchMove` + touch/click 都 `stopPropagation`（否则这一下会被判成"点空白"而取消选中）。
 - **磁环线稿**（2026-10-08，**只在前景图场景**渲染）：首页选了「有磁吸」（`selection.magnet === 'magnetic'`）**且**该机型有素材时才出现，位置**夹在背景参照层与前景图层之间** —— app 的语义原文是"磁环线稿显示在背景图和前景图之间"（接口字段 **`modelRingImg`** → app 的 `caseRingImageUri`，app 的显示条件还多一条"材质是 mag-safe"）。⚠️ **背景图场景不显示**（用户 2026-10-08 明确）。
-  - 素材契约（**给接口的图**）：必须是**整张画布、与机型线稿图同坐标系**的叠加图 → 渲染时直接按 `layout` 的宽高铺满、`left/top: 0`，**不需要任何定位**（摄像头位置不用管）。⚠️ 因此下发的图要与线稿**同尺寸或严格等比**（线稿：iPhone `243×500`、华为 `244×500`）—— 比例不一致会被拉伸、与线稿错位。
-  - 素材位：`src/assets/edit/models/<机型id>-ring.png`，在 `model-art.ts` 的 `ModelArt.ringSrc` 里按机型配。⚠️ **当前这两张只是用户手工放的占位图（各 `206×429`、两机型同一张内容），不是正式素材** —— 接口字段 `modelRingImg` 就绪后替换（用户 2026-10-08："这些以后都会走接口的"）；接口前要临时换图就覆盖同名文件，不用改代码（内联 data URL → 独立资源都正常）。
+  - 素材契约（**给接口的图**）：必须是**整张画布、与机型线稿图同坐标系**的叠加图 → 渲染时直接按 `layout` 的宽高铺满、`left/top: 0`，**不需要任何定位**（摄像头位置不用管）。⚠️ 因此下发的图要与线稿**严格等比**（线稿 = `modelAppletDrawImg`：**高统一 1000**、宽按机型，2 倍图）—— 只要求比例一致，尺寸可以是原尺寸大图；比例不一致会被拉伸、与线稿错位。
+  - 素材 = **`bizModel.modelRingImg`**（2026-10-30 确认，见 15.6）：接口给的是**原尺寸大图**（很大），但**比例与线稿一致** → 直接按 `layout` 宽高铺满，不做定位/缩放换算。本地那两张 `*-ring.png` 占位图已不再引用（用户会删）。
   - 纯视觉层：`pointer-events: none`，不参与点选/手势；**不跟左侧「背景透明」滑杆淡化**（滑杆只管背景参照层）。
 - 本次**未做**：前景图 ✓ 走到"提交制作"这步仍是占位 toast（`前景图保存开发中`）；滑块的透明度**不持久化**（离开页面就回默认 0.5）。
 - 背景参照层里的**文字图层**用的是它在背景场景里已经量好并回写过的 `base`，不重新量（量尺只服务当前选中图层）。
@@ -842,7 +859,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 - **做成独立页面**（不是编辑页里的浮层）：导航标题「预览」、返回键回编辑页、底部固定按钮 + 安全区都直接吃 `BasePage` 的现成设施（`navTitle` / `bottomBarComponent`），返回栈也干净（编辑 → 预览 → 以后接 `order-confirm`）。
 - **入口 = 编辑页前景图的 ✓**（背景图 ✓ 仍是切场景）：没图层时走「前景图缺失」弹窗，弹窗「确认」= 允许留空 → **同样进预览**。
-- **跨页数据用 storage 快照**（key `designPreview`），同老编辑器的 `orderData`（`pages-sub/editor/index.logic.ts` 写、`order-confirm` 读）那条先例。快照 = `{ modelId, magnet, bg, fg }`（两组 `EditorLayer`），编辑页跳转前 `Taro.setStorageSync`，预览页读一次；读不到 → 页面上给一句兜底文案（不自动返回）。图层里的图片 `src` 是 `chooseMedia` 的临时路径，同一会话内有效。⚠️ **快照不主动清理**（只在编辑页点 ✓ 时被覆盖）：它就是"最近一次提交的设计"，以后「提交订单」/下单页还要读同一份，别在预览页读完就删。
+- **跨页数据用 storage 快照**（key `designPreview`），同老编辑器的 `orderData`（`pages-sub/editor/index.logic.ts` 写、`order-confirm` 读）那条先例。快照 = `{ modelId, modelName, magnet, art, bg, fg }`（`art` = 机型素材快照，见 15.6；两组 `EditorLayer`），编辑页跳转前 `Taro.setStorageSync`，预览页读一次；读不到 → 页面上给一句兜底文案（不自动返回）。图层里的图片 `src` 是 `chooseMedia` 的临时路径，同一会话内有效。⚠️ **快照不主动清理**（只在编辑页点 ✓ 时被覆盖）：它就是"最近一次提交的设计"，以后「提交订单」/下单页还要读同一份，别在预览页读完就删。
 - **画布等比放大、不重排**：`540` 是**显示高**；内部仍按编辑区那套（`getArtLayout` → 高 `430` + 该机型宽/圆角）渲染，外层套 `transform: scale(540 / 430)` 居中。图层变换的 px 全是按 430 算的 —— 重排要逐个换算（位置/字号/描边宽度都得乘系数，漏一个就偏），缩放则是"和编辑区像素级一致"的所见即所得。
 - **背景层不淡化**：预览是**最终效果**，背景图层照原样（`opacity: 1`）铺在下面，**不是**编辑时那个 50% 参照；左侧「背景透明」滑杆只影响编辑时的参照显示。
 - **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` 是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
@@ -857,7 +874,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 - **独立页面**：路由 `pages-sub/order-confirm-new/index`，导航标题「确认订单」（`BasePage` 自绘；截图右上角的「···」和「◎」是**微信原生胶囊按钮**，不归页面管）。老页 `pages-sub/order-confirm` 只留作参考、不维护（见本项目记忆的"新旧页面口径"）。
 - **入口**：预览页的「提交订单」（原来那句占位 toast 已换掉）。
-- **数据**：读编辑页写的**设计快照** `designPreview`（不是老流程的 `orderData.specs`）—— 快照 = `{ modelId, modelName, magnet, bg, fg }`；读不到时页面给一句兜底文案（不自动返回）。
+- **数据**：读编辑页写的**设计快照** `designPreview`（不是老流程的 `orderData.specs`）—— 快照 = `{ modelId, modelName, magnet, art, bg, fg }`（`art` 见 15.6）；读不到时页面给一句兜底文案（不自动返回）。
 - **比老页精简掉的**：优惠弹窗（`CouponDetailPopup` ⚠️ **组件别删**，订单详情页还在用）、商品卡的「单品」标签、件数行、底栏的「共 N 件 / 优惠明细」入口、费用明细里的「满 40 包邮 / 8 折」说明标签与「配送服务」行。
 - **定制商品提示条**（2026-10-13 加回，用户给的规格）：`.oc-page` 里的**第一个元素**（在地址卡上面）；文案「定制商品无质量问题不支持退换，付款后30分钟内可退款。」；`width: 100%`、高 **26**、底 `#FFEDE9`、字 `#FF2A00` / `12px`，与下面卡片间距 10。⚠️ 因为在 `.oc-page`（`padding: 16px 20px 0`）**内**，100% 是**内容宽**（跟卡片左右对齐）；要通屏（贴屏幕左右边）就把 `.oc-notice` 改成 `margin: 0 -20px 10px; width: auto;`（注释里留了这句）。
 - **复用共享组件（2026-10-09 已按新页面收敛成唯一形态，没有可选开关）**：
