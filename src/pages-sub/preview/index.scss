@@ -1,10 +1,14 @@
-/* 预览页（2026-10-09）：把编辑区的画布（高 430）整体等比放大到 540 显示 + 底部固定「提交订单」 */
+/* 预览页（2026-10-09，2026-10-30 画布高改成 520）：把编辑区的画布（高 430）整体等比放大到 520 显示
+   + 底部固定「提交订单」 */
 
-/* 展示区：显示高 540、上边距 24（都按用户给的规格，内联样式给具体数值，这里只管排布）
-   ⚠️ 里面那层是「编辑区原尺寸（430）」再 `transform: scale(540/430)`：缩放只改**视觉**尺寸，
-   布局盒仍是 430 高，所以这里用 flex 把布局盒居中 —— 缩放绕自身中心，视觉上正好填满 540 高 */
+/* 展示区：显示高 520、上边距 24（都按用户给的规格，内联样式给具体数值，这里只管排布）
+   ⚠️ 里面那层是「编辑区原尺寸（430）」再 `transform: scale(520/430)`：缩放只改**视觉**尺寸，
+   布局盒仍是 430 高，所以这里用 flex 把布局盒居中 —— 缩放绕自身中心，视觉上正好填满 520 高。
+   ⚠️ `flex: none`：内容区是纵向 flex，小屏放不下时默认会被 shrink 压扁 ——
+   内层缩放比是写死的，压扁就会把画布裁掉，所以这一块不参与收缩（宁可溢出）。 */
 .preview-stage {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
 }
@@ -14,13 +18,15 @@
   transform-origin: center center;
 }
 
-/* 底部固定区的容器（`BasePage` 的 bottomBarComponent）
+/* 底部固定区的容器（`BasePage` 的 bottomBarComponent）：版权提示 + 24px + 提交按钮，整体纵向居中
    ⚠️ **38 是"含安全区"的**（用户 2026-10-09：按钮下沿距屏幕底 38）——`BasePage` 会在这一层下面
    再垫一条安全区（`safeAreaBottom`，有底部栏时兜底 34），所以这里只写 38 - 34 = 4。
-   和编辑页 `.edit-bottom { padding-bottom: 4px }` 是同一个口径，别改成 38。 */
+   和编辑页 `.edit-bottom { padding-bottom: 4px }` 是同一个口径，别改成 38。
+   ⚠️ 高度是写死在 `index.tsx` 的 `BOTTOM_BAR_HEIGHT = 96`（12 + 24 + 56 + 4），改尺寸要同步。 */
 .preview-bottom {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   padding-bottom: 4px;
 }
 
@@ -43,11 +49,16 @@
   font-weight: 700;
 }
 
-/* 版权提示（用户 2026-10-10 给的规格）：画布下方 28px、整行居中，12×12 图标 + 文字
-   （文字 #262629 / 12px / 300 / 行高 12px，带下划线；图标与文字间距 4px，线在文字底部） */
+/* 版权提示（用户 2026-10-10 给的规格，2026-10-30 改位置）：整行居中，12×12 图标 + 文字
+   （文字 #262629 / 12px / 300 / 行高 12px，带下划线；图标与文字间距 4px，线在文字底部）
+
+   ⚠️ **位置跟着底部按钮走，不跟画布**（用户 2026-10-30）：放在底栏里、按钮正上方 24px ——
+   长屏手机上画布与提示之间不会再空出一大片，小屏也不会被固定底栏盖住。
+   （之前是画布下方的普通流元素 `margin-top: 28px`。） */
 .preview-hint {
   display: flex;
-  margin-top: 28px;
+  flex: none;
+  margin-bottom: 24px;
   align-items: center;
   justify-content: center;
 }
