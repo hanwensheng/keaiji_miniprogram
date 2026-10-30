@@ -1,4 +1,3 @@
-import OrderThumb from '@/assets/edit/icon_edit_img.png';
 import { OrderStatus } from '@/api/modules/order';
 import type { MerchantOrder, TraceItem } from '@/api/modules/order';
 
@@ -93,7 +92,9 @@ function buildOrder(input: MockOrderInput): MerchantOrder {
       {
         pkId: input.pkId,
         goodsId: pkId,
-        imgLink: OrderThumb,
+        // 假订单没有真实商品图：留空，列表 / 详情页的 80×80 灰底框自己兜着
+        // （原来用的是 `icon_edit_img.png`，用户 2026-10-30 要删那张本地兜底图，故解引用）
+        imgLink: '',
         width: model.width,
         height: model.height,
         price: input.orderPrice,

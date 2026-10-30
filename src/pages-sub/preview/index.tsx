@@ -5,7 +5,7 @@ import BasePage from '@/components/base-page';
 import ConfirmDialog from '@/components/confirm-dialog';
 import DesignStage from '@/components/design-stage';
 import IconBlackHint from '@/assets/svgs/icon_black_hint.svg';
-import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
+import { EMPTY_ART, getArtLayout } from '@/components/design-stage/model-art';
 import { buildDesignStageProps, readDesignPreview } from '@/utils/design-preview';
 import './index.scss';
 
@@ -37,8 +37,8 @@ export default function Preview() {
   /** 「图片版权免责声明」弹窗（点画布下方那行提示弹出） */
   const [hintVisible, setHintVisible] = useState(false);
 
-  /** 机型线稿图 + 画布尺寸（高 430，宽/圆角按线稿图比例） */
-  const art = getModelArt(data?.modelId);
+  /** 机型素材 + 画布尺寸（高 430，宽/圆角按线稿图比例）：编辑页写进快照的那份 */
+  const art = data?.art ?? EMPTY_ART;
   const layout = getArtLayout(art);
   /** 等比放大比：编辑区的 430 → 预览的 540 */
   const stageScale = PREVIEW_HEIGHT / layout.height;

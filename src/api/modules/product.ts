@@ -164,6 +164,14 @@ export interface BizBrand {
   gmtModified: string;
 }
 
+/** 型号的「手机壳底图」项（`BizModel.modelImgList` 的元素） */
+export interface BizModelImg {
+  /** 手机壳底图 */
+  modelImg: string;
+  /** 其它字段（壳色 / 材质之类）暂不使用，接口加字段不影响这里 */
+  [key: string]: unknown;
+}
+
 /** 手机型号（BizModelBeanVO） */
 export interface BizModel {
   pkId: number;
@@ -181,8 +189,23 @@ export interface BizModel {
   modelAlias?: string | string[];
   /** 手机壳底图 */
   modelImg: string;
+  /** 手机壳底图列表（编辑页空态预览图取**第一个元素**的 `modelImg`，用户 2026-10-30） */
+  modelImgList?: BizModelImg[];
   /** 线稿图 */
   modelDrawImg: string;
+  /**
+   * **小程序线稿图（2 倍图）** —— 编辑页 / 预览页画布用的就是这张（用户 2026-10-30）
+   *
+   * ⚠️ 不要用 `modelDrawImg`：那是 1 倍图，小程序要高清的这张。宽高走 `Taro.getImageInfo` 现量，
+   * 不落接口字段（2 倍图读出来就是 2 倍像素，画布按 430 高缩放时倍率自动消化）。
+   */
+  modelAppletDrawImg?: string;
+  /**
+   * 磁环线稿图（**原尺寸大图**，比例与线稿图一致 → 画布按 layout 宽高铺满即可）
+   *
+   * 用户 2026-10-30 确认字段名就是 `modelRingImg`；只在前景图场景、选了「有磁吸」时渲染。
+   */
+  modelRingImg?: string;
   /** 遮罩图（不可编辑） */
   modelEditImg: string;
   /** 3D 模型文件（glb） */

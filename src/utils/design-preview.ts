@@ -1,6 +1,7 @@
 import Taro from '@tarojs/taro';
 import type { EditorLayer } from '@/components/design-stage/layer';
-import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
+import type { ModelArt } from '@/components/design-stage/model-art';
+import { EMPTY_ART, getArtLayout } from '@/components/design-stage/model-art';
 
 /**
  * 编辑页 → 预览页的**跨页快照**
@@ -16,8 +17,18 @@ import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
  * （`store` 的 `logout()`：这是带用户数据的跨页缓存，换账号不该看到上一个人的设计）。
  */
 export interface DesignPreviewData {
-  /** 机型 id（`ModelArt.id`）—— 预览页靠它取线稿图、壳型圆角与磁环素材 */
+  /** 机型 id（= 后端 `bizModel.pkId`；老草稿里可能还是本地 slug，如 `apple-17-pro`） */
   modelId: string;
+  /**
+   * 机型素材快照（线稿图 URL / 空态底图 / 宽高 / 圆角 / 磁环图）
+   *
+   * 用户在编辑页点 ✓ 时解析好一起写进来（用户 2026-10-30 接口化后加的），用途：
+   * - 预览页 / 确认订单缩略图 / 草稿箱缩略图**直接渲染**，不用再按 `modelId` 请求一次接口；
+   * - 草稿恢复时画布尺寸能**同步**拿到，不会"先按兜底图排好版、接口回来再换尺寸"导致图层错位。
+   *
+   * 老草稿没有这个字段 → 各处退回 `EMPTY_ART`（画布不渲染），**没有本地兜底图**（用户 2026-10-30）。
+   */
+  art?: ModelArt;
   /**
    * 机型展示名（如「iPhone 18 Pro Max」）—— 确认订单页的商品标题用
    *
@@ -71,7 +82,8 @@ export function readDesignPreview(): DesignPreviewData | null {
  * 「背景组 + 磁环 + 前景组」的组装（错一处两边渲染出来的图就不一样了）。
  */
 export function buildDesignStageProps(data: DesignPreviewData) {
-  const art = getModelArt(data.modelId);
+  // 素材快照由编辑页写进来（URL / 宽高 / 圆角都在里面）；老草稿没有就是空素材、画布不渲染
+  const art = data.art ?? EMPTY_ART;
   const layout = getArtLayout(art);
   return {
     artSrc: art.src,

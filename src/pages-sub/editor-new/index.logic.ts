@@ -27,7 +27,9 @@ import {
   TEXT_STROKE_WIDTH_SCALE,
   getImageOutlineWidth,
 } from '@/components/design-stage/layer';
-import { getArtLayout, getModelArt } from '@/components/design-stage/model-art';
+import { EMPTY_ART, getArtLayout, measureModelArt } from '@/components/design-stage/model-art';
+import type { ModelArt } from '@/components/design-stage/model-art';
+import { findCachedPhoneModel } from '@/components/spec-drawer/catalog';
 import {
   clearWorkingDesign,
   hasDesignContent,
@@ -312,8 +314,49 @@ export function useEditorNewLogic() {
     };
   }, [restoreDesign]);
 
-  /** 当前机型线稿图 + 工作区展示尺寸（高固定 430，宽/圆角按线稿图比例） */
-  const art = useMemo(() => getModelArt(selection?.modelId), [selection]);
+  /**
+   * 当前机型素材（线稿图 / 空态底图 / 磁环图 / 宽高 / 圆角）
+   *
+   * 来源只有两条（用户 2026-10-30：**不再单独请求机型详情**，抽屉的型号接口已经把素材一起返回了）：
+   * 1. 草稿 / 「重新打开」→ 设计快照里的 `art`（宽高已量好，直接用，已有图层不会错位）；
+   * 2. 抽屉「去制作」→ `spec-drawer` 缓存里那条型号的 `art`（宽高先为 0，进页面量）。
+   */
+  const [art, setArt] = useState<ModelArt>(
+    () => restoreDesign?.art ?? findCachedPhoneModel(selection?.modelId)?.art ?? EMPTY_ART,
+  );
+
+  /** 量素材的进行中 Promise（进页面只跑一次，`useReady` 与上传入口共用） */
+  const artMeasureRef = useRef<Promise<ModelArt> | null>(null);
+
+  /**
+   * 保证画布素材已就绪（线稿图宽高 + 壳型圆角）
+   *
+   * ⚠️ 这是插入图片的**前提**：`layout.width` 为 0 时 contain 只能算出 40px（`FIT_INSET` 的兜底），
+   * 2026-10-30 用户报的"选完图片回到编辑器，图特别小"就是这个原因。
+   */
+  const ensureArtMeasured = useCallback(() => {
+    if (art.w || !art.src) return Promise.resolve(art);
+
+    if (!artMeasureRef.current) {
+      artMeasureRef.current = measureModelArt(art).then((next) => {
+        if (next.w) {
+          setArt(next);
+        } else {
+          // 量取失败（网络 / 图挂了）→ 清掉，下次点上传时还会再试一次
+          artMeasureRef.current = null;
+        }
+        return next;
+      });
+    }
+    return artMeasureRef.current;
+  }, [art]);
+
+  /** 进页面就把素材量出来（不等相册，能早则早；量取失败保持空素材、画布不渲染） */
+  useEffect(() => {
+    void ensureArtMeasured();
+  }, [ensureArtMeasured]);
+
+  /** 工作区展示尺寸（高固定 430，宽/圆角按线稿图比例；宽高没量到前是 0 宽） */
   const layout = useMemo(() => getArtLayout(art), [art]);
 
   /**
@@ -361,7 +404,7 @@ export function useEditorNewLogic() {
    * 用户 2026-10-08：**只在前景图场景**渲染，位置夹在**背景参照层与前景图层之间**
    * （app 的语义原文："磁环线稿显示在背景图和前景图之间"）；素材与机型线稿**同坐标系**，
    * 所以渲染时按 `layout` 的宽高铺满即可、不需要定位。⚠️ 背景图场景**不显示**（用户确认）。
-   * TODO(接口)：素材以后走机型字段 `modelRingImg`（见 `model-art.ts`）。
+   * 素材 = 机型字段 `modelRingImg`（原尺寸大图、与线稿同比例 → 按 `layout` 宽高铺满，见 `model-art.ts`）。
    */
   const ringSrc = tab === 'fg' && selection?.magnet === 'magnetic' ? art.ringSrc : undefined;
   /** 前景图能不能用：必须先有背景图（app 的流程也是先做背景图再做前景图） */
@@ -757,6 +800,24 @@ export function useEditorNewLogic() {
    * 默认摆放：按比例缩放到工作区**可视范围内**并居中（`scale = 1` 就是这个尺寸）。
    * contain + 两侧留出 12px，保证「虚线框 + 手柄」始终落在工作区内；小图不放大。
    */
+  /** 等画布尺寸的图片（线稿图还没量到就点了上传 → 先排队，量到再插） */
+  const pendingUploadRef = useRef<string | null>(null);
+
+  /**
+   * 最新画布尺寸 / 最新测量函数的 ref
+   *
+   * ⚠️ `useReady` 的回调**只注册一次**，捕获的是首次渲染的 `handleChooseImage` → `applyImage`，
+   * 那时 `layout.width` 还是 0（线稿图尺寸是异步量的）。如果直接在闭包里判断"尺寸没就绪"，
+   * 第一张图会被判成排队，而 `layout` 早在 `await` 之前就变过了 → 再没有任何东西触发补插
+   * → 用户看到"选完图没反应，得再点一次上传才出现"（2026-10-30 报的就是这个）。
+   * 所以这里一律**读 ref**，不读闭包里的值。
+   */
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  const ensureArtMeasuredRef = useRef(ensureArtMeasured);
+  ensureArtMeasuredRef.current = ensureArtMeasured;
+
   const applyImage = useCallback(
     (filePath: string) => {
       const addLayer = (w: number, h: number) => {
@@ -774,15 +835,49 @@ export function useEditorNewLogic() {
 
       Taro.getImageInfo({ src: filePath })
         .then((info) => {
-          const maxW = Math.max(layout.width - FIT_INSET, 40);
-          const maxH = Math.max(layout.height - FIT_INSET, 40);
+          // ⚠️ 这里必须**重新读** ref：`getImageInfo` 也是异步的，等它回来时画布尺寸可能
+          // 已经从 0 变成真实值（进页面就选图正是这种时序）
+          const { width: canvasW, height: canvasH } = layoutRef.current;
+
+          // 画布尺寸还没就绪 → 排队（会被下面的 effect 补插），
+          // 否则 contain 只能算出 `FIT_INSET` 的 40px 兜底 → 图片特别小
+          if (canvasW <= 0) {
+            pendingUploadRef.current = filePath;
+            void ensureArtMeasuredRef.current();
+            return;
+          }
+
+          const maxW = Math.max(canvasW - FIT_INSET, 40);
+          const maxH = Math.max(canvasH - FIT_INSET, 40);
           const fit = Math.min(1, maxW / info.width, maxH / info.height);
           addLayer(Math.round(info.width * fit), Math.round(info.height * fit));
         })
-        .catch(() => addLayer(layout.width, layout.height));
+        .catch(() => {
+          // 量不出图片尺寸：按画布大小兜底；画布尺寸也没就绪同样排队，别插 0×0 的图层
+          const { width: canvasW, height: canvasH } = layoutRef.current;
+          if (canvasW <= 0) {
+            pendingUploadRef.current = filePath;
+            void ensureArtMeasuredRef.current();
+            return;
+          }
+          addLayer(canvasW, canvasH);
+        });
     },
-    [layout, updateLayers],
+    [updateLayers],
   );
+
+  /** 画布尺寸就绪 → 把排队的那张图补插进去 */
+  const flushPendingUpload = useCallback(() => {
+    const pending = pendingUploadRef.current;
+    if (!pending || layoutRef.current.width <= 0) return;
+
+    pendingUploadRef.current = null;
+    applyImage(pending);
+  }, [applyImage]);
+
+  useEffect(() => {
+    flushPendingUpload();
+  }, [flushPendingUpload, layout.width]);
 
   /**
    * 选图：微信原生 `chooseMedia`（原生面板 = 设计图的「拍摄 / 从手机相册选择 / 取消」，不自己画弹层）
@@ -821,7 +916,7 @@ export function useEditorNewLogic() {
    */
   useReady(() => {
     // 商品下架 → 整条设计链路都不该进来（草稿箱 / 「重新打开」绕过了规格抽屉，这里兜底）
-    void confirmSpecOnShelf().then((ok) => {
+    void confirmSpecOnShelf().then(async (ok) => {
       if (!ok) {
         setTimeout(() => {
           Taro.navigateBack().catch(() => {});
@@ -831,6 +926,10 @@ export function useEditorNewLogic() {
 
       // 从草稿箱 / 「重新打开」进来不调起相册（画布本来就有图层）
       if (draftId || resuming) return;
+
+      // ⚠️ 先量好线稿图（= 画布尺寸）再开相册：相册回来后 `applyImage` 要按工作区算 contain，
+      // 尺寸没到会把图片缩成 40px（用户 2026-10-30 报的"图特别小"）
+      await ensureArtMeasured();
       handleChooseImage();
     });
   });
@@ -1189,9 +1288,12 @@ export function useEditorNewLogic() {
    */
   const currentDesign = useMemo<DesignPreviewData>(
     () => ({
-      modelId: art.id,
+      // 存**接口的真实机型 id**（pkId），不要把解析后的 `art.id` 写回去 —— 那只是本次素材的标识
+      modelId: selection?.modelId || art.id,
       modelName: selection?.modelName ?? '',
       magnet: selection?.magnet === 'magnetic' ? 'magnetic' : 'none',
+      // 素材快照一起带上：预览页 / 确认订单缩略图 / 草稿恢复都不用再请求接口
+      art,
       bg: layersByScene.bg,
       fg: layersByScene.fg,
     }),

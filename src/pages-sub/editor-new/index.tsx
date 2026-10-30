@@ -1,7 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import { View, Text, Image, Textarea } from '@tarojs/components';
 import BasePage from '@/components/base-page';
-import PreviewImg from '@/assets/edit/icon_edit_img.png';
 import IconOperateSpin from '@/assets/edit/icon_edit_operate_spin.svg';
 import IconOperateX from '@/assets/edit/icon_edit_operate_x.svg';
 import IconOperateZoom from '@/assets/edit/icon_edit_operate_zoom.svg';
@@ -329,29 +328,32 @@ export default function EditorNew() {
                   ① 背景参照层（只有前景图场景有）—— 淡化到 `backdropOpacity`（左侧滑块可调）、只读
                   ② 当前场景图层 —— 可点选（带 data-role / data-layer-id）
                 有磁吸时磁环夹在两组之间（组件内部按"第 1、2 组之间"处理）；线稿图组件也一起画。 */}
-            <DesignStage
-              artSrc={art.src}
-              layout={layout}
-              groups={[
-                { layers: backdropLayers, opacity: backdropOpacity, readonly: true },
-                { layers, interactive: true },
-              ]}
-              ringSrc={ringSrc}
-              empty={!hasCanvasContent}
-              onTouchStart={onTouchStart}
-              onTouchMove={onTouchMove}
-              onTouchEnd={onTouchEnd}
-            >
-              {/* 空态（当前场景没图层、也没有背景参照层）：显示预览图（icon_edit_img），不显示线稿图 */}
-              {!hasCanvasContent && (
-                <Image
-                  className='edit-preview-img'
-                  src={PreviewImg}
-                  mode='aspectFit'
-                  style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
-                />
-              )}
-            </DesignStage>
+            {art.w > 0 ? (
+              <DesignStage
+                artSrc={art.src}
+                layout={layout}
+                groups={[
+                  { layers: backdropLayers, opacity: backdropOpacity, readonly: true },
+                  { layers, interactive: true },
+                ]}
+                ringSrc={ringSrc}
+                empty={!hasCanvasContent}
+                onTouchStart={onTouchStart}
+                onTouchMove={onTouchMove}
+                onTouchEnd={onTouchEnd}
+              >
+                {/* 空态（当前场景没图层、也没有背景参照层）：显示该机型的手机壳底图
+                    （`modelImgList[0].modelImg`，用户 2026-10-30），不显示线稿图 */}
+                {!hasCanvasContent && (
+                  <Image
+                    className='edit-preview-img'
+                    src={art.previewSrc}
+                    mode='aspectFit'
+                    style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
+                  />
+                )}
+              </DesignStage>
+            ) : null}
 
             {/* 文字量尺：与画布上的文字**同样的宽度约束 + 同样的折行规则**，但不带任何变换，
                 用来量真实宽高（直接量画布里那个会被缩放/旋转污染，量出来是斜框；

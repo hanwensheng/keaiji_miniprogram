@@ -162,3 +162,24 @@ export const usePhoneCatalog = create<PhoneCatalogState>((set, get) => ({
     })();
   },
 }));
+
+/**
+ * 按机型 `pkId` 找**抽屉已缓存**的型号（编辑页取画布素材用）
+ *
+ * 用户 2026-10-30："首页抽屉型号所有数据都返回了，其实直接带过来就行" —— 型号列表接口
+ * 已经把 `modelAppletDrawImg` / `modelImgList` / `modelRingImg` 一起返回，映射时存在
+ * `PhoneModel.art` 里；编辑页从抽屉进来时这个缓存必定有（选机型必先展开该品牌）。
+ *
+ * ⚠️ 从草稿箱 / 「重新打开」进来时缓存里不一定有这个机型 → 返回 null，调用方改用
+ * 设计快照里的 `art`（`DesignPreviewData.art`）。
+ */
+export function findCachedPhoneModel(modelId?: string | null): PhoneModel | null {
+  if (!modelId) return null;
+
+  const { modelsByBrand } = usePhoneCatalog.getState();
+  for (const list of Object.values(modelsByBrand)) {
+    const hit = list.find((model) => model.id === modelId);
+    if (hit) return hit;
+  }
+  return null;
+}

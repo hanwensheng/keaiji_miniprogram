@@ -1,5 +1,7 @@
 import Taro from '@tarojs/taro';
 import type { BizBrand, BizModel, BizPrintEffect } from '@/api/modules/product';
+import { buildModelArt } from '@/components/design-stage/model-art';
+import type { ModelArt } from '@/components/design-stage/model-art';
 
 /** 磁吸类型（默认无磁吸） */
 export type MagnetType = 'none' | 'magnetic';
@@ -16,6 +18,13 @@ export interface PhoneModel {
   name: string;
   /** 机型识别别名 / 内部代号（后台配置，如 `ALN-AL00`），只用于本机识别，不展示 */
   aliases: string[];
+  /**
+   * 画布素材（线稿图 / 空态底图 / 磁环图）—— 用户 2026-10-30：**型号列表接口已经返回了，
+   * 抽屉选完直接带进编辑页**，不要再单独请求机型详情。
+   *
+   * 宽高此时还是 0，编辑页先用 `measureModelArt` 量（`getImageInfo` + alpha 圆角）再渲染画布。
+   */
+  art: ModelArt;
 }
 
 /** 抽屉「去制作」时交给调用方的选择结果 */
@@ -123,7 +132,9 @@ function readModelAliases(model: BizModel): string[] {
 function toPhoneModel(model: BizModel): PhoneModel | null {
   const id = model?.pkId != null ? String(model.pkId) : '';
   const name = (model?.modelName || '').trim();
-  return id && name ? { id, name, aliases: readModelAliases(model) } : null;
+  return id && name
+    ? { id, name, aliases: readModelAliases(model), art: buildModelArt(model) }
+    : null;
 }
 
 /** 品牌接口返回 → 抽屉左侧列表（展示顺序即接口返回顺序，不做二次排序 / 过滤） */
