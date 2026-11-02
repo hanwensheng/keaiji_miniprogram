@@ -896,13 +896,41 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **复用共享组件（2026-10-09 已按新页面收敛成唯一形态，没有可选开关）**：
   - `components/order-total-bar` = 「总计 ¥xx」+「微信支付」：标签固定「总计」、**没有件数行 / 优惠明细入口**、人民币符号固定比金额小一档（12px）
   - `components/pay-success-popup`：商品图用 **`product` 传节点**（本页传实时渲染的设计缩略图，组件提供 80×80 的框）；⚠️ **收货地址行当前关着**（新设计图没有这一行）—— 组件里 `SHOW_ADDRESS = false`，`address` prop 照旧传入；**代码保留别删**（用户："先别删以后没准会加"），以后要显示改这一个常量就行
-  - 地址逻辑（`addressApi.findDefault(false)` + `selectedAddress` storage + 跳 `pages-sub/address?from=order-confirm`）+ 满 40 包邮的运费口径。
+  - 地址逻辑（**拉列表自己挑默认地址** + `selectedAddress` storage + 跳 `pages-sub/address?from=order-confirm`）+ 满 40 包邮的运费口径。
+    - 默认地址走 **`GET /v1/appUserAddress/findDefault`**（`showError: false`，无地址是正常空态）。⚠️ 2026-11-02 上半场这个接口还是 404、临时改成"拉列表挑 `isDefault`"，后端当天补上后已换回**一次请求**。
+    - **地址详情最多两行、超出省略号**（用户 2026-11-02）：`.oc-address-text` 用 `display: -webkit-box` + `-webkit-line-clamp: 2` + `overflow: hidden`（缺一个都不生效），配 `word-break: break-all`；卡片高度相应改成 **`min-height: 95px`**（单行仍是 95，两行时 97 不会被压掉）。
 - **商品缩略图 = 实时渲染的设计**：共享组件 `DesignStage`（组装口径走 `utils/design-preview.ts` 的 `buildDesignStageProps`），**缩放比固定 `THUMB_SCALE = 0.15`**（用户 2026-10-09 指定；画布 209×430 → 约 31×65）。商品卡与支付成功弹窗**同一尺寸 80×80**（前者是页面 `.oc-thumb` 的外框、后者是组件自带的 `.pay-success-image` 外框，底色都 `#E8EAEB`），所以两处看起来一样大；`DesignThumb` 本身只出"缩放后的画布"、不带框。**不依赖后端合成**，和预览页所见一致；以后后端出成品图，把它换成图片即可。
 - 金额里的**人民币符号「¥」单独一档 12px**（用户 2026-10-09）：页面内用 `.oc-money-symbol`，底栏由 `OrderTotalBar` 自己处理（`.order-total-bar-symbol`）—— 都是写死的样式，不是可传参数。
 - ⚠️ **三处占位（等接口；用户 2026-10-09 选定"页面自己凑占位"）**，都集中在 `index.logic.ts` 文件头：
   1. **单价** = 规格抽屉那份占位价（`MAGNET_OPTIONS`：无磁吸 109 / 有磁吸 129，抽屉里本来就 TODO「按机型 × 磁吸由接口下发」）
   2. **规格行的工艺文案** = `CRAFT_TEXT_PLACEHOLDER`（老流程是商品接口的 `SpecItem.intro`）
-  3. **支付 = 假支付**：点「微信支付」直接走 `handlePaySuccess`（弹「支付成功」弹窗，把 UI 与"5 秒后自动返回首页"走通），并在**支付成功**这一步**删掉来源草稿**（快照里的 `fromDraftId` —— 用户 2026-10-09："只有真的支付成功了才会删除旧的草稿，并不是进入确认订单就删除"；支付失败那条路 `reLaunch` 到我的订单，**不删**）。真支付接上后由 `Taro.requestPayment` 的 success 回调调 `handlePaySuccess`；真下单要等「机型 × 磁吸 → 商品 id」的接口，链路照老页 `handlePay`（`uploadImages` → `saveSingle`/`saveAppend` → `Taro.requestPayment`）
+  3. **下单链路（2026-11-02 已接）**：点「微信支付」→ 校验地址 → 合成 + 上传三张设计图 → `POST /v1/ordOrder/save` 建**待支付**订单 → `clearWorkingDesign()` → `reLaunch` 到「我的订单 - 待付款」(`?from=cancel-pay&tab=pending_payment`)。**不弹「支付成功」弹窗**（用户 2026-11-02：待支付订单走的是"保存订单 → 拉起支付 → 取消支付 → 跳我的订单"，那个弹窗只给真支付成功用）；**草稿不删**（老规则：支付成功才删）。
+    - ⚠️ 我的订单页目前还在 `USE_MOCK_ORDERS` 假数据阶段，跳过去看不到新订单 —— 接列表接口时一起关。
+- **设计图合成（用户 2026-11-02，`utils/design-export.ts`）**：
+  - 三张图：**`printImg1` = 背景素材图**、**`printImg2` = 前景素材图**、**`showImg` = 预览图**
+  - 小程序端**不拼 2367×5000 完整刀图**，只出「素材图」给后台贴图：
+    - 尺寸 = **该机型磁环图（`modelRingImg`）的原始宽高**（每机型不同；拿不到磁环图才退回 `layout × 2`）
+    - 内容按 `k = 素材图宽 / layout.width` 等比映射、**坐标与磁环图完全对齐**；图层没铺满的区域就是透明空白；**不裁壳型**
+    - 没做前景图层 → **`printImg2` 留空**（不生成空白图、也不上传；用户 2026-11-02 实测后确认"printImg2 可以为空"）
+  - `showImg` = 预览页效果（背景 → 磁环 → 前景 → 线稿图），高度 **`SHOW_IMG_HEIGHT = 520`**（与 15.10 预览页一致）
+  - 实现：`Taro.createOffscreenCanvas({type:'2d'})` + `createImage`（网络图先 `getImageInfo` 落本地再加载）+ `toDataURL('image/png')` → base64 写 `USER_DATA_PATH` 临时文件 → `orderApi.uploadImage`
+  - ⚠️ **图层坐标口径必须与 `design-stage` 的 CSS 逐字一致**：`left:50%;top:50%` + `translate(-50%,-50%) translate(x,y) rotate(r) scale(s) scaleX/Y`；图片 `aspectFill` 居中裁切、描边是**外描边**（`strokeRect` 外扩 `ow/2`、线宽 `ow`）
+  - ⚠️ **文字**：像素级复刻 `.edit-text` —— 折行宽度 = `layout.width`、`white-space: pre-wrap` + `break-all`（先按 `\n`、再逐字符测宽断行）、行高 `1.2`、每行居中；描边**两层**（先描边色 `strokeText` + `fillText`，再填字色），`lineWidth = getTextOutlineWidth × 2`
+  - ⚠️ 磁环/线稿图可能是 2000+ 的大图，**离屏 canvas 单边超过 4096 会失败** → 代码里等比缩到 4096 内（比例不变，后台按比例贴图仍对得上）
+- **`/v1/ordOrder/save` 字段口径（待接，用户 2026-11-02 已确认）**：
+  - **价格字段基本都不传**（用户："后端会自动匹配价格，前端只是需要根据用户选择的 `goodsGuidePrice + ringGuidePrice` 展示价格就行"）—— `orderPrice` / `payPrice` / `printEffectPrice` / `phoneCasePrice` / `ringPrice` / `couponPrice` 都不传
+    - ⚠️ **例外：`designPrice` 必须传 0** —— `design_price` 这一列 DB 非空且无默认值，不传会报 `Field 'design_price' doesn't have a default value`（2026-11-02 实测）
+  - `brandId` / `brandName` ← 设计快照的 `DesignPreviewData.brandId/brandName`（编辑页从抽屉 `selection` 带过来）
+    - ⚠️ **快照里可能是空的**（老快照 / 从草稿箱进编辑页时路由只有 `draftId`）→ 后端直接报 `参数错误:brandId_不能为null`（2026-11-02 踩到）。三层兜底：① 编辑页 `selection.brandId` 用 `restoreDesign.brandId` 兜；② `toPhoneModel` 映射时把型号自带的 `brandId/brandName` 存进 `PhoneModel`；③ 确认订单页 `resolveOrderBrand()` 用 `findCachedPhoneModel(modelId)` 反查，仍拿不到就提示「缺少品牌信息，请回编辑页重新提交」
+  - `modelId` / `modelName` ← 快照；`isRing` = `magnet === 'magnetic' ? 1 : 0`；`orderSource` = **4**（小程序）
+  - `phoneCaseId` = **写死 `287322944013144066`**（材质，小程序没有材质概念）；`printEffectId` = `SPEC_EFFECT_PK_ID`
+  - `printImg1` / `printImg2`（可为空）/ `showImg` ← 上面合成的三张图
+  - `orderStatus` / `payStatus` = 0 / 0（待支付）；`payCurrency` = `CNY`；`orderNo` 不传（后端生成）
+  - `address` = **省 + 市 + 区 + 详细，用空格分隔**（对齐老确认订单页的 `fullAddress`）；`recipient` / `recipientPhone` ← 地址卡
+  - 商户上下文（用户 2026-11-02 给的**测试固定值**，扫码绑定流程还没做）：`merchantId` `370006145334046722`、`merchantName`「小程序测试」、`salesId` `369679970216796162`、`salesName`「韩建胜」、`subMchId` `123` —— 全在 `ORDER_FIXED_CONTEXT`；⚠️ **`merchantId` 是兜底**（store 里有扫码上下文时优先用 store），绑完二维码不用回来改代码。上传目录前缀也用同一个 merchantId（`app/merchant/<id>`）
+  - 不传：`coupon*`（一期不用）、`showModel`、各种时间字段、`courier`、`trackingNumber`、`userId/userName/userImg/userEmail`（保存时无需传递）、`pkId`
+  - **老项目流程核对**（`pages-sub/order-confirm/index.logic.ts` 的 `handlePay`）：上传图 → `saveAppend`/`saveSingle`（**返回 `payParams`，订单此刻已落库为待支付**）→ `Taro.requestPayment` → 成功 `setPayPopupVisible(true)`（弹窗、不跳转）；取消/失败 → toast（"支付已取消"/"支付失败"）+ 1.1s 后 `reLaunch('my-orders-new?from=cancel-pay')`。
+    - 所以**待支付订单 = save 时就生成**，`PaySuccessPopup` 只属于真支付成功分支（文案不用改）。支付接上后：`saveOnline` 拿 `payParams` → `requestPayment` → 成功弹窗 / 失败跳我的订单。
 - 尺寸口径（量自 2026-10-09 设计图；标尺 = 地址卡实测 77 image px × 1.2295 ≈ **95**，与老页 `height: 95px` 同值）：页左右边距 **20**、卡片圆角 **16** / 间距 **10**、地址卡高 **95**、商品图 **80×80**（圆角 8）。
 
 ## 17. 草稿箱（`pages-sub/draft`，2026-10-09）
