@@ -9,9 +9,10 @@ import { buildMagnetOptions, type MagnetType } from '@/components/spec-drawer/ph
 import type { BizPrintEffect } from '@/api/modules/product';
 import { EMPTY_ART, getArtLayout } from '@/components/design-stage/model-art';
 import { exportAndUploadDesignImages } from '@/utils/design-export';
+import { saveDesignDraft } from '@/utils/design-draft';
 import { clearWorkingDesign } from '@/utils/design-working';
 import type { DesignPreviewData } from '@/utils/design-preview';
-import { readDesignPreview } from '@/utils/design-preview';
+import { readDesignPreview, saveDesignPreview } from '@/utils/design-preview';
 import { buildSpecText } from '@/utils/product';
 import { SPEC_EFFECT_PK_ID, confirmSpecOnShelf, isSpecEffectOnShelf } from '@/utils/spec-effect';
 import { useAppStore } from '@/store';
@@ -194,6 +195,19 @@ export function useOrderConfirmNewLogic() {
   /** 设计快照（编辑页点 ✓ 时写的）；读不到就是空态（理论进不来） */
   const design = useMemo(() => readDesignPreview(), []);
 
+  /**
+   * 本次下单在草稿箱里对应的那条 id
+   *
+   * 用户 2026-11-02：**下单时不管成功失败都存一份草稿**（目的是"再来一单"—— 草稿里永远留着
+   * 最近一次的编辑状态），只有用户手动在草稿箱删除才会消失。
+   * - 从草稿箱改出来的（`design.fromDraftId` 有值）→ **替换那一条**
+   * - 从首页 / 抽屉直接做的 → 新增一条
+   *
+   * ⚠️ 必须用 ref 记住新 id：下单失败后用户会重试，重试要替换上一次存的那条，
+   * 否则每点一次就多一条草稿。
+   */
+  const orderedDraftIdRef = useRef<string | undefined>(design?.fromDraftId);
+
   /** 单价来自规格抽屉同一份效果详情（`/v1/bizPrintEffect/findById`），进页面就拉 */
   const effect = usePhoneCatalog((s) => s.effect);
   const loadEffect = usePhoneCatalog((s) => s.loadEffect);
@@ -302,6 +316,14 @@ export function useOrderConfirmNewLogic() {
       }
 
       setSubmitting(true);
+
+      // 下单一开始就把这份设计存进草稿箱（用户 2026-11-02：成功失败都存，方便"再来一单"）。
+      // 从草稿箱来的替换那一条，从首页来的新增；重试时替换上一次存的那条（见 `orderedDraftIdRef`）。
+      const nextDraftId = saveDesignDraft(design, orderedDraftIdRef.current);
+      orderedDraftIdRef.current = nextDraftId;
+      // 把新 id 写回设计快照：失败后离开本页再进来下单时，仍然替换这一条而不是再多一条
+      saveDesignPreview({ ...design, fromDraftId: nextDraftId });
+
       Taro.showLoading({ title: '生成设计中…', mask: true });
 
       try {
