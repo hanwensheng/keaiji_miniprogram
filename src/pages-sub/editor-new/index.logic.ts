@@ -295,8 +295,10 @@ export function useEditorNewLogic() {
     if (!modelId) return null;
 
     return {
-      brandId: readRouterParam('brandId'),
-      brandName: readRouterParam('brandName'),
+      // ⚠️ 品牌也要能用草稿/快照里的兜底：从草稿箱进编辑页时路由只带 `draftId`，
+      // 没有 brandId 的话下单会被后端挡（`参数错误:brandId_不能为null`，2026-11-02 踩到）
+      brandId: readRouterParam('brandId') || restoreDesign?.brandId || '',
+      brandName: readRouterParam('brandName') || restoreDesign?.brandName || '',
       modelId,
       modelName: readRouterParam('modelName') || restoreDesign?.modelName || '',
       magnet:
@@ -1362,6 +1364,9 @@ export function useEditorNewLogic() {
       // 存**接口的真实机型 id**（pkId），不要把解析后的 `art.id` 写回去 —— 那只是本次素材的标识
       modelId: selection?.modelId || art.id,
       modelName: selection?.modelName ?? '',
+      // 品牌：下单必填（`/v1/ordOrder/save` 的 brandId / brandName），从抽屉带过来的一并存进快照
+      brandId: selection?.brandId ?? '',
+      brandName: selection?.brandName ?? '',
       magnet: selection?.magnet === 'magnetic' ? 'magnetic' : 'none',
       // 素材快照一起带上：预览页 / 确认订单缩略图 / 草稿恢复都不用再请求接口
       art,

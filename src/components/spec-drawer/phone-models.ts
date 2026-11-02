@@ -19,6 +19,14 @@ export interface PhoneModel {
   /** 机型识别别名 / 内部代号（后台配置，如 `ALN-AL00`），只用于本机识别，不展示 */
   aliases: string[];
   /**
+   * 所属品牌 id / 名称（下单必填 `brandId` / `brandName`）
+   *
+   * 型号接口里本来就有 `brandId` / `brandName`，映射时一起带过来 —— 设计快照里缺品牌时
+   * （老快照、草稿恢复）可以用它兜底，见 `order-confirm-new` 的 `resolveOrderBrand`。
+   */
+  brandId?: string;
+  brandName?: string;
+  /**
    * 画布素材（线稿图 / 空态底图 / 磁环图）—— 用户 2026-10-30：**型号列表接口已经返回了，
    * 抽屉选完直接带进编辑页**，不要再单独请求机型详情。
    *
@@ -133,7 +141,14 @@ function toPhoneModel(model: BizModel): PhoneModel | null {
   const id = model?.pkId != null ? String(model.pkId) : '';
   const name = (model?.modelName || '').trim();
   return id && name
-    ? { id, name, aliases: readModelAliases(model), art: buildModelArt(model) }
+    ? {
+        id,
+        name,
+        aliases: readModelAliases(model),
+        art: buildModelArt(model),
+        brandId: model.brandId != null ? String(model.brandId) : '',
+        brandName: model.brandName ?? '',
+      }
     : null;
 }
 

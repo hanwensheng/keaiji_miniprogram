@@ -60,11 +60,21 @@ export const addressApi = {
     });
   },
 
+  /**
+   * 默认收货地址（没有返回 null）
+   *
+   * `GET /v1/appUserAddress/findDefault` —— 2026-11-02 后端补上了这个接口（之前 404，
+   * 期间临时改成拉列表挑 `isDefault`，已换回一次请求）。
+   *
+   * ⚠️ `showError: false`：还没添加过地址时后端可能返回业务错误码（3005 之类），
+   * 那是**正常空态**，不该弹全局错误提示 —— 页面自己显示「＋ 添加地址」。
+   */
   findDefault(showLoading = true) {
     return request<AddressItem | null>({
       url: '/v1/appUserAddress/findDefault',
       method: 'GET',
       showLoading,
+      showError: false,
     });
   },
 

@@ -2,26 +2,36 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Taro, { useDidShow, useUnload } from '@tarojs/taro';
 import { addressApi } from '@/api/modules/address';
 import type { AddressItem } from '@/api/modules/address';
-import { usePhoneCatalog } from '@/components/spec-drawer/catalog';
+import { orderApi, OrderStatus } from '@/api/modules/order';
+import type { OrdOrderSaveParams } from '@/api/modules/order';
+import { findCachedPhoneModel, usePhoneCatalog } from '@/components/spec-drawer/catalog';
 import { buildMagnetOptions, type MagnetType } from '@/components/spec-drawer/phone-models';
 import type { BizPrintEffect } from '@/api/modules/product';
-import { removeDesignDraft } from '@/utils/design-draft';
+import { EMPTY_ART, getArtLayout } from '@/components/design-stage/model-art';
+import { exportAndUploadDesignImages } from '@/utils/design-export';
 import { clearWorkingDesign } from '@/utils/design-working';
+import type { DesignPreviewData } from '@/utils/design-preview';
 import { readDesignPreview } from '@/utils/design-preview';
 import { buildSpecText } from '@/utils/product';
-import { confirmSpecOnShelf, isSpecEffectOnShelf } from '@/utils/spec-effect';
+import { SPEC_EFFECT_PK_ID, confirmSpecOnShelf, isSpecEffectOnShelf } from '@/utils/spec-effect';
+import { useAppStore } from '@/store';
 
 /**
- * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 支付。
+ * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 下单。
  *
  * 数据来自**编辑页写的那份设计快照**（`utils/design-preview.ts` 的 `designPreview`）。
  *
- * ⚠️ 还剩两处占位：
- *   1. 规格行的工艺文案：见 `utils/product.ts` 的 `CRAFT_TEXT_PLACEHOLDER`（接口就绪后由商品数据下发）
- *   2. 支付：**假支付**（点了直接弹「支付成功」弹窗），真正下单见 `handlePay` 的 TODO
+ * **下单链路（2026-11-02 已打通）**：点「微信支付」→ 校验地址 / 品牌 → 合成并上传三张设计图
+ * （`utils/design-export.ts`）→ `POST /v1/ordOrder/save` 建**待支付**订单 → 清工作快照 →
+ * 跳「我的订单 - 待付款」。
+ * ⚠️ 支付接口还没通：**下单成功等同"取消支付"**，不弹「支付成功」弹窗（那个弹窗只给真支付成功用）。
+ *
+ * ⚠️ 还剩一处占位：规格行的工艺文案 = `utils/product.ts` 的 `CRAFT_TEXT_PLACEHOLDER`
+ * （接口就绪后由商品数据下发）。
  *
  * 💰 单价已接真数据（2026-10-29）：与规格抽屉同一份效果详情（`/v1/bizPrintEffect/findById`）——
  * 无磁吸 = `goodsGuidePrice`、有磁吸 = 再加 `ringGuidePrice`（见 `resolveMagnetPrice`）。
+ * 下单时**不传价格字段**（后端自动匹配），只有 `designPrice` 传 0（DB 非空无默认）。
  */
 
 /** 满多少元包邮 */
@@ -34,26 +44,29 @@ const SELECTED_ADDRESS_KEY = 'selectedAddress';
 const ADDRESS_PAGE_URL = '/pages-sub/address/index?from=order-confirm';
 
 /**
- * ⚠️ **调试用的假地址**（用户 2026-10-09："弄一个假地址我看看样式"）
+ * 下单成功后去「我的订单 - 待付款」
  *
- * 未登录时 `addressApi.findDefault` 拿不到数据（接口返回 3005），地址卡会一直是「＋ 添加地址」空态。
- * 这里把它当**初始值**塞进去，方便看已选态的样式；接口真拿到地址（`then` 里 `setAddress`）会覆盖它。
- * 👉 想看空态：把下面 `useState` 的初始值改成 `null` 即可；登录/接口就绪后删掉这个常量。
+ * 用户 2026-11-02：待支付订单的流程是"保存订单 → 拉起支付 → 用户取消支付 → 跳我的订单"，
+ * **不弹支付成功弹窗**（那个弹窗只给真支付成功用）。支付接口没通时，下单成功等同"取消支付"。
  */
-const MOCK_ADDRESS: AddressItem = {
-  pkId: 'mock-address',
-  province: '辽宁省',
-  city: '大连市',
-  district: '甘井子区',
-  detailAddress: '示例街道翡翠四季 7 栋 901',
-  recipient: '三金',
-  recipientPhone: '158****3663',
-  addressType: '',
-  country: 0,
-  isDefault: '1',
-  userId: '',
-  gmtCreate: '',
-  gmtModified: '',
+const MY_ORDERS_URL = '/pages-sub/my-orders-new/index?from=cancel-pay&tab=pending_payment';
+
+/** 材质 id：小程序没有"材质"概念（用户 2026-11-02 给的固定值） */
+const ORDER_PHONE_CASE_ID = '287322944013144066';
+
+/**
+ * 商户 / 业务员信息（用户 2026-11-02 给的**测试固定值**）
+ *
+ * 正常来源是"扫商户二维码绑定"，那套流程还没做，所以先写死跑通待支付订单。
+ * ⚠️ `merchantId` 是**兜底**：store 里有扫码上下文时优先用 store（见 `buildOrderParams`），
+ * 以后绑定流程做完了会自动生效，不用回来改这里。
+ */
+const ORDER_FIXED_CONTEXT = {
+  merchantId: '370006145334046722',
+  merchantName: '小程序测试',
+  salesId: '369679970216796162',
+  salesName: '韩建胜',
+  subMchId: '123',
 };
 
 /** 本页展示的一条商品（固定 1 条 = 这份设计） */
@@ -64,7 +77,7 @@ export interface OrderConfirmItem {
   name: string;
   /** 规格文案（「双层精透　有磁吸」） */
   spec: string;
-  /** 单价（占位价，见文件头注释） */
+  /** 单价（效果详情 `goodsGuidePrice` + 磁吸价，见 `resolveMagnetPrice`） */
   price: number;
   quantity: number;
 }
@@ -73,18 +86,110 @@ export interface OrderConfirmItem {
  * 单价：与规格抽屉同一口径（效果详情 `goodsGuidePrice`，有磁吸再加 `ringGuidePrice`）
  *
  * `isShow=0`（下架）→ 不展示后续字段，这里按"没有价格"处理（0）。
- * TODO(接口)：真下单要等「机型 × 磁吸 → 商品 id/价格」的映射
+ * ⚠️ 这里**只影响页面展示**：下单不传价格（后端自己匹配），所以前端算的数与后端可能不同，
+ * 需要跟后端核对口径。
  */
 function resolveMagnetPrice(effect: BizPrintEffect | null, magnet: MagnetType) {
   const usableEffect = isSpecEffectOnShelf(effect) ? effect : null;
   return buildMagnetOptions(usableEffect).find((option) => option.value === magnet)?.price ?? 0;
 }
 
+/**
+ * 收货地址 → 一串完整地址（下单字段 `address`）
+ *
+ * ⚠️ 分隔符是**空格**：老确认订单页（`pages-sub/order-confirm/index.logic.ts` 的 `fullAddress`）
+ * 就是 `${province} ${city} ${district} ${detailAddress}`，后端按这个格式存/展示，别改成直连。
+ */
+function buildAddressText(address: AddressItem) {
+  return [address.province, address.city, address.district, address.detailAddress]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * 解析下单用的品牌（后端 `brandId` 必填，缺了直接报 `参数错误:brandId_不能为null`）
+ *
+ * 优先用设计快照里的（编辑页从抽屉 `selection` 写进去）；
+ * 老快照 / 从草稿恢复的可能是空的 → **用抽屉缓存里的型号反查**
+ * （`PhoneModel` 映射时已经把型号自带的 `brandId` / `brandName` 存下来了）。
+ */
+function resolveOrderBrand(design: DesignPreviewData): { brandId: string; brandName: string } {
+  if (design.brandId) {
+    return { brandId: design.brandId, brandName: design.brandName ?? '' };
+  }
+
+  // 抽屉缓存的型号里带着品牌（`toPhoneModel` 映射时就存了）
+  const cached = findCachedPhoneModel(design.modelId);
+  if (cached?.brandId) {
+    return { brandId: cached.brandId, brandName: cached.brandName ?? '' };
+  }
+
+  return { brandId: '', brandName: '' };
+}
+
+/**
+ * 组 `/v1/ordOrder/save` 的请求体
+ *
+ * 口径（用户 2026-11-02）：
+ * - **价格字段不传** —— 后端按机型 + 磁吸自动匹配；只有 `designPrice` 必须给 0（该列 DB 非空无默认）
+ * - 主键类字段按字符串传（19 位雪花，转 number 会丢精度）
+ * - `printImg2` 没做前景就不传（`undefined` 会被 JSON 丢掉）
+ */
+function buildOrderParams(
+  design: DesignPreviewData,
+  address: AddressItem,
+  images: { printImg1: string; printImg2: string; showImg: string },
+  merchantId: string | null,
+  brand: { brandId: string; brandName: string },
+): OrdOrderSaveParams {
+  return {
+    brandId: brand.brandId,
+    brandName: brand.brandName,
+    modelId: design.modelId,
+    modelName: design.modelName,
+    phoneCaseId: ORDER_PHONE_CASE_ID,
+    printEffectId: SPEC_EFFECT_PK_ID,
+    printImg1: images.printImg1,
+    printImg2: images.printImg2 || undefined,
+    showImg: images.showImg,
+    isRing: design.magnet === 'magnetic' ? 1 : 0,
+    orderSource: 4,
+    orderStatus: OrderStatus.NOT_PAY,
+    payStatus: 0,
+    payCurrency: 'CNY',
+    // 价格字段都不传（后端自动匹配），唯独设计费这列 DB 非空无默认 → 必须给 0
+    designPrice: 0,
+    address: buildAddressText(address),
+    recipient: address.recipient,
+    recipientPhone: address.recipientPhone,
+    // 商户上下文：store 里（扫码绑定）优先，没有就用测试固定值
+    merchantId: merchantId || ORDER_FIXED_CONTEXT.merchantId,
+    merchantName: ORDER_FIXED_CONTEXT.merchantName,
+    salesId: ORDER_FIXED_CONTEXT.salesId,
+    salesName: ORDER_FIXED_CONTEXT.salesName,
+    subMchId: ORDER_FIXED_CONTEXT.subMchId,
+  };
+}
+
 export function useOrderConfirmNewLogic() {
-  // 初始值用假地址（见 `MOCK_ADDRESS`）：接口真拿到就覆盖；想看空态改成 `null`
-  const [address, setAddress] = useState<AddressItem | null>(MOCK_ADDRESS);
+  /**
+   * 收货地址：进页面取默认地址（`findDefault`），从地址页回来时读 storage（见 `useDidShow`）
+   *
+   * ⚠️ 2026-11-02 去掉了"调试用假地址"（用户要求先把地址链路调通）——
+   * 没有地址就是「＋ 添加地址」空态，点它进地址页选/新增。
+   */
+  const [address, setAddress] = useState<AddressItem | null>(null);
+  /**
+   * 「支付成功」弹窗（`components/pay-success-popup`）
+   *
+   * ⚠️ **当前恒为 false**：支付接口还没通，下单成功直接跳我的订单（＝取消支付分支）。
+   * 支付接上后由 `Taro.requestPayment` 的 success 回调置 true，代码保留别删。
+   */
   const [payPopupVisible, setPayPopupVisible] = useState(false);
+  /** 下单中（生成 / 上传设计图 + 提交订单，防重复点击） */
+  const [submitting, setSubmitting] = useState(false);
   const mounted = useRef(false);
+  const merchantId = useAppStore((s) => s.merchantId);
 
   /** 设计快照（编辑页点 ✓ 时写的）；读不到就是空态（理论进不来） */
   const design = useMemo(() => readDesignPreview(), []);
@@ -116,7 +221,7 @@ export function useOrderConfirmNewLogic() {
     [items],
   );
 
-  /** 运费：满 40 包邮（占位价都 ≥ 40，所以实际是 0） */
+  /** 运费：满 40 包邮（效果价通常 ≥ 40，所以实际是 0） */
   const shippingFee =
     items.length === 0 || goodsTotal >= FREE_SHIPPING_AMOUNT ? 0 : DELIVERY_FEE_FALLBACK;
 
@@ -127,6 +232,7 @@ export function useOrderConfirmNewLogic() {
     if (!mounted.current) {
       mounted.current = true;
       // 首次进入：清掉上次残留的选中地址，再取默认地址
+      // （`GET /v1/appUserAddress/findDefault`，后端 2026-11-02 已补上；没有就是「＋ 添加地址」空态）
       Taro.removeStorageSync(SELECTED_ADDRESS_KEY);
       addressApi
         .findDefault(false)
@@ -153,34 +259,86 @@ export function useOrderConfirmNewLogic() {
   }, []);
 
   /**
-   * **支付成功**：删掉来源草稿 + 弹「支付成功」弹窗
+   * 「微信支付」按钮 —— **下单（生成待支付订单）**
    *
-   * - **只有真的付成功才删草稿**（用户 2026-10-09）：这单已经下成了，草稿箱里再留一条就是脏数据。
-   *   判据是设计快照里的 `fromDraftId`（只有从草稿箱改出来的才有；从首页直接做的什么也不删）。
-   * - TODO(下单)：真支付接上后，**这个函数由 `Taro.requestPayment` 的 success 回调调**
-   *   （前置：上传图片 `orderApi.uploadImages` → 创建订单 `orderApi.saveSingle` →
-   *   前置的"机型 × 磁吸 → 商品 id"接口，现在还没有 goodsId）；
-   *   失败那条路是 `Taro.reLaunch('/pages-sub/my-orders-new/index?from=cancel-pay')`，**不删草稿**。
-   */
-  const handlePaySuccess = useCallback(() => {
-    if (design?.fromDraftId) removeDesignDraft(design.fromDraftId);
-    // 下单成功也是"正常出口" → 清掉工作快照，首页不会再弹「意外退出」
-    clearWorkingDesign();
-    setPayPopupVisible(true);
-  }, [design]);
-
-  /**
-   * 「微信支付」—— **暂时是假支付**（用户 2026-10-09 选定）：点一下就当支付成功，先把 UI 流程走通
+   * 流程（支付接口没通，所以到"建单"为止）：
+   * 1. 校验：商品未下架 → 设计快照在 → 有收货地址 → 有品牌（后端 `brandId` 必填）
+   * 2. 合成并上传三张设计图（`utils/design-export.ts`）
+   *    - `printImg1` = 背景素材图（尺寸 = 磁环图原始宽高，内容坐标与磁环图一致）
+   *    - `printImg2` = 前景素材图（**没做前景就不传**，为空串）
+   *    - `showImg` = 预览图（含磁环 + 线稿图，尺寸与预览页一致）
+   * 3. `POST /v1/ordOrder/save` 建**待支付**订单
+   * 4. `clearWorkingDesign()` + `reLaunch` 到「我的订单 - 待付款」
+   *
+   * TODO(支付)：支付接口通了之后，在 ③ 的位置接 `Taro.requestPayment(payParams)` ——
+   * 成功走 `PaySuccessPopup`（本页已保留 `payPopupVisible`），取消/失败跳我的订单。
+   * ⚠️ 草稿**暂不删**（老规则：支付成功才删来源草稿，见 CLAUDE.md 16）。
    *
    * ⚠️ 商品下架时拦住（用户 2026-10-30）：正常路径进不来这个页面（抽屉 / 草稿箱 / 编辑页都拦了），
-   * 这里是最后一道兜底，避免 0 元「下单成功」。
+   * 这里是最后一道兜底，避免对下架商品出图 / 下单。
    */
   const handlePay = useCallback(() => {
-    void confirmSpecOnShelf().then((ok) => {
+    if (submitting) return;
+
+    void confirmSpecOnShelf().then(async (ok) => {
       if (!ok) return;
-      handlePaySuccess();
+
+      if (!design) {
+        Taro.showToast({ title: '设计数据已丢失', icon: 'none' });
+        return;
+      }
+
+      // 下单必须有收货地址（后端 `address` / `recipient` / `recipientPhone` 都从这里来）
+      if (!address) {
+        Taro.showToast({ title: '请先选择收货地址', icon: 'none' });
+        return;
+      }
+
+      // 后端 `brandId` 必填：老快照可能没有 → 先按机型从抽屉缓存反查，仍没有就让用户重来
+      const brand = resolveOrderBrand(design);
+      if (!brand.brandId) {
+        Taro.showToast({ title: '缺少品牌信息，请回编辑页重新提交', icon: 'none' });
+        return;
+      }
+
+      setSubmitting(true);
+      Taro.showLoading({ title: '生成设计中…', mask: true });
+
+      try {
+        // ① 合成 + 上传三张设计图（`printImg2` 没前景时是空串，不上传）
+        const art = design.art ?? EMPTY_ART;
+        const images = await exportAndUploadDesignImages(
+          design,
+          art,
+          getArtLayout(art),
+          // 上传路径前缀按商户分目录（`app/merchant/<id>`），与订单里的 merchantId 保持一致
+          (filePath) =>
+            orderApi.uploadImage(filePath, merchantId || ORDER_FIXED_CONTEXT.merchantId),
+        );
+
+        // ② 创建**待支付**订单
+        Taro.showLoading({ title: '提交订单…', mask: true });
+        await orderApi.saveOnline(buildOrderParams(design, address, images, merchantId, brand));
+
+        Taro.hideLoading();
+
+        // ③ 支付接口还没通 → 等同"取消支付"：清工作快照，直接进「我的订单 - 待付款」
+        //    ⚠️ 草稿**先不删**（老规则：真支付成功才删来源草稿，见 CLAUDE.md 16）
+        clearWorkingDesign();
+        Taro.reLaunch({ url: MY_ORDERS_URL });
+      } catch (err) {
+        Taro.hideLoading();
+        // eslint-disable-next-line no-console
+        console.log('[order-save] failed', err);
+        // 合成阶段的错误（`缺少背景图` / `画布尺寸未就绪`）比笼统的"下单失败"更好排查；
+        // 接口错误 `request` 那边已经 toast 过一次，这里最多重复一句短提示
+        const message = err instanceof Error && err.message ? err.message : '下单失败，请重试';
+        Taro.showToast({ title: message.slice(0, 20), icon: 'none' });
+      } finally {
+        setSubmitting(false);
+      }
     });
-  }, [handlePaySuccess]);
+  }, [address, design, merchantId, submitting]);
 
   const closePayPopup = useCallback(() => setPayPopupVisible(false), []);
 
@@ -193,6 +351,8 @@ export function useOrderConfirmNewLogic() {
     totalAmount,
     address,
     payPopupVisible,
+    /** 下单中（合成/上传设计图）：用来禁用底栏按钮、防重复提交 */
+    submitting,
     handleAddressClick,
     handlePay,
     closePayPopup,

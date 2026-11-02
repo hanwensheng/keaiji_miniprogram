@@ -20,6 +20,14 @@ export interface DesignPreviewData {
   /** 机型 id（= 后端 `bizModel.pkId`；老草稿里可能还是本地 slug，如 `apple-17-pro`） */
   modelId: string;
   /**
+   * 品牌 id / 名称（= `bizBrand.pkId` / `brandName`，下单必填，用户 2026-11-02）
+   *
+   * 老快照没有这两个字段 → 确认订单页会按机型从抽屉缓存反查兜底
+   * （`order-confirm-new` 的 `resolveOrderBrand`）。
+   */
+  brandId?: string;
+  brandName?: string;
+  /**
    * 机型素材快照（线稿图 URL / 空态底图 / 宽高 / 圆角 / 磁环图）
    *
    * 用户在编辑页点 ✓ 时解析好一起写进来（用户 2026-10-30 接口化后加的），用途：
@@ -41,8 +49,8 @@ export interface DesignPreviewData {
   /**
    * 这份设计是**从草稿箱哪一条**改出来的（`utils/design-draft.ts` 的 id）
    *
-   * 从首页 / 抽屉直接进编辑页时没有。用途只有一个：**下单成功后把来源草稿删掉**
-   * （见 `order-confirm-new` 的 `handlePaySuccess`）—— 订单已经下了，草稿再留着就是脏数据。
+   * 从首页 / 抽屉直接进编辑页时没有。用途只有一个：**支付成功后把来源草稿删掉**
+   * （`order-confirm-new` 的支付成功分支；现在下单即待支付、还没接支付，所以暂时不删）。
    */
   fromDraftId?: string;
   /** 背景图场景的图层（数组顺序 = 从下到上） */

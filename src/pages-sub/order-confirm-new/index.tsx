@@ -26,12 +26,16 @@ export default function OrderConfirmNew() {
     totalAmount,
     address,
     payPopupVisible,
+    submitting,
     handleAddressClick,
     handlePay,
     closePayPopup,
   } = useOrderConfirmNewLogic();
 
-  const bottomBar = <OrderTotalBar totalAmount={totalAmount} onPay={handlePay} />;
+  // `submitting` = 正在合成 / 上传设计图：按钮变淡并停止响应，避免重复提交
+  const bottomBar = (
+    <OrderTotalBar totalAmount={totalAmount} onPay={handlePay} disabled={submitting} />
+  );
 
   // 设计快照丢了（理论进不来：入口只有预览页的「提交订单」）：给一句话，用户从导航栏返回
   if (!design || !item) {

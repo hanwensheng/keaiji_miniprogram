@@ -69,6 +69,65 @@ export interface CancelOrderParams {
   orderId: string;
 }
 
+/**
+ * 线上订单创建参数（`/v1/ordOrder/save`，用户 2026-11-02 给的口径）
+ *
+ * 小程序只传自己有的字段：
+ * - **价格字段一个都不传**（后端按机型 + 磁吸自动匹配价格）
+ * - `merchantName` / `salesId` / `salesName` / `subMchId` 正常来自扫码绑定的商户 / 业务员，
+ *   目前留空（等用户给写死值）
+ * - ⚠️ 主键类（19 位雪花，如 `modelId` / `brandId` / `phoneCaseId`）必须按**字符串**传，
+ *   转成 number 会丢精度
+ */
+export interface OrdOrderSaveParams {
+  /** 品牌 id / 名称（必填） */
+  brandId: string;
+  brandName: string;
+  /** 机型 id / 名称（必填） */
+  modelId: string;
+  modelName: string;
+  /** 材质 id（必填；小程序没有材质概念，写死一个） */
+  phoneCaseId: string;
+  /** 工艺 id（必填） */
+  printEffectId: string;
+  /** 打印用图 = 背景素材图（必填） */
+  printImg1: string;
+  /** 打印用图 2 = 前景素材图（**没做前景就不传**） */
+  printImg2?: string;
+  /** 显示用图 = 预览图（必填） */
+  showImg: string;
+  /** 是否选了磁环：0 没选 / 1 选了（必填） */
+  isRing: 0 | 1;
+  /** 订单来源：4 = 小程序（必填） */
+  orderSource: number;
+  /** 订单状态（0 待支付） */
+  orderStatus?: number;
+  /** 支付状态（0 待支付） */
+  payStatus?: number;
+  /** 支付币种 */
+  payCurrency?: string;
+  /**
+   * 设计费
+   *
+   * ⚠️ 价格字段本来一个都不传（后端按机型 + 磁吸自动匹配），但 `design_price` 这一列
+   * **DB 非空且没有默认值** → 不传会报 `Field 'design_price' doesn't have a default value`，
+   * 所以固定传 **0**（2026-11-02 实测）。
+   */
+  designPrice?: number;
+  /** 收货地址（省市区 + 详细，拼成一行） */
+  address?: string;
+  recipient?: string;
+  recipientPhone?: string;
+  /** 商户 / 业务员 / 特约子商户（扫码绑定后才有） */
+  merchantId?: string;
+  merchantName?: string;
+  salesId?: string;
+  salesName?: string;
+  subMchId?: string;
+  /** 其它后端字段（订单号等由后端生成，不传） */
+  [key: string]: unknown;
+}
+
 /** 订单状态 */
 export const OrderStatus = {
   NOT_PAY: 0,
@@ -247,6 +306,20 @@ export const orderApi = {
   saveSingle(data: SaveSingleParams) {
     return request<SaveOrderResult>({
       url: '/v1/bizOrder/saveAppend',
+      method: 'POST',
+      data,
+    });
+  },
+
+  /**
+   * **创建线上订单**（`/v1/ordOrder/save`，2026-11-02）
+   *
+   * 生成的就是**待支付**订单（`orderStatus` / `payStatus` = 0）；支付走另一条链路。
+   * 返回体只用到主键 / 订单号（结构未定，宽松处理）。
+   */
+  saveOnline(data: OrdOrderSaveParams) {
+    return request<{ pkId?: string; orderNo?: string; [key: string]: unknown } | null>({
+      url: '/v1/ordOrder/save',
       method: 'POST',
       data,
     });

@@ -52,6 +52,11 @@
     0 20px 25px -5px rgba(0, 0, 0, 0.1);
 }
 
+/* 提交中（合成 / 上传设计图）：变淡 + 不响应点击，避免重复下单 */
+.order-total-bar-pay-btn--disabled {
+  opacity: 0.5;
+}
+
 .order-total-bar-pay-text {
   font-size: 16px;
   color: #fff;

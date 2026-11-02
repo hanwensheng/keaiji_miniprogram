@@ -9,8 +9,13 @@ import type { AddressItem } from '@/api/modules/address';
  * 或整份删掉。
  */
 
-/** 开关：true = 用本地假数据（不发请求）；接口通了改 false。标注 boolean 类型，避免 TS 按字面量窄化 */
-export const USE_MOCK_ADDRESS: boolean = true;
+/**
+ * 开关：true = 用本地假数据（不发请求）；**已关（2026-11-02）** —— 用户要求先把地址链路调通
+ *
+ * 留成 false 而不是删文件：列表 / 删除 / 设默认 / 选择都走真实接口后，这份假数据只在
+ * 断网或后端未部署时临时打开看样式用。
+ */
+export const USE_MOCK_ADDRESS: boolean = false;
 
 /** 固定时间戳（不参与展示逻辑，只是类型需要） */
 const MOCK_TIME = '2026-10-12T10:00:00.000Z';

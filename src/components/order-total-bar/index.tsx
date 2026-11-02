@@ -8,6 +8,8 @@ interface OrderTotalBarProps {
   totalAmount: number;
   /** 点击「微信支付」 */
   onPay?: () => void;
+  /** 禁用（提交中）：变淡且不响应点击，避免重复下单 */
+  disabled?: boolean;
   /** 自定义类名（弹层里补布局差异用） */
   className?: string;
   style?: CSSProperties;
@@ -23,6 +25,7 @@ interface OrderTotalBarProps {
 export default function OrderTotalBar({
   totalAmount,
   onPay,
+  disabled,
   className = '',
   style,
 }: OrderTotalBarProps) {
@@ -36,7 +39,10 @@ export default function OrderTotalBar({
         </Text>
       </View>
       {onPay && (
-        <View className='order-total-bar-pay-btn' onClick={onPay}>
+        <View
+          className={`order-total-bar-pay-btn${disabled ? ' order-total-bar-pay-btn--disabled' : ''}`}
+          onClick={disabled ? undefined : onPay}
+        >
           <Text className='order-total-bar-pay-text'>微信支付</Text>
         </View>
       )}

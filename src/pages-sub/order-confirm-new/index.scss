@@ -40,12 +40,14 @@
 
 /* ---------------- 地址卡片 ---------------- */
 
-/* 高度 95 = 设计图实测（77 image px × 1.2295 ≈ 95） */
+/* 高度 95 = 设计图实测（77 image px × 1.2295 ≈ 95）
+   ⚠️ 用 `min-height` 而不是 `height`：地址详情最多两行，两行时（32 + 10 + 15 + 40 = 97）
+   固定 95 会把最后一行压掉 —— 单行时仍然是 95，不改变设计稿观感。 */
 .oc-address {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 95px;
+  min-height: 95px;
   padding: 20px 12px;
 }
 
@@ -57,11 +59,19 @@
   overflow: hidden;
 }
 
+/* 地址详情：**最多两行，超出打点**（用户 2026-11-02）。
+   `-webkit-line-clamp` 需要 `display: -webkit-box` + `overflow: hidden` 才生效；
+   `word-break: break-all` 保证超长无空格串（门牌号 + 备注）也能断行。 */
 .oc-address-text {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 14px;
   color: #000000;
   line-height: 16px;
   font-weight: 400;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .oc-address-user {
