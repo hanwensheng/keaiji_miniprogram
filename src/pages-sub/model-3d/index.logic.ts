@@ -70,7 +70,7 @@ export function useModel3dLogic() {
         // 按设备像素比放大渲染缓冲区（上限见 RENDER_DPR_LIMIT）
         let rawDpr = 2;
         try {
-          rawDpr = Taro.getSystemInfoSync().pixelRatio || 2;
+          rawDpr = Taro.getWindowInfo().pixelRatio || 2;
         } catch {
           rawDpr = RENDER_DPR_LIMIT;
         }

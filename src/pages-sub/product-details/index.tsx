@@ -19,7 +19,7 @@ export default function ProductDetailsPage() {
   const [size, setSize] = useState({ width: 0, height: 0, renderWidth: 0, renderHeight: 0 });
 
   useEffect(() => {
-    const info = Taro.getSystemInfoSync();
+    const info = Taro.getWindowInfo();
     const dpr = info.pixelRatio;
     const width = info.windowWidth - 25;
     const height = 240;

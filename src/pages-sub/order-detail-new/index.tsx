@@ -47,7 +47,7 @@ export default function OrderDetailNew() {
 
   /** 安全区高度（口径与 BasePage 一致：算不出时按 34 兜底 —— BasePage 对有底栏的页面也这么兜） */
   const safeAreaBottom = useMemo(() => {
-    const info = Taro.getSystemInfoSync();
+    const info = Taro.getWindowInfo();
     const bottom = info.safeArea ? info.screenHeight - info.safeArea.bottom : 0;
     return bottom > 0 ? bottom : 34;
   }, []);

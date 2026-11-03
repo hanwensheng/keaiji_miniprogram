@@ -16,7 +16,7 @@ import './index.scss';
  */
 const isDevtools = (() => {
   try {
-    return Taro.getSystemInfoSync().platform === 'devtools';
+    return Taro.getDeviceInfo().platform === 'devtools';
   } catch {
     return false;
   }

@@ -335,7 +335,7 @@ export function useEditorCropLogic() {
                 }
                 const canvas = res[0].node;
                 const ctx = canvas.getContext('2d');
-                const dpr = Taro.getSystemInfoSync().pixelRatio;
+                const dpr = Taro.getWindowInfo().pixelRatio;
 
                 canvas.width = canvasW * dpr;
                 canvas.height = canvasH * dpr;

@@ -43,8 +43,8 @@ export default function Editor() {
   } = useEditorLogic();
 
   const navBarHeight = useMemo(() => {
-    const systemInfo = Taro.getSystemInfoSync();
-    const statusBarHeight = systemInfo.statusBarHeight || 0;
+    const windowInfo = Taro.getWindowInfo();
+    const statusBarHeight = windowInfo.statusBarHeight || 0;
     let menuButtonInfo: { top: number; height: number };
     try {
       menuButtonInfo = Taro.getMenuButtonBoundingClientRect();

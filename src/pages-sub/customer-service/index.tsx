@@ -22,7 +22,7 @@ export default function CustomerServicePage() {
 
   /** 底部安全区（iPhone 的 home indicator）；BasePage 也是用 `safeArea` 手算的 */
   const [safeAreaBottom] = useState(() => {
-    const info = Taro.getSystemInfoSync();
+    const info = Taro.getWindowInfo();
     if (Taro.getEnv() !== ENV_TYPE.WEAPP || !info.safeArea) return 0;
     const inset = info.screenHeight - info.safeArea.bottom;
     return inset > 0 ? inset : 0;

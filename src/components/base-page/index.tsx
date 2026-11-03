@@ -16,7 +16,7 @@ import './index.scss';
  * - 支持底部固定栏安全区适配
  *
  * 注意事项：
- * - 底部安全区使用 Taro.getSystemInfoSync().safeArea 手动计算
+ * - 底部安全区使用 Taro.getWindowInfo().safeArea 手动计算
  * - 当使用 fixed 底部栏时，建议设置 bottomBarHeight 属性
  * - safeAreaBackgroundColor 用于设置安全区占位区域的背景色
  *
@@ -116,9 +116,9 @@ export default function BasePage({
   onNavLeftClick,
   onNavRightClick,
 }: BasePageProps) {
-  const systemInfo = Taro.getSystemInfoSync();
+  const windowInfo = Taro.getWindowInfo();
   const isWeapp = Taro.getEnv() === ENV_TYPE.WEAPP;
-  const statusBarHeight = systemInfo.statusBarHeight || 0;
+  const statusBarHeight = windowInfo.statusBarHeight || 0;
 
   const [measuredHeight, setMeasuredHeight] = useState(0);
 
@@ -240,7 +240,7 @@ export default function BasePage({
    */
   const paddingBottom = useMemo(() => {
     const safeAreaBottom =
-      isWeapp && systemInfo.safeArea ? systemInfo.screenHeight - systemInfo.safeArea.bottom : 0;
+      isWeapp && windowInfo.safeArea ? windowInfo.screenHeight - windowInfo.safeArea.bottom : 0;
 
     const totalBottom = bottomBarHeight + (paddingBottomSafe ? safeAreaBottom : 0);
 
@@ -254,8 +254,8 @@ export default function BasePage({
     padding,
     paddingBottomSafe,
     bottomBarHeight,
-    systemInfo.safeArea,
-    systemInfo.screenHeight,
+    windowInfo.safeArea,
+    windowInfo.screenHeight,
   ]);
 
   /**
@@ -265,15 +265,15 @@ export default function BasePage({
    * 注意：
    * - Android 设备通常 safeArea.bottom 为 0
    * - iOS 设备（iPhone X 及以上）safeArea.bottom > 0
-   * - 使用 Taro.getSystemInfoSync() 获取的系统信息更可靠
+   * - 使用 Taro.getWindowInfo() 获取的窗口信息更可靠
    */
   const safeAreaBottom = useMemo(() => {
-    if (!isWeapp || !systemInfo.safeArea) {
+    if (!isWeapp || !windowInfo.safeArea) {
       return hasBottomBar ? 34 : 0;
     }
-    const safeArea = systemInfo.screenHeight - systemInfo.safeArea.bottom;
+    const safeArea = windowInfo.screenHeight - windowInfo.safeArea.bottom;
     return safeArea > 0 ? safeArea : hasBottomBar ? 34 : 0;
-  }, [isWeapp, systemInfo.safeArea, systemInfo.screenHeight, hasBottomBar]);
+  }, [isWeapp, windowInfo.safeArea, windowInfo.screenHeight, hasBottomBar]);
 
   /**
    * 底部栏样式

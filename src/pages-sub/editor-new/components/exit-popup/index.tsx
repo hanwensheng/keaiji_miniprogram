@@ -35,8 +35,8 @@ export default function ExitPopup({
    * 自绘导航栏拿不到它的高度，所以和 `base-nav-bar` 一样按胶囊按钮反推。
    */
   const top = useMemo(() => {
-    const systemInfo = Taro.getSystemInfoSync();
-    const statusBarHeight = systemInfo.statusBarHeight || 0;
+    const windowInfo = Taro.getWindowInfo();
+    const statusBarHeight = windowInfo.statusBarHeight || 0;
     let menuButtonInfo: { top: number; height: number };
     try {
       menuButtonInfo = Taro.getMenuButtonBoundingClientRect();

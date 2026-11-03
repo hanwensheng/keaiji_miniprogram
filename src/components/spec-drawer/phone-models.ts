@@ -291,12 +291,12 @@ export function getModelMatchKeys(name: string, aliases: string[] = []): Set<str
  */
 const MOCK_DEVICE_MODEL = '';
 
-/** 读本机设备身份（`getDeviceInfoSync` 优先，老基础库退回 `getSystemInfoSync`） */
+/** 读本机设备身份（`getDeviceInfo`） */
 export function getDeviceIdentity(): DeviceIdentity {
   if (MOCK_DEVICE_MODEL) return { brand: 'iPhone', model: MOCK_DEVICE_MODEL };
 
   try {
-    const info: any = (Taro as any).getDeviceInfoSync?.() ?? Taro.getSystemInfoSync();
+    const info: any = Taro.getDeviceInfo();
     const identity: DeviceIdentity = { brand: info?.brand || '', model: info?.model || '' };
 
     // 开发期排查用：真机 Console 里确认读到的品牌 / 型号（华为一般 model 是代号，如 ALN-AL00）

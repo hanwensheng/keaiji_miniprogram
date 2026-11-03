@@ -87,8 +87,8 @@ export default function BaseNavBar({
   titleIcon,
   showBorder = true,
 }: BaseNavBarProps) {
-  const systemInfo = Taro.getSystemInfoSync();
-  const statusBarHeight = systemInfo.statusBarHeight || 0;
+  const windowInfo = Taro.getWindowInfo();
+  const statusBarHeight = windowInfo.statusBarHeight || 0;
 
   /**
    * 获取胶囊按钮位置信息
@@ -99,7 +99,7 @@ export default function BaseNavBar({
       top: statusBarHeight + 4,
       height: 32,
       width: 87,
-      right: systemInfo.windowWidth - 7,
+      right: windowInfo.windowWidth - 7,
     };
 
     if (Taro.getEnv() !== ENV_TYPE.WEAPP) {
@@ -115,7 +115,7 @@ export default function BaseNavBar({
        */
       return fallback;
     }
-  }, [statusBarHeight, systemInfo.windowWidth]);
+  }, [statusBarHeight, windowInfo.windowWidth]);
 
   /**
    * 计算导航栏总高度

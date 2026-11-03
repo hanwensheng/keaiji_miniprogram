@@ -60,8 +60,8 @@ export default function MyOrdersNew() {
 
   /** 计算导航栏高度，用于 tab 固定定位 */
   const navBarHeight = useMemo(() => {
-    const systemInfo = Taro.getSystemInfoSync();
-    const statusBarH = systemInfo.statusBarHeight || 0;
+    const windowInfo = Taro.getWindowInfo();
+    const statusBarH = windowInfo.statusBarHeight || 0;
     const isWeapp = Taro.getEnv() === ENV_TYPE.WEAPP;
 
     let menuButtonInfo: { top: number; height: number };
