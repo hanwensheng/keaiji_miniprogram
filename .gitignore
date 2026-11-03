@@ -10,3 +10,4 @@ node_modules/
 # AI 协作工具（临时）
 .codebuddy/
 .trae/
+project.private.config.json
