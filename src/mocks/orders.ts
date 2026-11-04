@@ -2,18 +2,20 @@ import { OrderStatus } from '@/api/modules/order';
 import type { MerchantOrder, TraceItem } from '@/api/modules/order';
 
 /**
- * ⚠️ 订单的本地假数据（**接口不通期间看效果用**，订单列表页 + 订单详情页共用这一份）
+ * ⚠️ 订单的本地假数据（**历史文件，已不再被引用**）
  *
- * 用户 2026-10-10："先把订单列表的各个状态数据列表展示出来，因为目前接口不通的，mock 一点假数据看看效果"，
- * 紧接着做订单详情页也用同一份 —— 这样从列表点进详情，看到的就是那条订单本身。
+ * 用户 2026-10-10 做的：接口不通期间看列表 / 详情效果用。
+ * **2026-11-04 起两个页面都接了真实接口**，这里的导入已经全部移除：
+ * - 列表：`POST /v1/ordOrder/findPageBySearch`（分页）
+ * - 详情：`GET /v1/ordOrder/findById/{id}`
+ * - 轨迹：`orderApi.getOrderTrace`
  *
- * 接口通了之后：把 `USE_MOCK_ORDERS` 改成 `false` 即可 —— 两个页面的真实请求一直都在
- * （列表 `orderApi.findAllBySearchOnline` / 详情 `orderApi.findById` / 轨迹 `orderApi.getOrderTrace`），
- * 只是被这个开关短路了；以后不再需要时整份删掉。
+ * 文件先留着（断网 / 后端没部署时想快速看样式可以临时改回引用），
+ * 确认不再需要时可以把整个文件删掉。
  */
 
-/** 开关：true = 用本地假数据（不发请求）；接口通了改 false。标注 boolean 类型，避免 TS 按字面量窄化后把真实请求那段判成 unreachable */
-export const USE_MOCK_ORDERS: boolean = true;
+/** 开关：**已闲置**（没有页面引用它了）。改回 `true` 并恢复 import 才会生效 */
+export const USE_MOCK_ORDERS: boolean = false;
 
 /** 相对当前时间生成，保证一进页面倒计时就在跑（ISO 格式，iOS 也能解析） */
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
@@ -29,7 +31,7 @@ const MODELS = [
 const CRAFT_TEXT = '双层精透';
 
 /** 规格行的「工艺 + 磁吸」两个字段（类型定义在 `@/utils/order-spec.ts`，页面与 mock 共用） */
-export type { OrderSpecFields } from '@/utils/order-spec';
+export type { OrderSpecSource } from '@/utils/order-spec';
 
 interface MockOrderInput {
   pkId: number;

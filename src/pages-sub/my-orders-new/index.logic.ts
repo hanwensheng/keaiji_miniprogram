@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
-import { orderApi, OrderStatus } from '@/api/modules/order';
-import type { MerchantOrder, OrderStatusValue } from '@/api/modules/order';
+import { orderApi, OrderStatus, pickOrderPage } from '@/api/modules/order';
+import type { OrdOrder } from '@/api/modules/order';
 import { setLogisticsOrder } from '@/pages-sub/logistics-detail/index.logic';
 import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
-import { getMockOrders, USE_MOCK_ORDERS } from '@/mocks/orders';
 
 // 状态文案 / 高亮口径：订单详情页也用同一份，定义在 `@/utils/order-status.ts`
-export { HIGHLIGHT_STATUSES, STATUS_TEXT_MAP } from '@/utils/order-status';
+export { HIGHLIGHT_STATUSES, STATUS_TEXT_MAP, getStatusText } from '@/utils/order-status';
 
 /**
- * Tab 定义：**6 个**（用户 2026-10-10 定的 5 个 + 2026-10-12 追加「交易取消」）。
+ * Tab 定义：**5 个**（全部 / 待付款 / 待发货 / 待收货 / 已完成）
  *
- * 每个 tab 用 `orderStatuses`（**数组**，不是单值）：只有「交易取消」是多状态
- * （已取消 / 已退款 / 已关闭 —— 它们的卡片文案在 `@/utils/order-status.ts` 里本来就统一成「交易取消」），
- * 其余都是单状态；「全部」不筛（`undefined`）。
+ * ⚠️ 2026-11-04 用户要求**去掉「交易取消」tab**（原来的第 6 个）→ 5 个 tab 一屏放得下，
+ * 不再横向滚动（见 `index.scss` 的 `.mo-tab` 改成等分）。
+ * 「已取消 / 已退款 / 已关闭」的订单仍然能在「全部」里看到，状态文案**逐个直译**
+ * （见 `@/utils/order-status.ts`，用户 2026-11-04 要求不再统一成「交易取消」）。
  *
- * ⚠️ 6 个放不下一屏，tab 栏是**横向滚动**的（第 5 个默认只露一半提示可滚，见 `index.scss` 的 `.mo-tab`）。
+ * 每个 tab 用 `orderStatuses`（**数组**）；「全部」不筛（`undefined`）。
  */
 export const TABS: { key: string; label: string; orderStatuses?: number[] }[] = [
   { key: 'all', label: '全部' },
@@ -26,13 +26,18 @@ export const TABS: { key: string; label: string; orderStatuses?: number[] }[] = 
   { key: 'pending_shipment', label: '待发货', orderStatuses: [OrderStatus.TO_BE_SHIPPED] },
   { key: 'pending_receipt', label: '待收货', orderStatuses: [OrderStatus.TO_BE_RECEIVED] },
   { key: 'completed', label: '已完成', orderStatuses: [OrderStatus.COMPLETED] },
-  {
-    key: 'canceled',
-    label: '交易取消',
-    // 已取消 / 已退款 / 已关闭（用户 2026-10-12："包含已取消已退款的内容"；已关闭同属交易取消文案，一并收进来）
-    orderStatuses: [OrderStatus.CANCELED, OrderStatus.REFUNDED, OrderStatus.CLOSED],
-  },
 ];
+
+/** 每页条数（上拉加载用） */
+const PAGE_SIZE = 10;
+
+/**
+ * 第一页页码
+ *
+ * ⚠️ 后端没明确 `pageNum` 从 0 还是 1 起（接口示例里给的是 0，项目里其它接口都是 1 起）。
+ * 先按 **1** 起；真机上第一页拿不到数据就把它改成 0 —— **只有这一处**。
+ */
+const ORDER_PAGE_START = 1;
 
 export function useMyOrdersNewLogic() {
   /**
@@ -49,8 +54,8 @@ export function useMyOrdersNewLogic() {
   }, []);
 
   /**
-   * 当前 tab。支持从别的页面直接进某个 tab（`?tab=canceled` —— 「我的」页那 5 个订单状态入口用），
-   * 认不出来的 key 一律回到「全部」。
+   * 当前 tab。支持从别的页面直接进某个 tab（`?tab=pending_shipment` —— 「我的」页那些
+   * 订单状态入口用），认不出来的 key 一律回到「全部」。
    */
   const [activeTab, setActiveTab] = useState<string>(() => {
     try {
@@ -60,13 +65,26 @@ export function useMyOrdersNewLogic() {
       return 'all';
     }
   });
-  const [orders, setOrders] = useState<MerchantOrder[]>([]);
+  const [orders, setOrders] = useState<OrdOrder[]>([]);
+  /** 首屏 / 切 tab（整页 loading，会盖住列表） */
   const [loading, setLoading] = useState(false);
+  /**
+   * 下拉刷新中（**列表保留旧数据，不闪空态**）
+   *
+   * 现在由 `ScrollView` 的 `refresherTriggered` 用它做受控：true 时保持下拉展开、false 收起；
+   * 指示器本身是原生的（三个点），位置在滚动容器顶部（tab 栏下方）。
+   */
+  const [refreshing, setRefreshing] = useState(false);
+  /** 上拉加载下一页 */
+  const [loadingMore, setLoadingMore] = useState(false);
+  /** 还有下一页（有 total 按累计判断，没有就按"本页满页"） */
+  const [hasMore, setHasMore] = useState(true);
   const [now, setNow] = useState(() => Date.now());
 
-  // ⚠️ mock 期间记录本地改过的状态 / 删除的订单（接口通了这两行和 refreshMockOrders / applyMockChange 可一起删）
-  const mockStatusRef = useRef<Record<number, OrderStatusValue>>({});
-  const mockDeletedRef = useRef<Set<number>>(new Set());
+  /** 已加载到第几页 */
+  const pageRef = useRef(ORDER_PAGE_START);
+  /** 已加载条数（判断 hasMore 用，避免把 orders 塞进 useCallback 依赖导致循环刷新） */
+  const loadedCountRef = useRef(0);
 
   /** 当前 tab 要筛的状态集合（「全部」= `undefined` = 不筛） */
   const currentOrderStatuses = useMemo(
@@ -74,84 +92,98 @@ export function useMyOrdersNewLogic() {
     [activeTab],
   );
 
-  /** 一条订单是否属于当前 tab（「全部」一律通过） */
-  const matchCurrentTab = useCallback(
-    (order: MerchantOrder) =>
-      currentOrderStatuses === undefined ||
-      currentOrderStatuses.includes(Number(order.orderStatus)),
-    [currentOrderStatuses],
+  /** 当前 tab 对应的单状态（「全部」= `undefined` = 不传 `orderStatus`） */
+  const currentStatus = currentOrderStatuses?.[0];
+
+  /**
+   * 拉一页（`POST /v1/ordOrder/findPageBySearch`）
+   *
+   * @param pageNum 页码
+   * @param append true = 追加（上拉加载更多），false = 覆盖（首屏 / 切 tab / 下拉刷新）
+   */
+  const fetchPage = useCallback(
+    async (pageNum: number, append: boolean) => {
+      const result = await orderApi.findPageBySearchOnline({
+        // 「全部」不传 orderStatus（每个 tab 都是单状态，不需要前端二次过滤）
+        ...(currentStatus !== undefined ? { orderStatus: currentStatus } : {}),
+        pageNum,
+        pageSize: PAGE_SIZE,
+      });
+      const { list, total } = pickOrderPage(result);
+
+      setOrders((prev) => (append ? [...prev, ...list] : list));
+      pageRef.current = pageNum;
+
+      const totalLoaded = (append ? loadedCountRef.current : 0) + list.length;
+      loadedCountRef.current = totalLoaded;
+      // 有 total 用累计比较；没有就"本页拿满 = 可能还有"
+      setHasMore(total !== null ? totalLoaded < total : list.length >= PAGE_SIZE);
+    },
+    [currentStatus],
   );
 
   /**
-   * mock 模式下重算列表：全量假数据 → 去掉"已删除" → 套上本地改过的状态 → 按当前 tab 过滤。
-   * ⚠️ 只服务 `USE_MOCK_ORDERS` 期间，接口通了整段可删。
+   * 重载第一页
+   *
+   * @param mode `'init'` = 首屏 / 切 tab / 操作后（整页 loading）；
+   *             `'pull'` = 下拉刷新（**不清列表**，只在顶部飘「正在刷新...」）
    */
-  const refreshMockOrders = useCallback(() => {
-    const patched = getMockOrders()
-      .filter((order) => !mockDeletedRef.current.has(order.pkId))
-      .map((order) => {
-        const next = mockStatusRef.current[order.pkId];
-        return next === undefined ? order : { ...order, orderStatus: next };
-      });
-    setOrders(currentOrderStatuses === undefined ? patched : patched.filter(matchCurrentTab));
-  }, [currentOrderStatuses, matchCurrentTab]);
+  const refresh = useCallback(
+    async (mode: 'init' | 'pull' = 'init') => {
+      if (mode === 'pull') setRefreshing(true);
+      else setLoading(true);
 
-  /** mock 模式下操作按钮的"本地假成功"（改状态 / 删除），不碰接口 */
-  const applyMockChange = useCallback(
-    (pkId: number, next: OrderStatusValue | 'delete') => {
-      if (next === 'delete') {
-        mockDeletedRef.current.add(pkId);
-      } else {
-        mockStatusRef.current[pkId] = next;
+      loadedCountRef.current = 0;
+      // 重新从第一页开始 → 允许再次上拉加载（否则"到底了"再下拉刷新，hasMore 还是 false）
+      setHasMore(true);
+      try {
+        await fetchPage(ORDER_PAGE_START, false);
+      } catch {
+        // 下拉刷新失败时不清空已有列表（用户还能看到上次的数据）
+        if (mode === 'pull') {
+          Taro.showToast({ title: '刷新失败，请重试', icon: 'none' });
+        } else {
+          setOrders([]);
+          setHasMore(false);
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-      refreshMockOrders();
     },
-    [refreshMockOrders],
+    [fetchPage],
   );
 
-  const fetchOrders = useCallback(async () => {
-    // ⚠️ 接口不通期间走本地假数据（见 `@/mocks/orders.ts` 的 USE_MOCK_ORDERS，改 false 即恢复真实请求）
-    if (USE_MOCK_ORDERS) {
-      refreshMockOrders();
-      return;
-    }
+  /** 上拉加载下一页（`onReachBottom` 调） */
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMore) return;
 
-    setLoading(true);
+    setLoadingMore(true);
     try {
-      const params: { pageNum?: number; pageSize?: number; orderStatus?: number } = {
-        pageNum: 1,
-        pageSize: 50,
-      };
-      /**
-       * ⚠️ 接口只支持**单状态** `orderStatus`（`/v1/bizOrder/findAllBySearch`，且订单接口口径还待定）：
-       * 单状态 tab 照旧下发；多状态的「交易取消」下发不了 → 不带状态查回来、前端再补一刀过滤。
-       * 接口以后支持状态列表（`orderStatusList` 之类）时，把这里换成一次请求即可。
-       */
-      const singleStatus = currentOrderStatuses?.length === 1 ? currentOrderStatuses[0] : undefined;
-      if (singleStatus !== undefined) {
-        params.orderStatus = singleStatus;
-      }
-      const data = await orderApi.findAllBySearchOnline(params);
-      const list = Array.isArray(data) ? data : [];
-      setOrders(singleStatus === undefined ? list.filter(matchCurrentTab) : list);
+      await fetchPage(pageRef.current + 1, true);
     } catch {
-      setOrders([]);
+      // 加载失败就别再自动重试（拉到最底会反复请求）
+      setHasMore(false);
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
-  }, [currentOrderStatuses, matchCurrentTab, refreshMockOrders]);
+  }, [fetchPage, hasMore, loading, loadingMore]);
+
+  /** 首屏 / 切 tab（`refresh` 依赖当前 tab 状态，切 tab 会自动重建 → 自动重载） */
+  useEffect(() => {
+    setHasMore(true);
+    void refresh();
+  }, [refresh]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
-
-  useEffect(() => {
-    const handler = () => fetchOrders();
+    const handler = () => {
+      void refresh();
+    };
     Taro.eventCenter.on('orders:refresh', handler);
     return () => {
       Taro.eventCenter.off('orders:refresh', handler);
     };
-  }, [fetchOrders]);
+  }, [refresh]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -168,116 +200,82 @@ export function useMyOrdersNewLogic() {
     openSpecDrawerOnTabBar(0);
   };
 
-  const handleCancel = async (pkId: number) => {
+  const handleCancel = async (pkId: string | number) => {
     const res = await Taro.showModal({ title: '提示', content: '确定取消该订单吗？' });
     if (!res.confirm) return;
 
-    // mock 期间：本地假成功（待付款 → 交易取消）
-    if (USE_MOCK_ORDERS) {
-      applyMockChange(pkId, OrderStatus.CANCELED);
-      Taro.showToast({ title: '已取消', icon: 'success' });
-      return;
-    }
-
     try {
-      await orderApi.cancelOnline({ cancelReason: '用户取消', orderId: String(pkId) });
+      await orderApi.cancelOrdOrder(pkId);
       Taro.showToast({ title: '已取消', icon: 'success' });
-      fetchOrders();
+      void refresh();
     } catch {
       // 接口内部已展示错误
     }
   };
 
-  const handleRefund = async (pkId: number) => {
+  const handleRefund = async (pkId: string | number) => {
     const res = await Taro.showModal({ title: '提示', content: '确定申请退款吗？' });
     if (!res.confirm) return;
 
-    // mock 期间：本地假成功（待发货 → 退款中）
-    if (USE_MOCK_ORDERS) {
-      applyMockChange(pkId, OrderStatus.APPLY_REFUND);
-      Taro.showToast({ title: '退款申请已提交', icon: 'success' });
-      return;
-    }
-
     try {
-      await orderApi.refundOnline(pkId);
+      await orderApi.refundOrdOrder(pkId);
       Taro.showToast({ title: '退款申请已提交', icon: 'success' });
-      fetchOrders();
+      void refresh();
     } catch {
       // 接口内部已展示错误
     }
   };
 
-  const handleDelete = async (pkId: number) => {
+  const handleDelete = async (pkId: string | number) => {
     const res = await Taro.showModal({ title: '提示', content: '确定删除该订单吗？' });
     if (!res.confirm) return;
 
-    // mock 期间：本地假成功（直接从列表移除）
-    if (USE_MOCK_ORDERS) {
-      applyMockChange(pkId, 'delete');
-      Taro.showToast({ title: '已删除', icon: 'success' });
-      return;
-    }
-
     try {
-      await orderApi.deleteByIdOnline(pkId);
+      await orderApi.deleteOrdOrder(pkId);
       Taro.showToast({ title: '已删除', icon: 'success' });
-      fetchOrders();
+      void refresh();
     } catch {
       // 接口内部已展示错误
     }
   };
 
   /** 确认收货（设计图待收货卡片的按钮） */
-  const handleConfirmReceipt = async (pkId: number) => {
+  const handleConfirmReceipt = async (pkId: string | number) => {
     const res = await Taro.showModal({ title: '提示', content: '确认已收到货吗？' });
     if (!res.confirm) return;
 
-    // mock 期间：本地假成功（待收货 → 已完成）
-    if (USE_MOCK_ORDERS) {
-      applyMockChange(pkId, OrderStatus.COMPLETED);
-      Taro.showToast({ title: '已确认收货', icon: 'success' });
-      return;
-    }
-
     try {
-      await orderApi.confirmReceiptOnline(pkId);
+      await orderApi.confirmReceiptOrdOrder(pkId);
       Taro.showToast({ title: '已确认收货', icon: 'success' });
-      fetchOrders();
+      void refresh();
     } catch {
       // 接口内部已展示错误
     }
   };
 
-  const handleViewLogistics = (order: MerchantOrder) => {
+  const handleViewLogistics = (order: OrdOrder) => {
     setLogisticsOrder(order);
     Taro.navigateTo({ url: '/pages-sub/logistics-detail/index' });
   };
 
-  const getOrderImage = (order: MerchantOrder) => {
-    if (order.orderImg) return order.orderImg;
-    if (order.imgList && order.imgList.length > 0) return order.imgList[0].imgLink;
-    return '';
-  };
+  /** 卡片缩略图：新接口用 `showImg`（预览图），兜底背景素材图 */
+  const getOrderImage = (order: OrdOrder) => order.showImg || order.printImg1 || '';
 
   /**
    * 实付：默认用 payPrice，为空时回退 orderPrice。
    * ⚠️ 订单接口/字段口径**先待定**（用户 2026-10-10："接口先待定，以后会换接口还不一定是啥呢"）——换接口时以新字段为准。
    */
-  const getDisplayPrice = (order: MerchantOrder) => {
+  const getDisplayPrice = (order: OrdOrder) => {
     const pp = Number(order.payPrice);
     if (pp) return pp;
     return Number(order.orderPrice) || 0;
   };
 
-  /** 卡片左下角的价格（设计图里实付左侧那个灰字价格）；字段口径同上，待接口定 */
-  const getOriginPrice = (order: MerchantOrder) => Number(order.orderPrice) || 0;
+  /** 卡片左下角的价格（设计图里实付左侧那个灰字价格） */
+  const getOriginPrice = (order: OrdOrder) => Number(order.orderPrice) || 0;
 
   /** 支付倒计时（口径见 `utils/order-countdown.ts`，与订单详情页共用同一份实现） */
-  const getOrderCountdown = useCallback(
-    (order: MerchantOrder) => calcPayCountdown(order, now),
-    [now],
-  );
+  const getOrderCountdown = useCallback((order: OrdOrder) => calcPayCountdown(order, now), [now]);
 
   const [refundTick, setRefundTick] = useState(0);
   useEffect(() => {
@@ -287,7 +285,7 @@ export function useMyOrdersNewLogic() {
 
   /** 申请退款倒计时（靠每秒 tick 重算） */
   const getRefundCountdown = useCallback(
-    (order: MerchantOrder) => calcRefundCountdown(order, Date.now()),
+    (order: OrdOrder) => calcRefundCountdown(order, Date.now()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [refundTick],
   );
@@ -304,24 +302,16 @@ export function useMyOrdersNewLogic() {
 
     if (anyExpired) {
       hasTriggeredExpiredRefresh.current = true;
-      fetchOrders();
+      void refresh();
     }
-  }, [now, orders, getOrderCountdown, fetchOrders]);
+  }, [now, orders, getOrderCountdown, refresh]);
 
   const handlePayOrder = useCallback(
-    async (order: MerchantOrder) => {
-      // mock 期间：直接算支付成功（待付款 → 待发货），不走微信支付
-      if (USE_MOCK_ORDERS) {
-        Taro.showToast({ title: '支付成功', icon: 'success' });
-        applyMockChange(order.pkId, OrderStatus.TO_BE_SHIPPED);
-        return;
-      }
-
+    async (order: OrdOrder) => {
       Taro.showLoading({ title: '发起支付...', mask: true });
       try {
-        const payResult = order.merchantId
-          ? await orderApi.payOrder(order.pkId)
-          : await orderApi.payOrderOnline(order.pkId);
+        // 新订单都在 `ordOrder` 表 → 统一走 `/v1/ordOrder/pay/{id}`
+        const payResult = await orderApi.payOrderOnline(order.pkId);
 
         if (!payResult?.payParams) {
           throw new Error('支付信息获取失败');
@@ -337,7 +327,7 @@ export function useMyOrdersNewLogic() {
 
         Taro.hideLoading();
         Taro.showToast({ title: '支付成功', icon: 'success' });
-        fetchOrders();
+        void refresh();
       } catch (err: any) {
         Taro.hideLoading();
         if (err?.errMsg?.includes('cancel')) {
@@ -347,7 +337,7 @@ export function useMyOrdersNewLogic() {
         }
       }
     },
-    [applyMockChange, fetchOrders],
+    [refresh],
   );
 
   return {
@@ -355,6 +345,16 @@ export function useMyOrdersNewLogic() {
     activeTab,
     orders,
     loading,
+    /** 下拉刷新中（顶部「正在刷新...」条用） */
+    refreshing,
+    /** 上拉加载中 */
+    loadingMore,
+    /** 还有下一页 */
+    hasMore,
+    /** 重载第一页（下拉刷新 / 操作后） */
+    refresh,
+    /** 上拉加载下一页 */
+    loadMore,
     handleTabChange,
     handleGoMake,
     handleCancel,

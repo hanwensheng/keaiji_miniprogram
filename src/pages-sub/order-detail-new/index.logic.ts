@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Taro from '@tarojs/taro';
 import { orderApi, OrderStatus } from '@/api/modules/order';
-import type { MerchantOrder, OrderStatusValue, TraceItem } from '@/api/modules/order';
-import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
-import { getMockOrderByPkId, getMockOrderTrace, USE_MOCK_ORDERS } from '@/mocks/orders';
+import type { OrdOrder, TraceItem } from '@/api/modules/order';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
 import { STATUS_TEXT_MAP } from '@/utils/order-status';
@@ -14,7 +12,7 @@ import { STATUS_TEXT_MAP } from '@/utils/order-status';
  * - 结构：物流 + 地址卡 → 商品 + 价格明细 + 订单信息卡 → 底部按钮（按状态变）
  * - **物流信息并入本页**：老的独立页 `pages-sub/logistics-detail` 不再需要（用户 2026-10-10：
  *   "物流信息页面没有了，提到订单详情页面了"）
- * - 数据：接口不通期间按 `pkId` 从 `@/mocks/orders.ts` 取那条假订单（与列表页同一份）
+ * - 数据：`GET /v1/ordOrder/findById/{pkId}`（2026-11-04 接，mock 已下线）
  */
 
 /** 只有这两种状态才展示物流卡（都已发货） */
@@ -41,20 +39,16 @@ export function useOrderDetailNewLogic() {
     }
   }, []);
 
-  const [order, setOrder] = useState<MerchantOrder | null>(null);
+  const [order, setOrder] = useState<OrdOrder | null>(null);
   const [traceList, setTraceList] = useState<TraceItem[]>([]);
   /** 物流卡的「展开更多物流明细」（默认只显示前 2 条） */
   const [traceExpanded, setTraceExpanded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  /** 拉订单详情（mock 期间按 pkId 从同一份假数据里取） */
+  /** 拉订单详情（`GET /v1/ordOrder/findById/{pkId}`） */
   const fetchOrder = useCallback(() => {
-    if (USE_MOCK_ORDERS) {
-      setOrder(getMockOrderByPkId(pkId));
-      return;
-    }
     orderApi
-      .findById(pkId)
+      .findByIdOnline(pkId)
       .then(setOrder)
       .catch(() => {});
   }, [pkId]);
@@ -69,10 +63,6 @@ export function useOrderDetailNewLogic() {
   /** 物流轨迹（只有已发货的两种状态需要） */
   useEffect(() => {
     if (!order || !hasLogistics) return;
-    if (USE_MOCK_ORDERS) {
-      setTraceList(getMockOrderTrace());
-      return;
-    }
     if (!order.trackingNumber) return;
     orderApi
       .getOrderTrace(order.trackingNumber)
@@ -97,11 +87,15 @@ export function useOrderDetailNewLogic() {
     [order, now],
   );
 
-  /** 价格口径：总价 = orderPrice、实付 = payPrice（为空回退 orderPrice）、优惠 = 总价 + 运费 − 实付 */
+  /**
+   * 价格口径：总价 = orderPrice、实付 = payPrice（为空回退 orderPrice）、优惠 = 总价 + 运费 − 实付
+   *
+   * ⚠️ 运费：新接口（`ordOrder`）**没有运费字段**（目前全站包邮）→ 固定 0。
+   */
   const priceInfo = useMemo(() => {
     if (!order) return null;
     const totalPrice = Number(order.orderPrice) || 0;
-    const freight = Number(order.deliveryPrice) || 0;
+    const freight = 0;
     const payPrice = Number(order.payPrice) || totalPrice;
     const discount = Math.max(0, Number((totalPrice + freight - payPrice).toFixed(2)));
     return { totalPrice, freight, payPrice, discount };
@@ -110,18 +104,15 @@ export function useOrderDetailNewLogic() {
   const specParts = useMemo(() => (order ? getOrderSpecParts(order) : []), [order]);
 
   /**
-   * ⚠️ **接口待定**：收货地址是否"默认"（设计图里姓名后面那个「默认」标签）。
-   * 现在由 mock 给 `addressIsDefault`（`@/mocks/orders.ts`）；真实接口给别的字段名时只改这里。
+   * 收货地址是否"默认"（设计图里姓名后面那个「默认」标签）
+   *
+   * ⚠️ 新接口（`ordOrder`）**没有这个字段**，订单里只是地址快照 → 只有后端明确给了 `true` 才显示。
+   * （老写法是 `!== false`，字段不存在时会被判成"是默认"，导致每条订单都顶着「默认」标签。）
    */
   const isDefaultAddress = useMemo(
-    () => (order as MerchantOrder & { addressIsDefault?: boolean })?.addressIsDefault !== false,
+    () => (order as (OrdOrder & { addressIsDefault?: boolean }) | null)?.addressIsDefault === true,
     [order],
   );
-
-  /** mock 期间：本地改状态（接口通了这段分支不走） */
-  const patchStatus = useCallback((next: OrderStatusValue) => {
-    setOrder((prev) => (prev ? { ...prev, orderStatus: next } : prev));
-  }, []);
 
   const handleCopy = useCallback((text: string, tip: string) => {
     if (!text) return;
@@ -131,41 +122,31 @@ export function useOrderDetailNewLogic() {
     });
   }, []);
 
-  /** 取消订单 → 交易取消 */
+  /** 取消订单 → 已取消 */
   const handleCancel = useCallback(async () => {
     if (!order) return;
     const res = await Taro.showModal({ title: '提示', content: '确定取消该订单吗？' });
     if (!res.confirm) return;
 
-    if (USE_MOCK_ORDERS) {
-      patchStatus(OrderStatus.CANCELED);
-      Taro.showToast({ title: '已取消', icon: 'success' });
-      return;
-    }
     try {
-      await orderApi.cancelOnline({ cancelReason: '用户取消', orderId: String(order.pkId) });
+      await orderApi.cancelOrdOrder(order.pkId);
       Taro.showToast({ title: '已取消', icon: 'success' });
+      // 通知列表刷新（否则返回列表还是旧状态）
+      Taro.eventCenter.trigger('orders:refresh');
       fetchOrder();
     } catch {
       // 接口内部已展示错误
     }
-  }, [order, patchStatus, fetchOrder]);
+  }, [order, fetchOrder]);
 
-  /** 去支付 → 待发货（mock 期间不走微信支付） */
+  /** 去支付（`POST /v1/ordOrder/pay/{id}` → `requestPayment`），成功后重拉详情 */
   const handlePay = useCallback(async () => {
     if (!order) return;
 
-    if (USE_MOCK_ORDERS) {
-      Taro.showToast({ title: '支付成功', icon: 'success' });
-      patchStatus(OrderStatus.TO_BE_SHIPPED);
-      return;
-    }
-
     Taro.showLoading({ title: '发起支付...', mask: true });
     try {
-      const payResult = order.merchantId
-        ? await orderApi.payOrder(order.pkId)
-        : await orderApi.payOrderOnline(order.pkId);
+      // 新订单统一走 `/v1/ordOrder/pay/{id}`
+      const payResult = await orderApi.payOrderOnline(order.pkId);
 
       if (!payResult?.payParams) {
         throw new Error('支付信息获取失败');
@@ -181,6 +162,7 @@ export function useOrderDetailNewLogic() {
 
       Taro.hideLoading();
       Taro.showToast({ title: '支付成功', icon: 'success' });
+      Taro.eventCenter.trigger('orders:refresh');
       fetchOrder();
     } catch (err: any) {
       Taro.hideLoading();
@@ -190,7 +172,7 @@ export function useOrderDetailNewLogic() {
         Taro.showToast({ title: err?.message || '支付失败', icon: 'none', duration: 1000 });
       }
     }
-  }, [order, patchStatus, fetchOrder]);
+  }, [order, fetchOrder]);
 
   /** 申请退款 → 退款中 */
   const handleRefund = useCallback(async () => {
@@ -198,19 +180,15 @@ export function useOrderDetailNewLogic() {
     const res = await Taro.showModal({ title: '提示', content: '确定申请退款吗？' });
     if (!res.confirm) return;
 
-    if (USE_MOCK_ORDERS) {
-      patchStatus(OrderStatus.APPLY_REFUND);
-      Taro.showToast({ title: '退款申请已提交', icon: 'success' });
-      return;
-    }
     try {
-      await orderApi.refundOnline(order.pkId);
+      await orderApi.refundOrdOrder(order.pkId);
       Taro.showToast({ title: '退款申请已提交', icon: 'success' });
+      Taro.eventCenter.trigger('orders:refresh');
       fetchOrder();
     } catch {
       // 接口内部已展示错误
     }
-  }, [order, patchStatus, fetchOrder]);
+  }, [order, fetchOrder]);
 
   /** 确认收货 → 已完成 */
   const handleConfirmReceipt = useCallback(async () => {
@@ -218,19 +196,15 @@ export function useOrderDetailNewLogic() {
     const res = await Taro.showModal({ title: '提示', content: '确认已收到货吗？' });
     if (!res.confirm) return;
 
-    if (USE_MOCK_ORDERS) {
-      patchStatus(OrderStatus.COMPLETED);
-      Taro.showToast({ title: '已确认收货', icon: 'success' });
-      return;
-    }
     try {
-      await orderApi.confirmReceiptOnline(order.pkId);
+      await orderApi.confirmReceiptOrdOrder(order.pkId);
       Taro.showToast({ title: '已确认收货', icon: 'success' });
+      Taro.eventCenter.trigger('orders:refresh');
       fetchOrder();
     } catch {
       // 接口内部已展示错误
     }
-  }, [order, patchStatus, fetchOrder]);
+  }, [order, fetchOrder]);
 
   /** 删除订单 → 返回列表 */
   const handleDelete = useCallback(async () => {
@@ -238,21 +212,15 @@ export function useOrderDetailNewLogic() {
     const res = await Taro.showModal({ title: '提示', content: '确定删除该订单吗？' });
     if (!res.confirm) return;
 
-    if (!USE_MOCK_ORDERS) {
-      try {
-        await orderApi.deleteByIdOnline(order.pkId);
-      } catch {
-        return; // 接口内部已展示错误
-      }
+    try {
+      await orderApi.deleteOrdOrder(order.pkId);
+    } catch {
+      return; // 接口内部已展示错误
     }
     Taro.showToast({ title: '已删除', icon: 'success' });
+    Taro.eventCenter.trigger('orders:refresh');
     setTimeout(() => Taro.navigateBack().catch(() => {}), 600);
   }, [order]);
-
-  /** 「再买一单 / 重新下单」= 回首页开规格抽屉（与列表页「去制作」同一条路） */
-  const handleBuyAgain = useCallback(() => {
-    openSpecDrawerOnTabBar(0);
-  }, []);
 
   /** 修改收货地址（沿用老流程：跳地址页选完回来刷新） */
   const handleEditAddress = useCallback(() => {
@@ -283,7 +251,6 @@ export function useOrderDetailNewLogic() {
     handleRefund,
     handleConfirmReceipt,
     handleDelete,
-    handleBuyAgain,
     handleEditAddress,
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
@@ -8,9 +8,9 @@ import IconEmpty from '@/assets/svgs/icon_order_default.svg';
 // 用户 2026-10-10：「查看物流」入口先注释隐藏，箭头图标一并用不上（恢复时放开）
 // import IconRight from '@/assets/svgs/icon_right2.svg';
 import { OrderStatus } from '@/api/modules/order';
-import type { MerchantOrder } from '@/api/modules/order';
-import { formatDeliveryPromise } from '@/utils/format';
-import { HIGHLIGHT_STATUSES, STATUS_TEXT_MAP, TABS, useMyOrdersNewLogic } from './index.logic';
+import type { OrdOrder } from '@/api/modules/order';
+import { formatShipTime } from '@/utils/format';
+import { HIGHLIGHT_STATUSES, TABS, getStatusText, useMyOrdersNewLogic } from './index.logic';
 import './index.scss';
 
 /**
@@ -25,6 +25,11 @@ export default function MyOrdersNew() {
     activeTab,
     orders,
     loading,
+    refreshing,
+    loadingMore,
+    hasMore,
+    refresh,
+    loadMore,
     handleTabChange,
     handleGoMake,
     handleCancel,
@@ -41,22 +46,6 @@ export default function MyOrdersNew() {
     getOrderCountdown,
     getRefundCountdown,
   } = useMyOrdersNewLogic();
-
-  /** 横向 tab 栏要滚到的元素 id（让选中的 tab 可见；空串 = 不动） */
-  const [scrollIntoViewId, setScrollIntoViewId] = useState('');
-
-  useEffect(() => {
-    /**
-     * 让选中的 tab 滚进可视区（从「我的」页点「已完成 / 取消」进来的那两种最需要，
-     * 不然落在第 5、6 个 tab 上却看不见选中态 —— 用户 2026-10-12）。
-     *
-     * ⚠️ 不能首次渲染就带值：那一刻 ScrollView 还没量到子元素，小程序会忽略这次滚动；
-     * 所以先清空、下一拍再赋值（值变化 → 必定滚一次）。
-     */
-    setScrollIntoViewId('');
-    const timer = setTimeout(() => setScrollIntoViewId(`mo-tab-${activeTab}`), 50);
-    return () => clearTimeout(timer);
-  }, [activeTab]);
 
   /** 计算导航栏高度，用于 tab 固定定位 */
   const navBarHeight = useMemo(() => {
@@ -79,12 +68,25 @@ export default function MyOrdersNew() {
     return statusBarH + menuButtonInfo.height + gap * 2;
   }, []);
 
-  const handleGoOrderDetail = (order: MerchantOrder) => {
+  /**
+   * 列表滚动容器的**显式高度**
+   *
+   * ⚠️ 小程序的 `ScrollView` 不能只靠 `flex: 1`（Taro 编译后的内部结构下常常算不出高度）——
+   * 高度没撑开时容器自己不滚，表现为：上拉到底事件永不触发（加载更多失效）、
+   * 列表中间下滑也被判成"下拉刷新"、刷新后卡住滚不回去（2026-11-04 真机踩到）。
+   * 所以按 `windowHeight - 导航栏高度` 显式下发。
+   */
+  const scrollHeight = useMemo(() => {
+    const { windowHeight } = Taro.getWindowInfo();
+    return Math.max(0, windowHeight - navBarHeight);
+  }, [navBarHeight]);
+
+  const handleGoOrderDetail = (order: OrdOrder) => {
     Taro.navigateTo({ url: `/pages-sub/order-detail-new/index?pkId=${order.pkId}` });
   };
 
   /** 渲染操作按钮（设计图口径） */
-  const renderOrderActions = (order: MerchantOrder) => {
+  const renderOrderActions = (order: OrdOrder) => {
     const status = Number(order.orderStatus);
 
     if (status === OrderStatus.NOT_PAY) {
@@ -149,35 +151,30 @@ export default function MyOrdersNew() {
       );
     }
 
+    /**
+     * 已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 → **只剩「删除订单」**
+     *
+     * ⚠️ 用户 2026-11-04：「再买一单」「重新下单」两个按钮及功能**都删掉**
+     * （它们原来只是回首页开一个空白规格抽屉，带不回这单的设计，容易误导）。
+     * 与订单详情页底部按钮口径一致。
+     */
     if (
       status === OrderStatus.COMPLETED ||
       status === OrderStatus.CANCELED ||
       status === OrderStatus.REFUNDED ||
-      status === OrderStatus.CLOSED
+      status === OrderStatus.CLOSED ||
+      status === OrderStatus.APPLY_REFUND
     ) {
-      // 下单按钮的文案分两种（用户 2026-10-10：没有「再次下单」这个说法）
-      const buyAgainText = status === OrderStatus.COMPLETED ? '再买一单' : '重新下单';
       return (
-        <>
-          <View
-            className='mo-btn mo-btn--plain'
-            onClick={(e) => {
-              e.stopPropagation();
-              handleDelete(order.pkId);
-            }}
-          >
-            <Text className='mo-btn-text'>删除订单</Text>
-          </View>
-          <View
-            className='mo-btn mo-btn--dark'
-            onClick={(e) => {
-              e.stopPropagation();
-              handleGoMake();
-            }}
-          >
-            <Text className='mo-btn-text mo-btn-text--light'>{buyAgainText}</Text>
-          </View>
-        </>
+        <View
+          className='mo-btn mo-btn--plain'
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDelete(order.pkId);
+          }}
+        >
+          <Text className='mo-btn-text'>删除订单</Text>
+        </View>
       );
     }
 
@@ -194,18 +191,10 @@ export default function MyOrdersNew() {
     >
       <View className='mo-page'>
         {/*
-          tab 栏：6 个放不下一屏 → 横向滚动（默认第 5 个只露一半，提示右边还有）
-          `scrollIntoView` 让**选中的 tab 自动滚到看得见的位置**：从「我的」页点「已完成 / 取消」
-          进到第 5、6 个 tab 时不会"进去了但看不见选中的是哪个"（用户 2026-10-12）。
-          ⚠️ 靠的是"值变化才重新下发"，所以别再给它加额外的 setState 循环。
+          tab 栏：**5 个等分一屏**（用户 2026-11-04 去掉「交易取消」）
+          —— 原来 6 个放不下才做横向滚动 + `scrollIntoView` 自动定位，现在都不需要了。
         */}
-        <ScrollView
-          className='mo-tabs'
-          scrollX
-          scrollWithAnimation
-          scrollIntoView={scrollIntoViewId}
-          style={{ top: `${navBarHeight}px` }}
-        >
+        <ScrollView className='mo-tabs' scrollX style={{ top: `${navBarHeight}px` }}>
           <View className='mo-tabs-inner'>
             {TABS.map((tab) => (
               <View
@@ -221,98 +210,126 @@ export default function MyOrdersNew() {
           </View>
         </ScrollView>
 
-        {/* 订单列表 */}
-        <View className='mo-list'>
-          {loading ? (
-            <View className='mo-empty'>
-              <Text className='mo-empty-text'>加载中...</Text>
-            </View>
-          ) : orders.length === 0 ? (
-            <View className='mo-empty'>
-              <Image className='mo-empty-icon' src={IconEmpty} />
-              <Text className='mo-empty-text'>暂无订单</Text>
-              <View className='mo-empty-btn' onClick={handleGoMake}>
-                <Text className='mo-empty-btn-text'>去制作</Text>
+        {/*
+          列表滚动容器（**页面级不再滚动**）
+          ⚠️ 用户 2026-11-04 真机反馈：页面级 `enablePullDownRefresh` 的下拉三个点固定在
+          **最顶部（状态栏位置）**，被自定义导航栏压住、下面只露一条缝 → 改成 `ScrollView`
+          自带的下拉刷新（`refresher-*`），指示器就出现在**这个容器顶部**（tab 栏下方），
+          位置正确、也还是原生样式，不用自绘。
+          ⚠️ `refresherTriggered` 受控：`refreshing` 为 true 时保持展开，刷新完置 false 自动收起。
+          ⚠️ 上拉加载也从页面 `onReachBottom` 换成 `onScrollToLower`（滚动容器变了）。
+        */}
+        <ScrollView
+          className='mo-scroll'
+          scrollY
+          refresherEnabled
+          refresherBackground='#f2f2f2'
+          refresherTriggered={refreshing}
+          style={{ height: `${scrollHeight}px` }}
+          onRefresherRefresh={() => {
+            void refresh('pull');
+          }}
+          onScrollToLower={() => {
+            void loadMore();
+          }}
+          lowerThreshold={100}
+        >
+          {/* 订单列表 */}
+          <View className='mo-list'>
+            {loading ? (
+              <View className='mo-empty'>
+                <View className='mo-spinner mo-spinner--lg' />
+                <Text className='mo-empty-text'>加载中...</Text>
               </View>
-            </View>
-          ) : (
-            orders.map((order) => {
-              const status = Number(order.orderStatus);
-              const statusText = STATUS_TEXT_MAP[status] || '未知';
-              const isHighlight = HIGHLIGHT_STATUSES.has(status);
-              const specParts = getSpecParts(order);
-              const originPrice = getOriginPrice(order);
-              const actions = renderOrderActions(order);
+            ) : orders.length === 0 ? (
+              <View className='mo-empty'>
+                <Image className='mo-empty-icon' src={IconEmpty} />
+                <Text className='mo-empty-text'>暂无订单</Text>
+                <View className='mo-empty-btn' onClick={handleGoMake}>
+                  <Text className='mo-empty-btn-text'>去制作</Text>
+                </View>
+              </View>
+            ) : (
+              orders.map((order) => {
+                const status = Number(order.orderStatus);
+                // 走 `getStatusText`（未知状态兜底 `-`）：后端状态枚举还没定稿，别直接读映射
+                const statusText = getStatusText(status);
+                const isHighlight = HIGHLIGHT_STATUSES.has(status);
+                const specParts = getSpecParts(order);
+                const originPrice = getOriginPrice(order);
+                const actions = renderOrderActions(order);
 
-              return (
-                <View
-                  key={order.pkId}
-                  className='mo-card'
-                  onClick={() => handleGoOrderDetail(order)}
-                >
-                  <View className='mo-card-main'>
-                    {/* 商品图：80×80 灰底外框（#E8EAEB）+ 完整展示（contain），口径同确认订单页的缩略图 */}
-                    <View className='mo-card-thumb'>
-                      <Image
-                        className='mo-card-thumb-img'
-                        src={getOrderImage(order)}
-                        mode='aspectFit'
-                      />
-                    </View>
-                    <View className='mo-card-info'>
-                      <View className='mo-card-title-row'>
-                        <Text className='mo-card-title'>{order.orderTitle || ''}</Text>
-                        <Text
-                          className={`mo-card-status ${isHighlight ? 'mo-card-status--highlight' : ''}`}
-                        >
-                          {statusText}
-                        </Text>
+                return (
+                  <View
+                    key={order.pkId}
+                    className='mo-card'
+                    onClick={() => handleGoOrderDetail(order)}
+                  >
+                    <View className='mo-card-main'>
+                      {/* 商品图：80×80 灰底外框（#E8EAEB）+ 完整展示（contain），口径同确认订单页的缩略图 */}
+                      <View className='mo-card-thumb'>
+                        <Image
+                          className='mo-card-thumb-img'
+                          src={getOrderImage(order)}
+                          mode='aspectFit'
+                        />
                       </View>
-                      {/* 规格行 = 工艺 + 磁吸两段，中间 10px 间距 */}
-                      {specParts.length > 0 && (
-                        <View className='mo-card-spec-row'>
-                          {specParts.map((part) => (
-                            <Text key={part} className='mo-card-spec'>
-                              {part}
-                            </Text>
-                          ))}
-                        </View>
-                      )}
-                      <View className='mo-card-price-row'>
-                        <Text className='mo-card-origin'>
-                          {originPrice > 0 ? `¥${originPrice.toFixed(2)}` : ''}
-                        </Text>
-                        <View className='mo-card-pay'>
-                          <Text className='mo-card-pay-label'>实付</Text>
-                          <Text className='mo-card-pay-value'>
-                            {/* 人民币符号单独一档样式（12px / 600），同确认订单页与 OrderTotalBar 的口径 */}
-                            <Text className='mo-card-pay-symbol'>¥</Text>
-                            {getDisplayPrice(order).toFixed(2)}
+                      <View className='mo-card-info'>
+                        <View className='mo-card-title-row'>
+                          {/* 标题 = 机型名（新接口没有 `orderTitle`） */}
+                          <Text className='mo-card-title'>{order.modelName || ''}</Text>
+                          <Text
+                            className={`mo-card-status ${isHighlight ? 'mo-card-status--highlight' : ''}`}
+                          >
+                            {statusText}
                           </Text>
                         </View>
+                        {/* 规格行 = 工艺 + 磁吸两段，中间 10px 间距 */}
+                        {specParts.length > 0 && (
+                          <View className='mo-card-spec-row'>
+                            {specParts.map((part) => (
+                              <Text key={part} className='mo-card-spec'>
+                                {part}
+                              </Text>
+                            ))}
+                          </View>
+                        )}
+                        <View className='mo-card-price-row'>
+                          <Text className='mo-card-origin'>
+                            {originPrice > 0 ? `¥${originPrice.toFixed(2)}` : ''}
+                          </Text>
+                          <View className='mo-card-pay'>
+                            <Text className='mo-card-pay-label'>实付</Text>
+                            <Text className='mo-card-pay-value'>
+                              {/* 人民币符号单独一档样式（12px / 600），同确认订单页与 OrderTotalBar 的口径 */}
+                              <Text className='mo-card-pay-symbol'>¥</Text>
+                              {getDisplayPrice(order).toFixed(2)}
+                            </Text>
+                          </View>
+                        </View>
                       </View>
                     </View>
-                  </View>
 
-                  {/* 物流信息 */}
-                  {status === OrderStatus.TO_BE_SHIPPED && (
-                    <View className='mo-shipping'>
-                      <Image className='mo-shipping-icon' src={IconCar} />
-                      <Text className='mo-shipping-label'>发货信息</Text>
-                      {/* 用户 2026-10-10：文案固定「预计2个工作日内发货」（原来拼 order.deliveryTime） */}
-                      <Text className='mo-shipping-text'>预计2个工作日内发货</Text>
-                    </View>
-                  )}
-                  {/* 与 fridgemagnet 的我的订单一致：接口没给预计送达时间时，整行（含「运输中」）都不显示 */}
-                  {status === OrderStatus.TO_BE_RECEIVED && order.deliveryPromiseTime && (
-                    <View className='mo-shipping'>
-                      <Image className='mo-shipping-icon' src={IconCar} />
-                      <Text className='mo-shipping-label'>运输中</Text>
-                      <Text className='mo-shipping-text'>
-                        {formatDeliveryPromise(order.deliveryPromiseTime)}
-                      </Text>
-                      {/* 用户 2026-10-10：「查看物流」入口 + 箭头图标先注释隐藏（要恢复就把这段放开） */}
-                      {/* <View
+                    {/* 物流信息 */}
+                    {status === OrderStatus.TO_BE_SHIPPED && (
+                      <View className='mo-shipping'>
+                        <Image className='mo-shipping-icon' src={IconCar} />
+                        <Text className='mo-shipping-label'>发货信息</Text>
+                        {/* 用户 2026-10-10：文案固定「预计2个工作日内发货」（原来拼 order.deliveryTime） */}
+                        <Text className='mo-shipping-text'>预计2个工作日内发货</Text>
+                      </View>
+                    )}
+                    {/* 待收货：**「发货信息」+ 发货时间**（用户 2026-11-04：不再用「运输中」和预计送达字段，
+                      后端 `deliveryTime` 是 `yyyy-MM-dd HH:mm:ss`，只展示到分钟；没给时间就退化成「已发货」） */}
+                    {status === OrderStatus.TO_BE_RECEIVED && (
+                      <View className='mo-shipping'>
+                        <Image className='mo-shipping-icon' src={IconCar} />
+                        <Text className='mo-shipping-label'>发货信息</Text>
+                        <Text className='mo-shipping-text'>
+                          {formatShipTime(order.deliveryTime) || '已发货'}
+                        </Text>
+                        {/* 用户 2026-10-10：「查看物流」入口 + 箭头图标先注释隐藏（要恢复就把这段放开） */}
+                        {/* <View
                         className='mo-shipping-link'
                         onClick={(e) => {
                           e.stopPropagation();
@@ -322,17 +339,32 @@ export default function MyOrdersNew() {
                         <Text className='mo-shipping-link-text'>查看物流</Text>
                         <Image className='mo-shipping-link-icon' src={IconRight} />
                       </View> */}
-                    </View>
-                  )}
+                      </View>
+                    )}
 
-                  {/* 操作按钮 */}
-                  {actions && <View className='mo-card-actions'>{actions}</View>}
-                </View>
-              );
-            })
-          )}
-          <View className='mo-safe-bottom' />
-        </View>
+                    {/* 操作按钮 */}
+                    {actions && <View className='mo-card-actions'>{actions}</View>}
+                  </View>
+                );
+              })
+            )}
+            {/* 列表底部：加载中（带转圈）/ 没有更多（有订单时才显示，空态不需要） */}
+            {orders.length > 0 && (
+              <View className='mo-more'>
+                {loadingMore ? (
+                  <>
+                    <View className='mo-spinner' />
+                    <Text className='mo-more-text'>加载中...</Text>
+                  </>
+                ) : (
+                  <Text className='mo-more-text'>{hasMore ? '' : '没有更多了'}</Text>
+                )}
+              </View>
+            )}
+
+            <View className='mo-safe-bottom' />
+          </View>
+        </ScrollView>
       </View>
     </BasePage>
   );

@@ -16,24 +16,27 @@
   white-space: nowrap;
 }
 
-/* 滚动内容：**左右 12px 内边距给内容自己**（给容器的话滚起来两侧会缺一块） */
+/* tab 行：**左右 12px 内边距给内容自己**，宽度撑满一屏 */
 .mo-tabs-inner {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  box-sizing: border-box;
+  width: 100%;
   height: 100%;
   padding: 0 12px;
 }
 
 /**
- * ⚠️ tab **定宽 80**（用户 2026-10-12："tab 是可以横向滚动的，第五个 tab 展示一半代表可以滚动"）
+ * Tab：**5 个等分一屏**（用户 2026-11-04 去掉「交易取消」）
  *
- * 6 个 × 80 = 480 > 屏宽；按 375 的屏算：`12(左) + 4×80 + 40(半个)` = 372 ≈ 375
- * —— 正好第 5 个只露一半、第 6 个完全在屏幕外。**别再改回 `flex: 1`**（那样会挤成 6 等分、也滚不动）。
+ * ⚠️ 原来是定宽 80 + 横向滚动（6 个放不下、第 5 个露一半提示可滚）。
+ * 现在只有 5 个，滚动的意义（提示还有更多）不存在了，改回 `flex: 1` 等分。
+ * `min-width: 0` 是 flex 子项放得下文字的前提（默认 min-width: auto 会被内容撑开）。
  */
 .mo-tab {
   position: relative;
-  width: 80px;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
   height: 100%;
   display: flex;
   align-items: center;
@@ -63,7 +66,22 @@
 }
 
 /* 订单列表 */
+/**
+ * 列表滚动容器（页面级不滚动，用户 2026-11-04）
+ *
+ * ⚠️ 用 `ScrollView scrollY` 承载列表，是为了让**下拉刷新指示器出现在 tab 栏下方**：
+ * 页面级 `enablePullDownRefresh` 的指示器固定在状态栏位置，会被自定义导航栏压住。
+ *
+ * ⚠️ **高度不要靠 `flex: 1`**：Taro 编译后的 ScrollView 内部结构里，flex 常常算不出高度 →
+ * 容器自己不滚（表现为「上拉加载永远不触发」「列表中间下滑也被判成下拉刷新」）。
+ * 高度由页面按 `windowHeight - navBarHeight` 显式下发（`style={{ height }}`）。
+ */
+.mo-scroll {
+  width: 100%;
+}
+
 .mo-list {
+  /* 让开 fixed 的 tab 栏（52）+ 8 呼吸位 */
   margin-top: 60px;
   padding: 0 16px;
 }
@@ -347,6 +365,48 @@
   font-weight: 700;
 }
 
+/* 列表底部：加载更多 / 到底提示（用户 2026-11-04 加分页） */
+.mo-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+}
+
+.mo-more-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+/* 小转圈（上拉加载 / 首屏 loading 用；同文字弹层的写法：淡环 + 深色顶边）
+   注：下拉刷新的指示器用 `ScrollView` 自带的原生样式（`refresher-*`），不在这里画。 */
+.mo-spinner {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(0, 0, 0, 0.15);
+  border-top-color: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  animation: mo-spin 0.8s linear infinite;
+}
+
+@keyframes mo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 首屏 loading 用的稍大一号转圈（16px） */
+.mo-spinner--lg {
+  width: 16px;
+  height: 16px;
+  margin-bottom: 8px;
+  border-width: 2px;
+}
+
+/* 列表底部留白：加上 iPhone 的 home indicator 安全区，否则最后一张卡片会被压一点
+   （`env()` 小程序支持，基础库 2.7.0+；安卓上是 0，不影响） */
 .mo-safe-bottom {
-  height: 20px;
+  height: calc(20px + env(safe-area-inset-bottom));
 }

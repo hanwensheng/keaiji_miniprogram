@@ -10,7 +10,7 @@ import PayIcon from '@/assets/svgs/icon_daizhif.svg';
 import ShipIcon from '@/assets/svgs/icon_daifah.svg';
 import ReceiveIcon from '@/assets/svgs/icon_daishouh.svg';
 import DoneIcon from '@/assets/svgs/icon_yiwancheng.svg';
-import CancelIcon from '@/assets/svgs/icon_quxiao.svg';
+// 「取消」入口 2026-11-04 随订单页「交易取消」tab 一起下线，`icon_quxiao.svg` 暂时不引用
 import { useMineLogic } from './index.logic';
 import './index.scss';
 
@@ -25,13 +25,17 @@ import './index.scss';
  * 功能行高 60、图标圆 36（浅黄底 + 20px 图标）。
  */
 
-/** 订单状态入口：`key` 就是订单列表页的 tab key（点进去直接选中该 tab） */
+/**
+ * 订单状态入口：`key` 就是订单列表页的 tab key（点进去直接选中该 tab）
+ *
+ * ⚠️ **4 个**（用户 2026-11-04）：订单列表页去掉了「交易取消」tab，这格的「取消」入口
+ * 也就没有对应 tab 了（点进去只会落到「全部」），一并删掉。布局是 `flex: 1` 等分，自动变 4 格。
+ */
 const ORDER_ENTRIES = [
   { key: 'pending_payment', label: '待支付', icon: PayIcon },
   { key: 'pending_shipment', label: '待发货', icon: ShipIcon },
   { key: 'pending_receipt', label: '待收货', icon: ReceiveIcon },
   { key: 'completed', label: '已完成', icon: DoneIcon },
-  { key: 'canceled', label: '取消', icon: CancelIcon },
 ];
 
 /** 功能卡片两行 */

@@ -197,6 +197,115 @@ export interface MerchantOrder {
   userPhone: string;
 }
 
+/**
+ * 线上订单（`/v1/ordOrder/*`，2026-11-04 用户给的字段）
+ *
+ * 状态值见 `OrderStatus`：0 待付款 / 1 已完成 / 2 已退款 / 3 待发货 / 4 待收货 /
+ * 5 已取消 / 6 退款中 / 7 交易关闭 / 8 待制作。
+ *
+ * ⚠️ 与老 `MerchantOrder`（`/v1/bizOrder/*`）**不是同一套字段**：新接口没有 `orderImg` / `imgList` /
+ * `deliveryPrice` / `orderTitle`，缩略图用 `showImg`、标题用 `modelName`、规格用 `printEffectName` + `isRing`。
+ */
+export interface OrdOrder {
+  pkId: string | number;
+  orderNo?: string;
+  orderStatus: number | string;
+  payStatus?: number;
+  /** 价格（前端只展示；下单时不传，后端自己匹配） */
+  orderPrice?: number;
+  payPrice?: number;
+  designPrice?: number;
+  printEffectPrice?: number;
+  phoneCasePrice?: number;
+  ringPrice?: number;
+  couponPrice?: number;
+  payCurrency?: string;
+  /** 品牌 / 机型 */
+  brandId?: string | number;
+  brandName?: string;
+  modelId?: string | number;
+  modelName?: string;
+  /** 材质 / 工艺 */
+  phoneCaseId?: string | number;
+  phoneCaseName?: string;
+  printEffectId?: string | number;
+  printEffectName?: string;
+  /** 是否选磁环（后端示例里这个字段的类型标注比较随意，数字 / 字符串都容） */
+  isRing?: number | string;
+  /** 三张图 */
+  printImg1?: string;
+  printImg2?: string;
+  showImg?: string;
+  showModel?: string;
+  /** 收货信息 */
+  address?: string;
+  recipient?: string;
+  recipientPhone?: string;
+  /** 后端返回的是字符串（如 `"0"`），数字也容 */
+  addressUpdateNum?: number | string;
+  /** 物流 */
+  courier?: string;
+  trackingNumber?: string;
+  deliveryTime?: string;
+  /** 时间 */
+  gmtCreate?: string;
+  gmtModified?: string;
+  payTime?: string;
+  cancelTime?: string;
+  closeTime?: string;
+  finishTime?: string;
+  refundTime?: string;
+  /** 商户 / 业务员 */
+  merchantId?: string | number;
+  merchantName?: string;
+  salesId?: string | number;
+  salesName?: string;
+  subMchId?: string;
+  /** 用户（保存时不用传，查询会返回） */
+  userId?: string | number;
+  userName?: string;
+  userImg?: string;
+  userEmail?: string;
+  /** 其它 */
+  orderSource?: number | string;
+  isDelete?: number;
+  isReview?: number;
+}
+
+/** 分页接口可能返回的对象形态（字段名未定，`pickOrderPage` 兼容几种） */
+export interface OrdOrderPage {
+  list?: OrdOrder[];
+  records?: OrdOrder[];
+  rows?: OrdOrder[];
+  data?: OrdOrder[];
+  total?: number;
+  totalCount?: number;
+}
+
+/**
+ * 分页返回 → 列表 + 总数
+ *
+ * ⚠️ 后端结构未定稿（示例里 `data` 直接是数组，但接口叫 `findPageBySearch`，也可能带 `total`）→
+ * 三种形态都认：① `data` 是数组；② `{ list / records / rows, total }`；③ `{ data: [...], total }`。
+ * `total` 拿不到时返回 `null`，调用方按「本页满 pageSize = 还有更多」兜底。
+ */
+export function pickOrderPage(result: OrdOrder[] | OrdOrderPage | null | undefined): {
+  list: OrdOrder[];
+  total: number | null;
+} {
+  if (!result) return { list: [], total: null };
+  if (Array.isArray(result)) return { list: result, total: null };
+
+  const source = result as OrdOrderPage;
+  const list = source.list ?? source.records ?? source.rows ?? source.data ?? [];
+  const totalRaw = Number(source.total ?? source.totalCount ?? NaN);
+
+  return {
+    list: Array.isArray(list) ? list : [],
+    total: Number.isFinite(totalRaw) ? totalRaw : null,
+  };
+}
+
 /** 物流轨迹项 */
 export interface TraceItem {
   category: number;
@@ -427,6 +536,33 @@ export const orderApi = {
     });
   },
 
+  /**
+   * **分页查询线上订单**（`POST /v1/ordOrder/findPageBySearch`，2026-11-04）
+   *
+   * `orderStatus` **不传 = 全部**（每个 tab 都是单状态，直接下发即可）。
+   * ⚠️ `pageNum` 从 0 还是 1 起后端没明确（示例给的是 0），调用方用 `ORDER_PAGE_START` 统一控制。
+   * 返回结构用 `pickOrderPage` 解析（数组 / `{ list, total }` 都认）。
+   */
+  findPageBySearchOnline(data: { orderStatus?: number; pageNum: number; pageSize: number }) {
+    return request<OrdOrder[] | OrdOrderPage | null>({
+      url: '/v1/ordOrder/findPageBySearch',
+      method: 'POST',
+      data,
+    });
+  },
+
+  /**
+   * **订单详情**（`GET /v1/ordOrder/findById/{id}`，2026-11-04；与 app 同一个接口）
+   *
+   * ⚠️ 老页用的是 `/v1/bizOrder/findById`，新订单（`ordOrder` 表）在老接口里查不到。
+   */
+  findByIdOnline(pkId: string | number) {
+    return request<OrdOrder | null>({
+      url: `/v1/ordOrder/findById/${pkId}`,
+      method: 'GET',
+    });
+  },
+
   /** 查询商户订单列表 */
   findAllBySearch(data?: { pageNum?: number; pageSize?: number }) {
     return request<MerchantOrder[]>({
@@ -482,6 +618,45 @@ export const orderApi = {
   refundOnline(pkId: string | number) {
     return request({
       url: `/v1/bizOrder/refund/${pkId}`,
+      method: 'POST',
+    });
+  },
+
+  /* ---------- 线上订单（`ordOrder`）的操作，2026-11-04 ---------- */
+  /*
+   * ⚠️ 和上面那组 `bizOrder` 的区别：新订单（`/v1/ordOrder/save` 建的）在 **`ordOrder` 表**里，
+   * 老的 `/v1/bizOrder/*` 查不到它们 → 列表 / 详情页的操作一律走下面这组。
+   * 全部是 `POST + 路径带 pkId`，不需要 body。
+   */
+
+  /** **取消订单**（`POST /v1/ordOrder/cancel/{pkId}`） */
+  cancelOrdOrder(pkId: string | number) {
+    return request({
+      url: `/v1/ordOrder/cancel/${pkId}`,
+      method: 'POST',
+    });
+  },
+
+  /** **订单退款**（`POST /v1/ordOrder/refund/{pkId}`） */
+  refundOrdOrder(pkId: string | number) {
+    return request({
+      url: `/v1/ordOrder/refund/${pkId}`,
+      method: 'POST',
+    });
+  },
+
+  /** **确认收货**（`POST /v1/ordOrder/confirmReceipt/{pkId}`） */
+  confirmReceiptOrdOrder(pkId: string | number) {
+    return request({
+      url: `/v1/ordOrder/confirmReceipt/${pkId}`,
+      method: 'POST',
+    });
+  },
+
+  /** **删除订单**（`POST /v1/ordOrder/deleteById/{pkId}`） */
+  deleteOrdOrder(pkId: string | number) {
+    return request({
+      url: `/v1/ordOrder/deleteById/${pkId}`,
       method: 'POST',
     });
   },

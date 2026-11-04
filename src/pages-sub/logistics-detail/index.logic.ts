@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { MerchantOrder, OrderImgItem, TraceItem } from '@/api/modules/order';
+import type { OrdOrder, OrderImgItem, TraceItem } from '@/api/modules/order';
 import { orderApi } from '@/api/modules/order';
-import { formatSizeLabel } from '@/utils/format';
+import { getOrderSpecParts } from '@/utils/order-spec';
 
-/** 模块级订单数据传递 */
-let currentOrder: MerchantOrder | null = null;
+/** 模块级订单数据传递（订单列表 → 物流详情，避免重复请求） */
+let currentOrder: OrdOrder | null = null;
 
-export function setLogisticsOrder(order: MerchantOrder) {
+export function setLogisticsOrder(order: OrdOrder) {
   currentOrder = order;
 }
 
-function getLogisticsOrder(): MerchantOrder | null {
+function getLogisticsOrder(): OrdOrder | null {
   const o = currentOrder;
   currentOrder = null;
   return o;
@@ -62,7 +62,7 @@ function mapTraceToTimeline(traceList: TraceItem[]): LogisticsTimelineItem[] {
 }
 
 /** 从 order 构建展示数据 */
-function buildDisplayData(order: MerchantOrder, traceList: TraceItem[]): LogisticsDisplayData {
+function buildDisplayData(order: OrdOrder, traceList: TraceItem[]): LogisticsDisplayData {
   const pp = Number(order.payPrice);
   // 实付优先用 payPrice，为空时回退 orderPrice（实付已含运费，不再单独加 deliveryPrice）
   const displayPrice = pp || Number(order.orderPrice) || 0;
@@ -73,17 +73,16 @@ function buildDisplayData(order: MerchantOrder, traceList: TraceItem[]): Logisti
     address: order.address || '',
     recipient: order.recipient || '',
     recipientPhone: order.recipientPhone || '',
-    isGroup: Number(order.goodsNum) > 1,
-    imgList: order.imgList || [],
-    goodsImage: order.orderImg || order.imgList?.[0]?.imgLink || '',
-    goodsName: '手机壳一个',
-    goodsSpec:
-      order.imgList?.[0]?.width && order.imgList?.[0]?.height
-        ? formatSizeLabel(order.imgList[0].width, order.imgList[0].height)
-        : '',
-    goodsNum: Number(order.goodsNum) || 1,
+    // 新接口（`ordOrder`）只有一张预览图 `showImg`，且固定 1 件 → 不再有「多商品 / 多图」的场景
+    isGroup: false,
+    imgList: [],
+    goodsImage: order.showImg || order.printImg1 || '',
+    goodsName: order.modelName ? `${order.modelName} 手机壳` : '手机壳一个',
+    goodsSpec: getOrderSpecParts(order).join('  '),
+    goodsNum: 1,
     payPrice: displayPrice,
-    deliveryPrice: Number(order.deliveryPrice) || 0,
+    // 新接口没有运费字段（目前全站包邮）→ 固定 0
+    deliveryPrice: 0,
     orderNo: order.orderNo || '',
     createTime: order.gmtCreate || '',
     timeline: mapTraceToTimeline(traceList),

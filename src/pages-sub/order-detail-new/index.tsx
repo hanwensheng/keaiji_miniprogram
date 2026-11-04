@@ -41,7 +41,6 @@ export default function OrderDetailNew() {
     handleRefund,
     handleConfirmReceipt,
     handleDelete,
-    handleBuyAgain,
     handleEditAddress,
   } = useOrderDetailNewLogic();
 
@@ -84,7 +83,7 @@ export default function OrderDetailNew() {
   const visibleTrace = traceExpanded ? traceList : traceList.slice(0, 2);
   const canEditAddress = status === OrderStatus.NOT_PAY || status === OrderStatus.TO_BE_SHIPPED;
 
-  /** 底部栏里的按钮（按状态，设计图口径；已完成 = 再买一单、交易取消 / 退款中 = 重新下单） */
+  /** 底部栏里的按钮（按状态；取消类 / 已完成 / 退款中都只剩「删除订单」，见下面注释） */
   const bottomActions = (() => {
     if (status === OrderStatus.NOT_PAY) {
       return (
@@ -125,29 +124,18 @@ export default function OrderDetailNew() {
       );
     }
 
-    if (status === OrderStatus.COMPLETED) {
+    /**
+     * 已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 → **只剩「删除订单」**
+     *
+     * ⚠️ 用户 2026-11-04：「再买一单」「重新下单」两个按钮及功能**都删掉**
+     * （它们原来只是回首页开一个空白规格抽屉，带不回这单的设计，容易误导）。
+     * 订单详情页与列表页口径保持一致。
+     */
+    if (status === OrderStatus.COMPLETED || isCanceled || status === OrderStatus.APPLY_REFUND) {
       return (
-        <>
-          <View className='od-btn od-btn--plain' onClick={handleDelete}>
-            <Text className='od-btn-text'>删除订单</Text>
-          </View>
-          <View className='od-btn od-btn--dark' onClick={handleBuyAgain}>
-            <Text className='od-btn-text od-btn-text--light'>再买一单</Text>
-          </View>
-        </>
-      );
-    }
-
-    if (isCanceled || status === OrderStatus.APPLY_REFUND || status === OrderStatus.TO_BE_UPLOAD) {
-      return (
-        <>
-          <View className='od-btn od-btn--plain' onClick={handleDelete}>
-            <Text className='od-btn-text'>删除订单</Text>
-          </View>
-          <View className='od-btn od-btn--dark' onClick={handleBuyAgain}>
-            <Text className='od-btn-text od-btn-text--light'>重新下单</Text>
-          </View>
-        </>
+        <View className='od-btn od-btn--plain' onClick={handleDelete}>
+          <Text className='od-btn-text'>删除订单</Text>
+        </View>
       );
     }
 
@@ -194,7 +182,7 @@ export default function OrderDetailNew() {
                   </Text>
                   <View
                     className='od-logi-copy'
-                    onClick={() => handleCopy(order.trackingNumber, '运单号已复制')}
+                    onClick={() => handleCopy(order.trackingNumber || '', '运单号已复制')}
                   >
                     <Text className='od-logi-copy-text'>复制</Text>
                   </View>
@@ -248,7 +236,7 @@ export default function OrderDetailNew() {
               )}
               <View className='od-address-user'>
                 <Text className='od-address-name'>{order.recipient}</Text>
-                <Text className='od-address-phone'>{maskPhone(order.recipientPhone)}</Text>
+                <Text className='od-address-phone'>{maskPhone(order.recipientPhone || '')}</Text>
                 {/* 「默认」标识：只有**没有物流卡**的两种状态（待付款 / 待发货）才显示，
                     待收货 / 已完成 不显示（用户 2026-10-10） */}
                 {isDefaultAddress && !hasLogistics && (
@@ -274,12 +262,13 @@ export default function OrderDetailNew() {
             <View className='od-goods-thumb'>
               <Image
                 className='od-goods-thumb-img'
-                src={order.orderImg || order.imgList?.[0]?.imgLink || ''}
+                src={order.showImg || order.printImg1 || ''}
                 mode='aspectFit'
               />
             </View>
             <View className='od-goods-info'>
-              <Text className='od-goods-name'>{order.orderTitle || ''}</Text>
+              {/* 标题 = 机型名（新接口没有 `orderTitle`） */}
+              <Text className='od-goods-name'>{order.modelName || ''}</Text>
               {specParts.length > 0 && (
                 <View className='od-goods-spec-row'>
                   {specParts.map((part) => (
@@ -333,7 +322,7 @@ export default function OrderDetailNew() {
                 {order.orderNo}
                 <Text
                   className='od-info-copy-text'
-                  onClick={() => handleCopy(order.orderNo, '订单编号已复制')}
+                  onClick={() => handleCopy(order.orderNo || '', '订单编号已复制')}
                 >
                   复制
                 </Text>
