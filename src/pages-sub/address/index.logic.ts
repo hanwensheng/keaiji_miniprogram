@@ -66,17 +66,17 @@ export function useAddressLogic() {
       if (router.params.from === 'order-detail' && orderId) {
         const fullAddress = `${address.province}${address.city}${address.district}${address.detailAddress}`;
         try {
-          await orderApi.updateDeliveryInfo({
+          await orderApi.updateDeliveryInfoOrdOrder({
             address: fullAddress,
             pkId: orderId,
             recipient: address.recipient,
             recipientPhone: address.recipientPhone,
           });
-          Taro.showToast({ title: '地址修改成功', icon: 'success' });
+          Taro.showToast({ title: '地址修改成功', icon: 'success', duration: 2000 });
           Taro.eventCenter.trigger('order-detail:refresh');
           timerRef.current = setTimeout(() => {
-            Taro.navigateBack();
-          }, 150);
+            Taro.navigateBack().catch(() => {});
+          }, 800);
         } catch {
           // 接口内部已展示错误
         }
@@ -87,8 +87,8 @@ export function useAddressLogic() {
       Taro.setStorageSync('selectedAddress', address);
       setSelectedAddress(address);
       timerRef.current = setTimeout(() => {
-        Taro.navigateBack();
-      }, 150);
+        Taro.navigateBack().catch(() => {});
+      }, 400);
     },
     [isSelectable, orderId, router.params.from],
   );
@@ -118,7 +118,7 @@ export function useAddressLogic() {
       try {
         await addressApi.deleteAddress(pkId);
         setAddresses((prev) => prev.filter((addr) => addr.pkId !== pkId));
-        Taro.showToast({ title: '删除成功', icon: 'success' });
+        Taro.showToast({ title: '删除成功', icon: 'success', duration: 2000 });
       } catch {
         Taro.showToast({ title: '删除失败', icon: 'none' });
       }
@@ -154,7 +154,7 @@ export function useAddressLogic() {
           false,
         );
         await fetchAddresses(false);
-        Taro.showToast({ title: '设置成功', icon: 'success' });
+        Taro.showToast({ title: '设置成功', icon: 'success', duration: 2000 });
       } catch {
         Taro.showToast({ title: '设置失败', icon: 'none' });
       }

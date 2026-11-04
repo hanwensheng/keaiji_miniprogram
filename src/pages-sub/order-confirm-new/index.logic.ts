@@ -119,13 +119,13 @@ function resolveMagnetPrice(effect: BizPrintEffect | null, magnet: MagnetType) {
 /**
  * 收货地址 → 一串完整地址（下单字段 `address`）
  *
- * ⚠️ 分隔符是**空格**：老确认订单页（`pages-sub/order-confirm/index.logic.ts` 的 `fullAddress`）
- * 就是 `${province} ${city} ${district} ${detailAddress}`，后端按这个格式存/展示，别改成直连。
+ * ⚠️ **省市县直接相连、不加分隔符**（用户 2026-11-04："不需要空格分割，跟当前确认订单一样就行"）——
+ * 与改地址接口（`updateDeliveryInfo`，app 也是直连）保持同一种格式。
  */
 function buildAddressText(address: AddressItem) {
-  return [address.province, address.city, address.district, address.detailAddress]
-    .filter(Boolean)
-    .join(' ');
+  return `${address.province ?? ''}${address.city ?? ''}${address.district ?? ''}${
+    address.detailAddress ?? ''
+  }`;
 }
 
 /**

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Taro from '@tarojs/taro';
-import { orderApi, OrderStatus } from '@/api/modules/order';
+import {
+  orderApi,
+  OrderStatus,
+  isMiniProgramPayParams,
+  pickExpressTraces,
+  readPayParams,
+} from '@/api/modules/order';
 import type { OrdOrder, TraceItem } from '@/api/modules/order';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
@@ -45,28 +51,59 @@ export function useOrderDetailNewLogic() {
   const [traceExpanded, setTraceExpanded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  /** 拉订单详情（`GET /v1/ordOrder/findById/{pkId}`） */
-  const fetchOrder = useCallback(() => {
-    orderApi
-      .findByIdOnline(pkId)
-      .then(setOrder)
-      .catch(() => {});
-  }, [pkId]);
+  /**
+   * 拉订单详情（`GET /v1/ordOrder/findById/{pkId}`）
+   *
+   * @param withLoading 首屏才传 true；操作后的静默刷新**一定传 false** ——
+   *   否则全局 loading 会把刚弹出的 toast 顶掉（小程序 showLoading / showToast 共用一个浮层）。
+   */
+  const fetchOrder = useCallback(
+    async (withLoading = false) => {
+      if (withLoading) Taro.showLoading({ title: '加载中...', mask: true });
+      try {
+        const data = await orderApi.findByIdOnline(pkId);
+        setOrder(data);
+      } catch {
+        // 接口错误已由 request 统一提示
+      } finally {
+        if (withLoading) Taro.hideLoading();
+      }
+    },
+    [pkId],
+  );
 
   useEffect(() => {
-    fetchOrder();
+    void fetchOrder(true);
+  }, [fetchOrder]);
+
+  /**
+   * 从地址页改完收货信息回来 → 重新拉一次详情
+   *
+   * 地址页在 `from=order-detail` 模式下会调 `POST /v1/ordOrder/updateDeliveryInfo` 并
+   * `trigger('order-detail:refresh')`（老详情页也是这么接的），这里跟着刷新地址卡。
+   */
+  useEffect(() => {
+    const handler = () => void fetchOrder();
+    Taro.eventCenter.on('order-detail:refresh', handler);
+    return () => {
+      Taro.eventCenter.off('order-detail:refresh', handler);
+    };
   }, [fetchOrder]);
 
   const status = order ? Number(order.orderStatus) : -1;
   const hasLogistics = LOGISTICS_STATUSES.includes(status);
 
-  /** 物流轨迹（只有已发货的两种状态需要） */
+  /**
+   * 物流轨迹（只有已发货的两种状态需要）
+   *
+   * 📌 2026-11-04 换成 `GET /v1/ordOrder/expressInfo/{pkId}`（按**订单主键**查，与 app 同一个接口）；
+   * 老的 `/v1/bizOrder/getOrderTrace/{运单号}` 是查第三方物流，新订单用不了。
+   */
   useEffect(() => {
     if (!order || !hasLogistics) return;
-    if (!order.trackingNumber) return;
     orderApi
-      .getOrderTrace(order.trackingNumber)
-      .then((res) => setTraceList(Array.isArray(res) ? res : []))
+      .expressInfoOnline(order.pkId)
+      .then((res) => setTraceList(pickExpressTraces(res)))
       .catch(() => {});
   }, [order, hasLogistics]);
 
@@ -130,10 +167,10 @@ export function useOrderDetailNewLogic() {
 
     try {
       await orderApi.cancelOrdOrder(order.pkId);
-      Taro.showToast({ title: '已取消', icon: 'success' });
+      Taro.showToast({ title: '已取消', icon: 'success', duration: 2000 });
       // 通知列表刷新（否则返回列表还是旧状态）
       Taro.eventCenter.trigger('orders:refresh');
-      fetchOrder();
+      void fetchOrder();
     } catch {
       // 接口内部已展示错误
     }
@@ -145,25 +182,26 @@ export function useOrderDetailNewLogic() {
 
     Taro.showLoading({ title: '发起支付...', mask: true });
     try {
-      // 新订单统一走 `/v1/ordOrder/pay/{id}`
-      const payResult = await orderApi.payOrderOnline(order.pkId);
-
-      if (!payResult?.payParams) {
-        throw new Error('支付信息获取失败');
+      // 与确认订单页同一套：`/v1/ordOrder/pay/{id}` → `readPayParams` → 校验 → requestPayment
+      const payParams = readPayParams(await orderApi.payOnline(order.pkId));
+      if (!payParams) throw new Error('支付信息获取失败');
+      if (!isMiniProgramPayParams(payParams)) {
+        throw new Error('支付参数不匹配，请联系客服');
       }
 
+      // ⚠️ 拉起微信支付前必须关掉 loading，否则遮罩会压在原生支付页上
+      Taro.hideLoading();
       await Taro.requestPayment({
-        timeStamp: payResult.payParams.timeStamp,
-        nonceStr: payResult.payParams.nonceStr,
-        package: payResult.payParams.package,
-        signType: payResult.payParams.signType as 'MD5' | 'HMAC-SHA256' | 'RSA',
-        paySign: payResult.payParams.paySign,
+        timeStamp: payParams.timeStamp,
+        nonceStr: payParams.nonceStr,
+        package: payParams.package,
+        signType: payParams.signType as 'MD5' | 'HMAC-SHA256' | 'RSA',
+        paySign: payParams.paySign,
       });
 
-      Taro.hideLoading();
-      Taro.showToast({ title: '支付成功', icon: 'success' });
+      Taro.showToast({ title: '支付成功', icon: 'success', duration: 2000 });
       Taro.eventCenter.trigger('orders:refresh');
-      fetchOrder();
+      void fetchOrder();
     } catch (err: any) {
       Taro.hideLoading();
       if (err?.errMsg?.includes('cancel')) {
@@ -182,9 +220,9 @@ export function useOrderDetailNewLogic() {
 
     try {
       await orderApi.refundOrdOrder(order.pkId);
-      Taro.showToast({ title: '退款申请已提交', icon: 'success' });
+      Taro.showToast({ title: '退款申请已提交', icon: 'success', duration: 2000 });
       Taro.eventCenter.trigger('orders:refresh');
-      fetchOrder();
+      void fetchOrder();
     } catch {
       // 接口内部已展示错误
     }
@@ -198,9 +236,9 @@ export function useOrderDetailNewLogic() {
 
     try {
       await orderApi.confirmReceiptOrdOrder(order.pkId);
-      Taro.showToast({ title: '已确认收货', icon: 'success' });
+      Taro.showToast({ title: '已确认收货', icon: 'success', duration: 2000 });
       Taro.eventCenter.trigger('orders:refresh');
-      fetchOrder();
+      void fetchOrder();
     } catch {
       // 接口内部已展示错误
     }
@@ -217,14 +255,25 @@ export function useOrderDetailNewLogic() {
     } catch {
       return; // 接口内部已展示错误
     }
-    Taro.showToast({ title: '已删除', icon: 'success' });
+    Taro.showToast({ title: '已删除', icon: 'success', duration: 2000 });
     Taro.eventCenter.trigger('orders:refresh');
-    setTimeout(() => Taro.navigateBack().catch(() => {}), 600);
+    setTimeout(() => Taro.navigateBack().catch(() => {}), 1000);
   }, [order]);
 
-  /** 修改收货地址（沿用老流程：跳地址页选完回来刷新） */
+  /**
+   * 修改收货地址（跳地址页，选中后由地址页调 `updateDeliveryInfo`，回来靠事件刷新）
+   *
+   * ⚠️ 后端限制：**收货地址仅可修改一次**（`addressUpdateNum` 记已改次数，`>= 1` 就不能再改）。
+   * 与 app 一致：入口保持可见（待付款 / 待发货），点了再告诉用户为什么不行。
+   */
   const handleEditAddress = useCallback(() => {
     if (!order) return;
+
+    if ((Number(order.addressUpdateNum) || 0) >= 1) {
+      Taro.showToast({ title: '收货地址仅可修改一次', icon: 'none' });
+      return;
+    }
+
     Taro.navigateTo({
       url: `/pages-sub/address/index?from=order-detail&orderId=${order.pkId}&selectable=1`,
     });

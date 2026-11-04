@@ -306,6 +306,104 @@ export function pickOrderPage(result: OrdOrder[] | OrdOrderPage | null | undefin
   };
 }
 
+/** 按候选 key 取第一个非空字符串（数字也接受） */
+function readTraceText(source: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = source[key];
+    if (typeof value === 'string' && value) return value;
+    if (typeof value === 'number') return String(value);
+  }
+  return '';
+}
+
+/** 单条轨迹（包裹里的明细，或平铺的轨迹对象）→ `TraceItem`；没有时间和内容就丢掉 */
+function mapTraceItem(source: Record<string, unknown>): TraceItem | null {
+  const operationTime = readTraceText(source, [
+    'time',
+    'operationTime',
+    'acceptTime',
+    'ftime',
+    'createTime',
+  ]);
+  const operationRemark = readTraceText(source, [
+    'desc',
+    'operationRemark',
+    'content',
+    'context',
+    'remark',
+    'description',
+  ]);
+
+  if (!operationTime && !operationRemark) return null;
+
+  return {
+    category: Number(source.category) || 0,
+    categoryName: readTraceText(source, ['categoryName', 'statusText']),
+    operationRemark,
+    operationTime,
+    operationTitle: readTraceText(source, ['operationTitle', 'title']),
+    operatorName: readTraceText(source, ['operatorName', 'operator']),
+    state: readTraceText(source, ['state']),
+    waybillCode: readTraceText(source, ['waybillCode']),
+  };
+}
+
+/**
+ * 物流返回 → 轨迹列表（**最新的在前**，最多由调用方截取）
+ *
+ * ⚠️ 结构以 **app 为准**（同一个 `GET /v1/ordOrder/expressInfo/{pkId}`）：
+ * 返回的是**包裹列表**，每个包裹里：
+ * - `logisticsTraceDetailList`：轨迹明细，**时间升序**
+ * - `logisticsStatusDesc` / `statusText` / `status`：整包状态（如「已签收」）→ 挂到最新一条上
+ *
+ * 兼容三种外层：裸数组 / `{ list | records | data }` / 单个包裹对象；
+ * 包裹上直接平铺轨迹字段时按单条处理（兜底）。
+ */
+export function pickExpressTraces(result: unknown): TraceItem[] {
+  let packages: unknown[] = [];
+  if (Array.isArray(result)) {
+    packages = result;
+  } else if (result && typeof result === 'object') {
+    const source = result as { list?: unknown; records?: unknown; data?: unknown };
+    const list = source.list ?? source.records ?? source.data;
+    packages = Array.isArray(list) ? list : [result];
+  }
+
+  const traces: TraceItem[] = [];
+
+  for (const pkg of packages) {
+    if (!pkg || typeof pkg !== 'object') continue;
+    const record = pkg as Record<string, unknown>;
+    const rawList = record.logisticsTraceDetailList;
+
+    if (Array.isArray(rawList)) {
+      const packageTraces = rawList
+        .filter(
+          (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
+        )
+        .map(mapTraceItem)
+        .filter((item): item is TraceItem => item !== null)
+        // 接口按时间升序返回 → 页面要「最新在上面」
+        .reverse();
+
+      // 只取**文本型**状态描述；`status` 常是数字（如 3），拿它当文案会显示个"3"
+      const statusDesc = readTraceText(record, ['logisticsStatusDesc', 'statusText']);
+      if (packageTraces.length > 0 && statusDesc && !packageTraces[0].categoryName) {
+        packageTraces[0] = { ...packageTraces[0], categoryName: statusDesc };
+      }
+
+      traces.push(...packageTraces);
+      continue;
+    }
+
+    // 兜底：轨迹字段直接平铺在包裹对象上
+    const single = mapTraceItem(record);
+    if (single) traces.push(single);
+  }
+
+  return traces;
+}
+
 /** 物流轨迹项 */
 export interface TraceItem {
   category: number;
@@ -521,6 +619,8 @@ export const orderApi = {
       url: '/v1/ordOrder/save',
       method: 'POST',
       data,
+      // 确认订单页自己 `showLoading('提交订单…')`，这里静默避免文案被顶成"加载中..."
+      showLoading: false,
     });
   },
 
@@ -533,6 +633,8 @@ export const orderApi = {
     return request<OrdOrderPayResult>({
       url: `/v1/ordOrder/pay/${orderId}`,
       method: 'POST',
+      // 调用方自己 `showLoading('发起支付…')`；这里再开会把文案顶成"加载中..."
+      showLoading: false,
     });
   },
 
@@ -548,6 +650,9 @@ export const orderApi = {
       url: '/v1/ordOrder/findPageBySearch',
       method: 'POST',
       data,
+      // ⚠️ 列表自己有 loading 态；这里再开全局 loading 会**覆盖操作成功后的 toast**
+      // （小程序的 showLoading / showToast 共用一个原生浮层）
+      showLoading: false,
     });
   },
 
@@ -560,6 +665,10 @@ export const orderApi = {
     return request<OrdOrder | null>({
       url: `/v1/ordOrder/findById/${pkId}`,
       method: 'GET',
+      // ⚠️ 静默：详情页操作（取消/退款/收货…）后要 toast + 重新拉详情，
+      // 这里开全局 loading 会把 toast 顶掉（showLoading 与 showToast 共用一个浮层）。
+      // 首屏的"加载中"由详情页自己控制。
+      showLoading: false,
     });
   },
 
@@ -606,7 +715,14 @@ export const orderApi = {
     });
   },
 
-  /** 线上订单支付 */
+  /**
+   * 线上订单支付（**老 `bizOrder` 接口**）
+   *
+   * @deprecated 名字容易和 `payOnline` 混（后者才是新接口 `/v1/ordOrder/pay/{id}`）。
+   * 2026-11-04 就因为在这儿调错，真机上一直 404 `/v1/bizOrder/payOrder/...`。
+   * 老 `bizOrder` 的订单在 `/v1/bizOrder/payOrder/{id}`、新 `ordOrder` 的在 `/v1/ordOrder/pay/{id}`，
+   * **新页一律用 `payOnline`**。
+   */
   payOrderOnline(orderPkId: string | number) {
     return request<SaveOrderResult>({
       url: `/v1/bizOrder/payOrder/${orderPkId}`,
@@ -661,7 +777,39 @@ export const orderApi = {
     });
   },
 
-  /** 更新收货信息 */
+  /**
+   * **修改收货信息**（`POST /v1/ordOrder/updateDeliveryInfo`，2026-11-04）
+   *
+   * body：`{ pkId, address, recipient, recipientPhone }`（`pkId` 是订单主键）。
+   * 订单详情页点「修改」→ 地址页选一条 → 这里直接改订单上的收货信息。
+   */
+  updateDeliveryInfoOrdOrder(data: UpdateDeliveryInfoParams) {
+    return request({
+      url: '/v1/ordOrder/updateDeliveryInfo',
+      method: 'POST',
+      data,
+    });
+  },
+
+  /**
+   * **物流信息**（`GET /v1/ordOrder/expressInfo/{pkId}`，2026-11-04）
+   *
+   * ⚠️ 和老接口的区别：老的是按**运单号**查第三方（`/v1/bizOrder/getOrderTrace/{code}`），
+   * 新的是按**订单主键**查 → 没发货也能调（返回空列表）。
+   * 返回的是**包裹列表**（结构与 app 一致，见 `pickExpressTraces`），页面直接用它解析。
+   */
+  expressInfoOnline(pkId: string | number) {
+    return request<TraceItem[] | { list?: TraceItem[]; records?: TraceItem[]; data?: TraceItem[] }>(
+      {
+        url: `/v1/ordOrder/expressInfo/${pkId}`,
+        method: 'GET',
+        // 静默：物流卡是页面内异步补数据，弹全局 loading 会闪一下、也会顶掉 toast
+        showLoading: false,
+      },
+    );
+  },
+
+  /** 更新收货信息（**老 `bizOrder` 接口**，只剩不维护的老详情页在用） */
   updateDeliveryInfo(data: UpdateDeliveryInfoParams) {
     return request({
       url: '/v1/bizOrder/updateDeliveryInfo',

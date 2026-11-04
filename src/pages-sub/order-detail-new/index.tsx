@@ -3,7 +3,6 @@ import Taro from '@tarojs/taro';
 import { Image, Text, View } from '@tarojs/components';
 import BasePage from '@/components/base-page';
 import CountdownText from '@/components/countdown-text';
-import IconJdlLogo from '@/assets/svgs/icon_jdl_logo.svg';
 import IconLocation from '@/assets/svgs/icon_location.svg';
 import IconRight from '@/assets/svgs/icon_right2.svg';
 import IconDown from '@/assets/svgs/icon_down.svg';
@@ -176,7 +175,7 @@ export default function OrderDetailNew() {
             <>
               <View className='od-logi'>
                 <View className='od-logi-head'>
-                  <Image className='od-logi-logo' src={IconJdlLogo} />
+                  {/* 原来这里写死过一个京东快递的 logo（`icon_jdl_logo.svg`），用户 2026-11-04 要求删掉 */}
                   <Text className='od-logi-courier'>
                     {order.courier || '京东快递'} {order.trackingNumber}
                   </Text>

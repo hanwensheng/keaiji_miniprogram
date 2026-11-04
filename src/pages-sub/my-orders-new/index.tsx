@@ -254,6 +254,8 @@ export default function MyOrdersNew() {
                 const status = Number(order.orderStatus);
                 // 走 `getStatusText`（未知状态兜底 `-`）：后端状态枚举还没定稿，别直接读映射
                 const statusText = getStatusText(status);
+                /** 发货时间（只到分钟；没发货时为空串） */
+                const shipTime = formatShipTime(order.deliveryTime);
                 const isHighlight = HIGHLIGHT_STATUSES.has(status);
                 const specParts = getSpecParts(order);
                 const originPrice = getOriginPrice(order);
@@ -325,8 +327,9 @@ export default function MyOrdersNew() {
                       <View className='mo-shipping'>
                         <Image className='mo-shipping-icon' src={IconCar} />
                         <Text className='mo-shipping-label'>发货信息</Text>
+                        {/* 用户 2026-11-04：文案 = 「已发货 + 发货时间」（只到分钟），没给时间就只显示「已发货」 */}
                         <Text className='mo-shipping-text'>
-                          {formatShipTime(order.deliveryTime) || '已发货'}
+                          {shipTime ? `已发货 ${shipTime}` : '已发货'}
                         </Text>
                         {/* 用户 2026-10-10：「查看物流」入口 + 箭头图标先注释隐藏（要恢复就把这段放开） */}
                         {/* <View

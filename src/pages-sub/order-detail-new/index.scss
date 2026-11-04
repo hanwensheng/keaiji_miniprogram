@@ -41,13 +41,6 @@
   margin-bottom: 20px;
 }
 
-.od-logi-logo {
-  width: 20px;
-  height: 20px;
-  margin-right: 10px;
-  flex-shrink: 0;
-}
-
 .od-logi-courier {
   flex: 1;
   min-width: 0;
@@ -210,13 +203,20 @@
   flex-shrink: 0;
 }
 
+/* 地址详情：**最多两行、超出省略号**（与确认订单页一致；用户 2026-11-04）
+   `-webkit-line-clamp` 需要 `display: -webkit-box` + `overflow: hidden` 才生效，
+   `word-break: break-all` 保证超长无空格串也能断行。 */
 .od-address-text {
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   font-size: 14px;
   color: #000;
   line-height: 15px;
   word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .od-address-user {

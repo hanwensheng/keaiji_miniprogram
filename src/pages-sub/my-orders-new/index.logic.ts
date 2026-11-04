@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
-import { orderApi, OrderStatus, pickOrderPage } from '@/api/modules/order';
+import {
+  orderApi,
+  OrderStatus,
+  isMiniProgramPayParams,
+  pickOrderPage,
+  readPayParams,
+} from '@/api/modules/order';
 import type { OrdOrder } from '@/api/modules/order';
 import { setLogisticsOrder } from '@/pages-sub/logistics-detail/index.logic';
 import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
@@ -206,7 +212,7 @@ export function useMyOrdersNewLogic() {
 
     try {
       await orderApi.cancelOrdOrder(pkId);
-      Taro.showToast({ title: '已取消', icon: 'success' });
+      Taro.showToast({ title: '已取消', icon: 'success', duration: 2000 });
       void refresh();
     } catch {
       // 接口内部已展示错误
@@ -219,7 +225,7 @@ export function useMyOrdersNewLogic() {
 
     try {
       await orderApi.refundOrdOrder(pkId);
-      Taro.showToast({ title: '退款申请已提交', icon: 'success' });
+      Taro.showToast({ title: '退款申请已提交', icon: 'success', duration: 2000 });
       void refresh();
     } catch {
       // 接口内部已展示错误
@@ -232,7 +238,7 @@ export function useMyOrdersNewLogic() {
 
     try {
       await orderApi.deleteOrdOrder(pkId);
-      Taro.showToast({ title: '已删除', icon: 'success' });
+      Taro.showToast({ title: '已删除', icon: 'success', duration: 2000 });
       void refresh();
     } catch {
       // 接口内部已展示错误
@@ -246,7 +252,7 @@ export function useMyOrdersNewLogic() {
 
     try {
       await orderApi.confirmReceiptOrdOrder(pkId);
-      Taro.showToast({ title: '已确认收货', icon: 'success' });
+      Taro.showToast({ title: '已确认收货', icon: 'success', duration: 2000 });
       void refresh();
     } catch {
       // 接口内部已展示错误
@@ -310,23 +316,24 @@ export function useMyOrdersNewLogic() {
     async (order: OrdOrder) => {
       Taro.showLoading({ title: '发起支付...', mask: true });
       try {
-        // 新订单都在 `ordOrder` 表 → 统一走 `/v1/ordOrder/pay/{id}`
-        const payResult = await orderApi.payOrderOnline(order.pkId);
-
-        if (!payResult?.payParams) {
-          throw new Error('支付信息获取失败');
+        // 与确认订单页同一套：`/v1/ordOrder/pay/{id}` → `readPayParams` → 校验 → requestPayment
+        const payParams = readPayParams(await orderApi.payOnline(order.pkId));
+        if (!payParams) throw new Error('支付信息获取失败');
+        if (!isMiniProgramPayParams(payParams)) {
+          throw new Error('支付参数不匹配，请联系客服');
         }
 
+        // ⚠️ 拉起微信支付前必须关掉 loading，否则遮罩会压在原生支付页上
+        Taro.hideLoading();
         await Taro.requestPayment({
-          timeStamp: payResult.payParams.timeStamp,
-          nonceStr: payResult.payParams.nonceStr,
-          package: payResult.payParams.package,
-          signType: payResult.payParams.signType as 'MD5' | 'HMAC-SHA256' | 'RSA',
-          paySign: payResult.payParams.paySign,
+          timeStamp: payParams.timeStamp,
+          nonceStr: payParams.nonceStr,
+          package: payParams.package,
+          signType: payParams.signType as 'MD5' | 'HMAC-SHA256' | 'RSA',
+          paySign: payParams.paySign,
         });
 
-        Taro.hideLoading();
-        Taro.showToast({ title: '支付成功', icon: 'success' });
+        Taro.showToast({ title: '支付成功', icon: 'success', duration: 2000 });
         void refresh();
       } catch (err: any) {
         Taro.hideLoading();
