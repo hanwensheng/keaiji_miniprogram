@@ -4,10 +4,10 @@ import { ApiResponse, RequestConfig, ErrorCode, HTTP_MESSAGES } from './common';
 /** API 基础地址 — 根据环境切换 */
 const BASE_URL =
   process.env.NODE_ENV === 'production'
-    ? 'https://api.zhongjiatong.vip/api'
-    : 'http://192.168.110.85:8080/keaiji_app_bg';
-// : 'http://8.141.81.252:7098';
-// 'https://api.zhongjiatong.vip/api';
+    ? 'https://api.zhonghantong.vip/api'
+    : // : 'http://192.168.110.85:8080/keaiji_app_bg';
+      'https://api.zhonghantong.vip/api';
+// 'https://api.zhonghantong.vip/api';
 
 /** 请求超时时间 (ms) */
 const TIMEOUT = 10000;
