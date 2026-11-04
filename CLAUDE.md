@@ -927,6 +927,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
     - 内容按 `k = 素材图宽 / layout.width` 等比映射、**坐标与磁环图完全对齐**；图层没铺满的区域就是透明空白；**不裁壳型**
     - 没做前景图层 → **`printImg2` 留空**（不生成空白图、也不上传；用户 2026-11-02 实测后确认"printImg2 可以为空"）
   - `showImg` = 预览页效果（背景 → 磁环 → 前景 → 线稿图），高度 **`SHOW_IMG_HEIGHT = 520`**（与 15.10 预览页一致）
+    - ⚠️ **必须按壳型圆角裁切**（用户 2026-11-04：之前导出是直角，壳外内容会带出来）：`clipRoundRect()` 在画内容**之前** `ctx.clip()`，圆角 = `layout.radius × (showImg宽 / layout.width)`；`layout.radius` 为 0 时用 `art.radiusRatio` 兜底。**只裁 `showImg`** —— `printImg1/2` 是后台贴图素材，要保留完整内容。
   - 实现：`Taro.createOffscreenCanvas({type:'2d'})` + `createImage`（网络图先 `getImageInfo` 落本地再加载）+ `toDataURL('image/png')` → base64 写 `USER_DATA_PATH` 临时文件 → `orderApi.uploadImage`
   - ⚠️ **图层坐标口径必须与 `design-stage` 的 CSS 逐字一致**：`left:50%;top:50%` + `translate(-50%,-50%) translate(x,y) rotate(r) scale(s) scaleX/Y`；图片 `aspectFill` 居中裁切、描边是**外描边**（`strokeRect` 外扩 `ow/2`、线宽 `ow`）
   - ⚠️ **文字**：像素级复刻 `.edit-text` —— 折行宽度 = `layout.width`、`white-space: pre-wrap` + `break-all`（先按 `\n`、再逐字符测宽断行）、行高 `1.2`、每行居中；描边**两层**（先描边色 `strokeText` + `fillText`，再填字色），`lineWidth = getTextOutlineWidth × 2`

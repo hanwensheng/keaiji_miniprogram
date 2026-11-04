@@ -287,6 +287,25 @@ async function saveCanvas(canvas: any, name: string): Promise<string> {
   return filePath;
 }
 
+/**
+ * 把画布裁成圆角矩形（预览图用，等价 CSS `border-radius` + `overflow: hidden`）
+ *
+ * ⚠️ 不用 `ctx.roundRect`（小程序基础库支持不全），手写四段 `arcTo` 最稳。
+ */
+function clipRoundRect(ctx: CanvasCtx, width: number, height: number, radius: number) {
+  const r = Math.min(radius, width / 2, height / 2);
+  if (r <= 0) return;
+
+  ctx.beginPath();
+  ctx.moveTo(r, 0);
+  ctx.arcTo(width, 0, width, height, r);
+  ctx.arcTo(width, height, 0, height, r);
+  ctx.arcTo(0, height, 0, 0, r);
+  ctx.arcTo(0, 0, width, 0, r);
+  ctx.closePath();
+  ctx.clip();
+}
+
 /** 把目标尺寸按平台上限等比缩小（比例不变，后台贴图仍然对得上） */
 function clampCanvasSize(width: number, height: number) {
   const factor = Math.min(1, MAX_CANVAS_SIDE / Math.max(width, height));
@@ -342,6 +361,24 @@ export async function exportDesignImages(
   const show = clampCanvasSize(layout.width * showK, SHOW_IMG_HEIGHT);
   const showCanvas = createCanvas(show.width, show.height);
   const { ctx: showCtx } = showCanvas;
+
+  /**
+   * 预览图要**按壳型圆角裁出来**（用户 2026-11-04：之前是直角）
+   *
+   * 预览页的画布 `.edit-workspace-canvas` 是 `border-radius: layout.radius` + `overflow: hidden`，
+   * 导出的图不裁就会把壳外的内容（图层伸出画布的部分）也带出来，跟页面上看到的不一样。
+   * 圆角与画布同一个口径（`getArtLayout` 已按线稿图缩放过），这里按 `showK` 再缩一次即可。
+   *
+   * ⚠️ `clip()` 必须在画内容**之前**，且不能被内层 `save/restore` 清掉（`drawLayers` 里的
+   * save/restore 是配对的，不影响外层 clip）。
+   * ⚠️ **只裁 `showImg`**：`printImg1/2` 是给后台贴图的素材，必须保留完整内容（不裁壳）。
+   */
+  // `layout.radius` 是 `art.radius × 缩放`；万一圆角没量到（alpha 失败）就用 `radiusRatio` 兜一下
+  const radiusInLayout = layout.radius || Math.round(layout.width * (art.radiusRatio || 0));
+  const showRadius = radiusInLayout * (show.width / layout.width);
+  if (showRadius > 0) {
+    clipRoundRect(showCtx, show.width, show.height, showRadius);
+  }
 
   await drawLayers(showCanvas.canvas, showCtx, design.bg, layout, show.width / layout.width);
 
