@@ -896,7 +896,9 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **复用共享组件（2026-10-09 已按新页面收敛成唯一形态，没有可选开关）**：
   - `components/order-total-bar` = 「总计 ¥xx」+「微信支付」：标签固定「总计」、**没有件数行 / 优惠明细入口**、人民币符号固定比金额小一档（12px）
   - `components/pay-success-popup`：商品图用 **`product` 传节点**（本页传实时渲染的设计缩略图，组件提供 80×80 的框）；⚠️ **收货地址行当前关着**（新设计图没有这一行）—— 组件里 `SHOW_ADDRESS = false`，`address` prop 照旧传入；**代码保留别删**（用户："先别删以后没准会加"），以后要显示改这一个常量就行
-  - 地址逻辑（**拉列表自己挑默认地址** + `selectedAddress` storage + 跳 `pages-sub/address?from=order-confirm`）+ 满 40 包邮的运费口径。
+  - 地址逻辑（**拉列表自己挑默认地址** + `selectedAddress` storage + 跳 `pages-sub/address?from=order-confirm`）。
+  - **费用明细的运费固定 0、优惠固定 0，但两行都要显示**（用户 2026-11-03："目前都是包邮的所以确认订单的邮费都是 0，而不是 10"、"目前也是没有优惠的也显示 0"）。⚠️ 之前的"满 40 包邮、否则 10"占位口径**已废弃**（商品价低时会莫名多 10 块运费）；常量在 `index.logic.ts` 的 `SHIPPING_FEE` / `totalDiscount`，将来按 `getPrice().deliveryPrice` 与优惠券换。
+  - **金额展示用 `formatMoney()`**（`index.logic.ts` 导出）：**0 → `0`**，非 0 才两位小数（用户 2026-11-03："直接 ¥0 就行，不需要 .00"）。总计 / 运费 / 优惠三处都用它；底栏 `OrderTotalBar` 仍是 `toFixed(2)`（公共组件，总计一般不会是 0）。
     - 默认地址走 **`GET /v1/appUserAddress/findDefault`**（`showError: false`，无地址是正常空态）。⚠️ 2026-11-02 上半场这个接口还是 404、临时改成"拉列表挑 `isDefault`"，后端当天补上后已换回**一次请求**。
     - **地址详情最多两行、超出省略号**（用户 2026-11-02）：`.oc-address-text` 用 `display: -webkit-box` + `-webkit-line-clamp: 2` + `overflow: hidden`（缺一个都不生效），配 `word-break: break-all`；卡片高度相应改成 **`min-height: 95px`**（单行仍是 95，两行时 97 不会被压掉）。
 - **商品缩略图 = 实时渲染的设计**：共享组件 `DesignStage`（组装口径走 `utils/design-preview.ts` 的 `buildDesignStageProps`），**缩放比固定 `THUMB_SCALE = 0.15`**（用户 2026-10-09 指定；画布 209×430 → 约 31×65）。商品卡与支付成功弹窗**同一尺寸 80×80**（前者是页面 `.oc-thumb` 的外框、后者是组件自带的 `.pay-success-image` 外框，底色都 `#E8EAEB`），所以两处看起来一样大；`DesignThumb` 本身只出"缩放后的画布"、不带框。**不依赖后端合成**，和预览页所见一致；以后后端出成品图，把它换成图片即可。
@@ -904,7 +906,18 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - ⚠️ **三处占位（等接口；用户 2026-10-09 选定"页面自己凑占位"）**，都集中在 `index.logic.ts` 文件头：
   1. **单价** = 规格抽屉那份占位价（`MAGNET_OPTIONS`：无磁吸 109 / 有磁吸 129，抽屉里本来就 TODO「按机型 × 磁吸由接口下发」）
   2. **规格行的工艺文案** = `CRAFT_TEXT_PLACEHOLDER`（老流程是商品接口的 `SpecItem.intro`）
-  3. **下单链路（2026-11-02 已接）**：点「微信支付」→ 校验地址 / 品牌 → **存一份草稿**（见下）→ 合成 + 上传三张设计图 → `POST /v1/ordOrder/save` 建**待支付**订单 → `clearWorkingDesign()` → `reLaunch` 到「我的订单 - 待付款」(`?from=cancel-pay&tab=pending_payment`)。**不弹「支付成功」弹窗**（用户 2026-11-02：待支付订单走的是"保存订单 → 拉起支付 → 取消支付 → 跳我的订单"，那个弹窗只给真支付成功用）；**草稿不删**。
+  3. **下单 + 支付链路（2026-11-03 全通）**：点「微信支付」→ 校验地址 / 品牌 → **存一份草稿**（见下）→ 合成 + 上传三张设计图 → `POST /v1/ordOrder/save` 建**待支付**订单（用 `readOrderId` 取 id：**`pkId` 优先、`orderId` 兜底**）→ `clearWorkingDesign()` → `POST /v1/ordOrder/pay/{id}` 拿 `payParams` → `Taro.requestPayment`：
+     - **成功** → 弹「支付成功」`components/pay-success-popup`（倒计时回首页 / 「查看订单」），**不跳转**；
+     - **取消 / 失败** → toast（`支付已取消` / 具体错误）+ **1.1s 后** `reLaunch` 到「我的订单 - 待付款」(`?from=cancel-pay&tab=pending_payment`) —— 因为**订单这时已经落库**了（只是没付）。
+     - ⚠️ 拉起 `requestPayment` **之前必须 `Taro.hideLoading()`**，否则 loading 遮罩会压在原生支付页上。
+     - ⚠️ `signType` 要 cast 成 `'MD5' | 'HMAC-SHA256' | 'RSA'`（Taro 的类型定义）。
+     - ⚠️ **`pay/{id}` 的 id 是订单主键 `pkId`（不是 `orderNo`）**；老项目是 `saveAppend` 建单**同时**返回 `payParams`（一次搞定），新接口拆成 save + pay 两步，所以先看建单返回里有没有支付参数，没有才调 `pay` 接口（`readPayParams` 判断）。
+     - ⚠️ **`ordOrder/pay` 是「小程序 + App 共用」的接口**，但**结构已定稿**（2026-11-03 实测通过、与后端确认），所以前端**不做字段兼容**：只认 `payParams` 里的 `timeStamp` / `nonceStr` / `package` / `signType` / `paySign`（`signType` 缺省 `MD5`、`timeStamp` 允许数字），四项必要字段缺一返回 null。**不要**再加嵌套 / `sign` / `prepayId` 拼接这类兜底 —— 接口不对就该当场暴露，兼容会掩盖配置错误。
+     - 只保留两道**配置校验**（`isMiniProgramPayParams`，不是字段兼容）：① `package` 必须 `prepay_id=` 开头（App 那套 `Sign=WXPay` 会让微信报「调用支付JSAPI缺少参数: total_fee」）；② `appId` 必须等于小程序 appid（否则 `APPID_MCHID_NOT_MATCH`）。不合格直接提示「支付参数不匹配，请联系客服」并**留在本页**（订单已建，后端修好后可直接重试）。
+       - ✅ **2026-11-03 实测通过**：后端按端区分下单后返回 `{ pkId, orderNo, payParams: { appId: 'wx0f6801b0ee0a907f', timeStamp, nonceStr, package: 'prepay_id=wx...', signType: 'RSA', paySign } }`，标准 JSAPI 参数（结构见 `readPayParams` 注释）。⚠️ 订单 id 字段名在不同环境出现过 `pkId` / `orderId` 两种 → 一律用 `readOrderId()` 取，别在业务代码里直接读字段。
+       - ⚠️ 排查留下的两个护栏：`isMiniProgramPayParams()` 校验 `appId` 与小程序 appid（`getAccountInfoSync()` 运行时取）是否一致，不一致就报「支付参数不匹配，请联系客服」；`handlePay` 会把两侧 appid 打到 `[order-pay] appid = ...` 日志里。
+       - ⚠️ 踩坑记录：小程序商户号 `1118194396` vs App 的 `1701266000`；共用商户号要求该商户号关联了小程序 appid，否则统一下单报 `APPID_MCHID_NOT_MATCH`。**App 那套参数（`package: Sign=WXPay` + `partnerid` + `prepayid` + `sign`）小程序用不了**（会报「调用支付JSAPI缺少参数: total_fee」）。
+     - **草稿不删**（用户 2026-11-02 改成"只手动删"）。
     - **下单即存草稿（2026-11-02 用户要求，目的是"再来一单"）**：校验通过、开始出图前就 `saveDesignDraft(design, draftId)` —— **成功失败都存**；从草稿箱来的替换那一条、从首页来的新增；`orderedDraftIdRef` 记住新 id，**失败重试时替换它**（否则每点一次多一条），并把新 id **回写进设计快照**（`saveDesignPreview`）—— 这样失败后离开本页再进来下单，仍然替换同一条。
     - ⚠️ 我的订单页目前还在 `USE_MOCK_ORDERS` 假数据阶段，跳过去看不到新订单 —— 接列表接口时一起关。
 - **设计图合成（用户 2026-11-02，`utils/design-export.ts`）**：
