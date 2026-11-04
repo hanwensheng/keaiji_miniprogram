@@ -997,20 +997,35 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 > 用户 2026-10-10 给了一版我的订单设计图（列表 + 各状态详情页），原话："跟老项目我的订单很像，逻辑啥的也都差不多，布局结构都一样，就是些细节不一样，你先建一个我的订单相关页面"。**本轮只做列表页**（详情页那几张还没做）。
 
 - **独立新页**：路由 `pages-sub/my-orders-new/index`，导航标题「我的订单」；老页 `pages-sub/my-orders` 保留、不维护（第 12 节口径）。逻辑整体照老页搬（tab 筛选请求、倒计时、取消 / 支付 / 退款 / 删除 / 物流），只按设计图收敛了展示。
-- **Tab 有 6 个**：全部 / 待付款 / 待发货 / 待收货 / 已完成 / **交易取消**。
-  - 2026-10-10 先做 5 个（"只保留这五个"），交易取消当时归在「全部」里、状态文案统一「交易取消」；**2026-10-12 用户把「交易取消」补成第 6 个 tab**，内容 = 已取消 + 已退款（**已关闭**同属「交易取消」文案，一并收进来）→ 见下面「tab 筛选」与「横向滚动」两条。
-  - 状态文案见 `utils/order-status.ts`：已取消 / 已退款 / 已关闭 都显示「交易取消」，待付款（老页叫「待支付」）。
-- **tab 筛选用状态集合**：`TABS` 每项是 `orderStatuses?: number[]`（不是单值）——「全部」不筛，其余单状态，只有「交易取消」是多状态 `[CANCELED, REFUNDED, CLOSED]`；过滤统一走 `matchCurrentTab()`。⚠️ 真实接口 `/v1/bizOrder/findAllBySearch` 只吃**单状态** `orderStatus`：单状态 tab 照旧下发，多状态的「交易取消」不下发 → 拿回来前端补过滤（接口以后支持状态列表时改成一次请求）。
-- **tab 栏横向滚动**（用户 2026-10-12："tab 是可以横向滚动的，第五个 tab 展示一半代表可以滚动"）：`ScrollView scrollX` + 内容 `.mo-tabs-inner`（`inline-flex` + 左右 12 内边距）—— ⚠️ 容器要 `white-space: nowrap`，且 tab **定宽 80**（`flex-shrink: 0`，**别改回 `flex: 1`**）：按 375 屏算 `12 + 4×80 + 40 = 372 ≈ 375`，正好第 5 个露一半、第 6 个在屏外。
-  - **选中的 tab 会自动滚进可视区**（用户 2026-10-12："已完成跟已取消在订单列表页应该向前滚动一下，要不然看不到 tab 了"）：`ScrollView` 上加 `scrollIntoView={'mo-tab-' + activeTab}` + `scrollWithAnimation`，每个 tab 带 `id`。⚠️ **不能首次渲染就带值** —— 那一刻 ScrollView 还没量到子元素，小程序会忽略；所以 `useEffect` 里先清空、`setTimeout 50ms` 再赋值（值变化才滚）。滚动位置会自动夹到内容末端：选第 5、6 个 tab 时实际是滚到最右（正好露出这两个）。
-- **状态文案**：待付款（老页写的是「待支付」，新页按设计图改成「待付款」）/ 待发货 / 待收货 / 已完成 / 退款中 / 交易取消；红色高亮仍是 待付款 / 待发货 / 待收货。
-- **卡片**（设计图）= 商品图外框 **80×80 / 圆角 8 / 底色 `#E8EAEB`**（`.mo-card-thumb`，里面图片 `mode='aspectFit'` **完整展示**，口径同确认订单页的缩略图）+ 标题（状态在卡片右上角）+ 规格行 + 价格行（左下灰字 `orderPrice`、右下「实付」+ `payPrice`）+ 物流条（仅待发货 / 待收货；待发货固定「发货信息 + 预计2个工作日内发货」—— 用户 2026-10-10 从"最晚 xx 发货"改的，不再拼 `deliveryTime`；待收货是「运输中 + `deliveryPromiseTime`」，**「查看物流」入口和箭头图标已注释隐藏**，用户 2026-10-10）卡片内边距 / 间距等细节**以 `index.scss` 为准**（用户 2026-10-10 自己调过）。
+- **Tab 有 5 个**：全部 / 待付款 / 待发货 / 待收货 / 已完成。
+  - 历史：2026-10-10 先做 5 个 → 2026-10-12 补第 6 个「交易取消」→ **2026-11-04 用户要求去掉「交易取消」，回到 5 个**。
+  - 已取消 / 已退款 / 已关闭的订单**仍在「全部」里显示**，状态文案**逐个直译**（2026-11-04 用户："不能无脑都叫交易取消了，得改成跟随接口状态来的已取消、已退款、已关闭"）→ 见 `utils/order-status.ts` 的 `STATUS_TEXT_MAP` / `getStatusText()`。
+  - 状态文案见 `utils/order-status.ts`：待付款 / 待发货 / 待收货 / 已完成 / 退款中 / **已退款** / **已取消** / **已关闭** / 待制作；未知状态兜底 `-`。
+- **tab 筛选用状态集合**：`TABS` 每项是 `orderStatuses?: number[]`（不是单值）——「全部」不筛（`undefined`），其余都是单状态。
+- **列表接口 = `POST /v1/ordOrder/findPageBySearch`（2026-11-04 接）**：body `{ orderStatus?, pageNum, pageSize }`，`orderStatus` **不传 = 全部**，每个 tab 直接下发单状态值；返回用 `pickOrderPage()` 解析（数组 / `{ list, total }` 都认）。
+  - **分页 + 滚动容器**：`PAGE_SIZE = 10`，`ORDER_PAGE_START = 1`（已确认从 1 起）。列表放在 **`ScrollView scrollY`（`.mo-scroll`）** 里，**页面级不再滚动**：
+    - ⚠️ **`ScrollView` 的高度必须显式下发**（`style={{ height: windowHeight - navBarHeight }}`），**不能只给 `flex: 1`** —— Taro 编译后的内部结构里 flex 常常算不出高度，症状是「上拉加载永不触发」「列表中间下滑被误判成下拉刷新」「刷新后卡住滚不回去」（2026-11-04 真机踩到）。
+    - 上拉 = `onScrollToLower`（`lowerThreshold: 100`）→ `loadMore()`，底部「⭕ 加载中... / 没有更多了」；
+    - 下拉 = `refresherEnabled` + `refresherTriggered={refreshing}` + `onRefresherRefresh` → `refresh('pull')`；**`enablePullDownRefresh` 必须是 `false`**。
+    - ⚠️ **为什么不用页面级下拉刷新**（2026-11-04 真机踩到）：页面是自定义导航栏（`BasePage`），页面级 `enablePullDownRefresh` 的指示器**固定在状态栏位置**、被导航栏压住，只露一条缝。换成 `ScrollView` 自带 `refresher-*` 后指示器出现在**滚动容器顶部（tab 栏下方）**，位置正确、样式仍是原生的。
+    - `refresh('pull')` **不清空列表**（保留旧数据），失败只 toast；`refresh()`（首屏 / 切 tab / 操作后）走整页 `loading` + 大一号转圈。
+  - **卡片字段来源变了**（新接口和老 `bizOrder` 不是一套）：缩略图 = `showImg`（兜底 `printImg1`）、标题 = `modelName`、规格 = `printEffectName` + `isRing`（`utils/order-spec.ts`）。
+  - 类型是 `OrdOrder`（`api/modules/order.ts`），**不是** `MerchantOrder`；详情页走 `GET /v1/ordOrder/findById/{id}`（与 app 同一个接口）。
+  - **订单操作接口全部走 `ordOrder`（2026-11-04 用户给全）**：取消 `POST /v1/ordOrder/cancel/{pkId}`、退款 `refund/{pkId}`、确认收货 `confirmReceipt/{pkId}`、删除 `deleteById/{pkId}` —— **都是 POST + 路径带 pkId、无 body**（`cancelOrdOrder` / `refundOrdOrder` / `confirmReceiptOrdOrder` / `deleteOrdOrder`）。
+    - ⚠️ 老的 `/v1/bizOrder/{cancel,refund,confirmReceipt,deleteById}` 那组**查不到新订单**（不同的表），只剩不维护的老页（`my-orders` / `order-detail`）在用。
+    - 四个操作在列表页和详情页都有 **`Taro.showModal` 二次确认**（取消 / 申请退款 / 确认收货 / 删除）。
+- **tab 栏：5 个等分、一屏放得下、不滚动**（2026-11-04）：`ScrollView scrollX` 保留（小屏极端情况兜底），内容 `.mo-tabs-inner` 是 `flex` + `width: 100%` + 左右 12 内边距，`.mo-tab` 用 **`flex: 1` + `min-width: 0`**。
+  - ⚠️ **删掉了原来那套横向滚动相关实现**（`scrollIntoView` 自动定位、tab 定宽 80、`scrollWithAnimation`）：那是 6 个 tab 放不下时才需要的，5 个一屏放得下就没意义了。
+- **状态文案**：待付款（老页写的是「待支付」，新页按设计图改成「待付款」）/ 待发货 / 待收货 / 已完成 / 退款中 / 已退款 / 已取消 / 已关闭；红色高亮仍是 待付款 / 待发货 / 待收货。
+- **卡片**（设计图）= 商品图外框 **80×80 / 圆角 8 / 底色 `#E8EAEB`**（`.mo-card-thumb`，里面图片 `mode='aspectFit'` **完整展示**，口径同确认订单页的缩略图）+ 标题（状态在卡片右上角）+ 规格行 + 价格行（左下灰字 `orderPrice`、右下「实付」+ `payPrice`）+ 物流条（仅待发货 / 待收货；**「查看物流」入口和箭头图标已注释隐藏**，用户 2026-10-10）。卡片内边距 / 间距等细节**以 `index.scss` 为准**。
+  - **物流条（2026-11-04 改）**：待发货 = 「发货信息 + 预计2个工作日内发货」（还没发货，文案写死）；**待收货 = 「发货信息 + `deliveryTime`」**（`formatShipTime()` 只到分钟、不显示秒；没给时间就显示「已发货」）。⚠️ 原来的「运输中 + `deliveryPromiseTime`」口径**已废弃**（新接口没有预计送达字段）。
   - **规格行 = 「工艺 + 磁吸」两段**（用户 2026-10-10：`双层精透` + `有磁吸 / 无磁吸`，一行两段、中间 **10px** 间距），由 `index.logic.ts` 的 `getSpecParts()` 返回字符串数组渲染。⚠️ 这两个字段**现在只存在于 mock 里**（`mock-orders.ts` 的 `OrderSpecFields`，接口待定），真实接口给别的字段名时只改 `getSpecParts` 这一处。（原来的壳尺寸文案 `formatSizeLabel` 已被替换掉。）
   - 老页卡片头那行「单品 / 组合」标签**已去掉**（设计图没有）；⚠️ **新项目只有单品订单**（用户 2026-10-10："不存在组合订单了，只有一种单品订单"）→ 页面里**没有**组合分支，图片 / 规格都只取 `imgList[0]`，老页那套多图横滚不再需要。
-- **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOnline`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；已完成 / 交易取消 = 删除订单 + 下单按钮（**已完成 = 「再买一单」、交易取消 = 「重新下单」**，口径见第 19 节；按钮行为 = 回首页开规格抽屉，同「去制作」）。
+- **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOrdOrder`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；**已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 = 只保留「删除订单」**。
+  - ⚠️ **「再买一单」「重新下单」两个按钮 2026-11-04 已删除**（用户："删除再买一单跟重新下单按钮及功能，订单详情的也是一样删除"）—— 它们原来只是回首页开一个空白规格抽屉，带不回这单的设计（订单没存图层数据 / 草稿 id），容易误导。**详情页与列表页口径一致**。
 - **空态** = `icon_order_default.svg`（60×60）+ 「暂无订单」+ 黑色胶囊「去制作」；点「去制作」/「再次下单」= **回首页并弹出首页的规格抽屉**（用户 2026-10-10 要求"跟老项目一样"），走 `hooks/useSpecDrawer` 的 **`openSpecDrawerOnTabBar(0)`** = `setStorageSync('specDrawerPendingTab', '0')` + `switchTab`，由首页 `useSpecDrawer(0)` 的 `useDidShow` 消费。
   - ⚠️ **踩过的坑（2026-10-10，用户实测"跳转到首页抽屉没打开"）**：老页那种「先 `Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, 0)` 再 `switchTab`」在**目标 TabBar 页首次加载时会丢事件** —— 它的监听器要等 React 挂载后才注册，而事件在 `switchTab` 之前就同步发出去了，只有"首页早就挂载过"的路径才碰巧能用（编译模式直接打开 `my-orders-new` / 冷启动直达子包页必现）。storage 标记这条路两种入口都稳（已挂载的 TabBar 页 `switchTab` 同样会触发 `onShow`）。老页 `my-orders` 仍是老写法，**没改**（第 12 节口径：老页不为它写代码）。
-- ⚠️ **临时开关：本地假数据**（**已挪到 `src/mocks/orders.ts`**，2026-10-10 做详情页时与它共用同一份；开关是 `USE_MOCK_ORDERS`，当前 `true`）—— 用户 2026-10-10："因为目前接口不通的，mock 一点假数据看看效果"。开着时不发请求，直接用一份覆盖各状态的假订单（待付款 2 / 待发货 2 / 待收货 2 / 已完成 2 / 交易取消 2 / 退款中 1，机型混着 iPhone 15 Pro Max、iPhone 16 Pro、华为 Mate 60 Pro），下单 / 支付时间**相对"现在"生成**所以待付款 15 分钟、退款 30 分钟倒计时一进页面就在跑；**操作按钮也走本地假成功**（取消 → 交易取消、申请退款 → 退款中、确认收货 → 已完成、删除 → 从列表移除、立即支付 → 待发货），不碰接口、不弹网络错误。接口通了把开关改 `false` 即恢复真实请求（那条路一直在 `index.logic.ts` 里）；不再需要时删掉 `src/mocks/orders.ts` + logic 里的 `refreshMockOrders` / `applyMockChange` 即可。
+- ✅ **本地假数据已下线（2026-11-04）**：`src/mocks/orders.ts` 的 `USE_MOCK_ORDERS` 改成 `false` 且**两个页面都不再引用它**（列表走 `ordOrder/findPageBySearch`、详情走 `ordOrder/findById`、轨迹走 `getOrderTrace`）。文件先留着（断网看样式时能临时恢复），确认不再需要可以整份删掉。
 - ✅ **入口已切到新页**（用户 2026-10-10："把「我的订单」入口整体切到 my-orders-new"）：
   - `pages/mine` 的「我的订单」→ `navigateTo('/pages-sub/my-orders-new/index')`（首页没有订单入口，只有 TabBar 到「我的」）。
   - `components/pay-success-popup`（支付成功弹窗「查看订单」）→ `reLaunch('/pages-sub/my-orders-new/index?from=cancel-pay')`。
@@ -1037,11 +1052,14 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - ⚠️ 地址块**没有「复制」按钮**（用户 2026-10-10 纠正）：姓名后面那个是**「默认」标识** —— `28×14px`、底色 `#222`、白字 `10px`、`border-radius: 7px 7px 7px 0`（左下直角）。数据取 `addressIsDefault`（**接口待定**，现在 mock 一律给 `true`）。
 - **底部栏**（`BasePage` 的 `bottomBarComponent`，用户 2026-10-10 给的规格）：整条**设计高 108px（含安全区）**、底色 `#F6F6F6`、上边一条 `1PX rgba(0,0,0,.1)`，**按钮距顶 28px**、按钮本身 **34px 高**胶囊。⚠️ 传给 BasePage 的 `bottomBarHeight` 要传 **108 − 安全区**（页面自己算 `safeAreaBottom`，算不出按 34 兜底）—— BasePage 会在这条下面**再垫一条同色安全区**（`safeAreaBackgroundColor='#F6F6F6'`），两条加起来才是设计稿的 108。按钮组用 `margin-left: auto` 贴右。
 - 待付款时底栏**左侧多一块「总计 ¥107.30」**（`.od-bottom-total`，金额取 `payPrice`）：行高 = 按钮高 34；**只有「总计」二字是 `rgba(0,0,0,.5)`（12px）**，符号与金额都是 `#000` —— 符号 **12px/600**、金额 **16px/600**、**两者之间不加间距**（用户 2026-10-10 澄清的颜色分工）。
-- **按钮内容**（按状态）：待付款 = 取消订单 + 去支付（倒计时）；待发货 = 申请退款（倒计时）；待收货 = 确认收货；已完成 = 删除订单 + **再买一单**；交易取消 / 退款中 = 删除订单 + **重新下单**。✅ 下单按钮文案**只有两种**（用户 2026-10-10 明确："没有再次下单"）：**已完成 = 「再买一单」、交易取消 / 退款中 = 「重新下单」** —— **详情页与列表页卡片都按这个口径**（列表页原先那句「再次下单」已改）。
+- **按钮内容**（按状态）：待付款 = 取消订单 + 去支付（倒计时）；待发货 = 申请退款（倒计时）；待收货 = 确认收货；**已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 = 只有「删除订单」**。
+  - ⚠️ 「再买一单」「重新下单」**2026-11-04 用户要求删除**（连同功能）—— 详见 16 节按钮口径那条；**详情页与列表页一致**。
+  - ⚠️ 「待制作（`TO_BE_UPLOAD = 8`）」**新接口没有这个状态**（用户 2026-11-04 确认），新页不再按它判断按钮；`OrderStatus` 里的枚举和老页文案保留（老接口用过）。
 - **数据（mock）**：按 `pkId` 从 `@/mocks/orders.ts` 取那条假订单（**与列表页共用同一份**，所以点进来数据对得上）；轨迹走 `getMockOrderTrace()`。操作按钮同样是**本地假成功**（取消 → 交易取消、支付 → 待发货、退款 → 退款中、确认收货 → 已完成、删除 → 回列表），接口通了去掉 mock 开关即可（`orderApi.findById` / `getOrderTrace` / 各操作接口那条路都在）。
 - **本轮顺手抽的公共件（列表页 + 详情页共用，改口径只改一处）**：
   - `src/mocks/orders.ts` —— 订单假数据 + 假物流轨迹 + `USE_MOCK_ORDERS`（原先在 `my-orders-new/mock-orders.ts`，已挪走）
   - `src/utils/order-countdown.ts` —— 支付 / 退款倒计时口径 + `formatCountdown`（并给时间字符串解析失败加了兜底，不再可能渲染 `NaN:NaN`）
+    - ⚠️ **时间解析必须兼容 iOS**（2026-11-04）：iOS 的 JSCore **不认 `2026-11-04 11:52:58`**（空格 + 短横线）→ `Invalid Date`；安卓认得。用 `toTimestamp()` 统一处理：ISO（含 `T`）原样给 `new Date`，否则 `-` 换 `/`。**不修的话 iOS 上待付款倒计时恒为"已过期"→「去支付」按钮直接不显示**（列表 / 详情都一样）。
   - `src/utils/order-status.ts` —— `STATUS_TEXT_MAP` / `HIGHLIGHT_STATUSES`
   - `src/utils/order-spec.ts` —— `OrderSpecFields` + `getOrderSpecParts`（工艺 + 磁吸两段）
   - `src/components/countdown-text/` —— 逐字符定宽的倒计时文本组件（字符宽度用 `em` 跟字号自适应；列表页原来那套 `.mo-btn-time-char` 已删，只留容器宽度）
@@ -1053,7 +1071,8 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **尺寸是量图得来的**：设计图图形宽 511 ↔ 设计宽 375 → **缩放 ≈ 1.27**（校验：导航标题「我的」2 字 ↔ 43px → 17.7pt ≈ `BaseNavBar` 默认的 18px ✓；头像圆 82px ↔ 64pt = `icon_avatar.svg` 的原尺寸 ✓）。改成**独立 `index.scss` + 语义类名**（原来是 Tailwind 内联类，尺寸多了不好读）。
 - **头部**：`BasePage navTitle='我的' navShowBack={false}`；头像 **64×64** 圆形（**固定用 `icon_avatar.svg`，不取接口 `userImg`** —— 2026-10-28 用户要求；后端给的是 `/app/user_img/logo.png` 这种相对路径，小程序加载不出来）、距导航栏底 **23**；昵称 18px/600/`#000`（距头像 12）；ID 行 12px/`rgba(0,0,0,.4)`（距昵称 6）。
   - **ID 就一段** = `id{pkId}`（用户 2026-10-28："Id 这里只有这个不会有下划线后面的字段"）。⚠️ `pkId` 后端下发的是**字符串**（19 位雪花，如 `"372906277090131969"`，声明成 `number` 会丢精度）。
-- **「我的订单」卡片**（`margin: 35px 20px 0` —— 35 是量出来的、比卡片之间那 16 大；`padding: 12`、圆角 16）：标题行 `我的订单` 14px/600 + 右侧 `全部` 14px `rgba(0,0,0,.5)` + `icon_more_right` 16px；下面 **5 个状态入口等分一行**：待支付 / 待发货 / 待收货 / 已完成 / 取消（图标 24px、文案 12px `#4d4d4d`、距图标 6）。
+- **「我的订单」卡片**（`margin: 35px 20px 0` —— 35 是量出来的、比卡片之间那 16 大；`padding: 12`、圆角 16）：标题行 `我的订单` 14px/600 + 右侧 `全部` 14px `rgba(0,0,0,.5)` + `icon_more_right` 16px；下面 **4 个状态入口等分一行**：待支付 / 待发货 / 待收货 / 已完成（图标 24px、文案 12px `#4d4d4d`、距图标 6）。
+  - ⚠️ 第 5 个「取消」入口 **2026-11-04 随订单页「交易取消」tab 一起下线**（`ORDER_ENTRIES` 里删掉，`icon_quxiao.svg` 暂不引用）；布局是 `flex: 1` 等分，自动变 4 格。
   - **点状态入口 = 打开订单列表并直接选中对应 tab**（`/pages-sub/my-orders-new/index?tab=<key>`）——为此给 `my-orders-new` 的 `activeTab` 初值加了读 `router.params.tab`（认不出就回「全部」）。⚠️ 注意两处文案不一致是**故意的**：这里按设计图叫「待支付」，列表页 tab 叫「待付款」；「取消」对应列表页的「交易取消」tab（`key: 'canceled'`）。
 - **功能卡片**（`margin: 16px 20px 0`）：两行 `地址管理` / `联系客服`，**行高 60**、左内边距 12、右内边距 16；左侧 **36 的浅黄圆**（`#FFFAE8`）+ 里面 **20px** 的图标（`icon_addres` / `icon_customer_service` 是 20 viewBox、**只有描边/图形、没有底圆**，底圆是页面画的）；文案 12px `#000` 距图标 8；右侧 `icon_more_right` 16px 靠右。
   - 行间分割线用 `.mine-fn-row + .mine-fn-row::before` 画：`#F5F5F5`、高 1、**左缩进 56**（= 12 内边距 + 36 图标 + 8 间距，正好和文字左对齐）、右边不留空。
