@@ -1,3 +1,4 @@
+import Taro from '@tarojs/taro';
 import { request, uploadImage, uploadImages } from '../request';
 
 export interface SaveOrderParams {
@@ -124,8 +125,6 @@ export interface OrdOrderSaveParams {
   salesId?: string;
   salesName?: string;
   subMchId?: string;
-  /** 其它后端字段（订单号等由后端生成，不传） */
-  [key: string]: unknown;
 }
 
 /** 订单状态 */
@@ -231,6 +230,98 @@ export interface ShareDetailItem {
   type: string;
 }
 
+/**
+ * 创建订单的返回（`/v1/ordOrder/save`）
+ *
+ * 📌 实测字段是 **`pkId`**（与后端实体一致）；`orderId` 只是兜底 —— 后端在不同环境下
+ * 两个名字都出现过，取 id 一律走 `readOrderId`，调用方不用关心用哪个。
+ */
+export interface OrdOrderCreated {
+  pkId?: string | number;
+  orderId?: string | number;
+  orderNo?: string;
+}
+
+/**
+ * 发起支付的返回（`/v1/ordOrder/pay/{id}`）
+ *
+ * 📌 2026-11-03 实测：`{ payParams: { appId, timeStamp, nonceStr, package, signType, paySign } }`
+ * —— 标准 JSAPI 参数，直接喂 `Taro.requestPayment`。
+ */
+export interface OrdOrderPayResult {
+  payParams?: WechatPayParams;
+  orderNo?: string;
+}
+
+/**
+ * 取订单 id（`pkId` 优先 —— 后端实体的主键名；`orderId` 兜底；`0` / 空视为无效）
+ *
+ * ⚠️ 拿不到有效 id 就不能调 `pay/{id}`（后端会报订单不存在），调用方必须中止流程。
+ */
+export function readOrderId(created: OrdOrderCreated | null | undefined): string {
+  const raw = created?.pkId ?? created?.orderId;
+  if (raw == null || raw === '') return '';
+
+  const value = String(raw);
+  return value === '0' ? '' : value;
+}
+
+/** 小程序自己的 appid（运行时取，不硬编码；取不到返回空串） */
+export function getMiniProgramAppId(): string {
+  try {
+    return Taro.getAccountInfoSync?.()?.miniProgram?.appId || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 支付参数是不是**小程序**这一侧的（两道校验，都是 2026-11-03 实际踩过的坑）
+ *
+ * 1. **`package` 必须是 `prepay_id=xxx`**：App 那套给的是 `Sign=WXPay`，小程序拿去调会被微信
+ *    报「调用支付JSAPI缺少参数: total_fee」；
+ * 2. **`appId` 要与小程序 appid 一致**：不一致说明后端还在用 App 的微信应用 / 商户号下单
+ *    （会报 `APPID_MCHID_NOT_MATCH`）。
+ *
+ * 不合格时页面直接提示「支付参数不匹配，请联系客服」，不让用户看微信的天书错误。
+ */
+export function isMiniProgramPayParams(params: WechatPayParams | null | undefined): boolean {
+  if (!params) return false;
+  if (!params.package?.startsWith('prepay_id=')) return false;
+
+  const appId = getMiniProgramAppId();
+  // 后端没下发 appId 时只查 package 格式，避免误伤
+  return !params.appId || !appId || params.appId === appId;
+}
+
+/**
+ * 取小程序微信支付参数
+ *
+ * 结构已定（2026-11-03 实测通过、与后端确认）：参数就在 `payParams` 里
+ * （`request` 已解包外层 `data`）—— **不做多层嵌套 / 字段名兼容**，
+ * 四个必要字段（timeStamp / nonceStr / package / paySign）缺一返回 null。
+ *
+ * `signType` 缺失时按微信默认 `MD5`；`timeStamp` 兼容数字（后端现在是 string，防御用）。
+ */
+export function readPayParams(
+  result: OrdOrderPayResult | null | undefined,
+): WechatPayParams | null {
+  const params = result?.payParams;
+  if (!params) return null;
+
+  const timeStamp = params.timeStamp != null ? String(params.timeStamp) : '';
+  if (!timeStamp || !params.nonceStr || !params.package || !params.paySign) return null;
+
+  return {
+    timeStamp,
+    nonceStr: params.nonceStr,
+    package: params.package,
+    signType: params.signType || 'MD5',
+    paySign: params.paySign,
+    appId: params.appId || '',
+  };
+}
+
 export const orderApi = {
   /** 获取阶梯价格信息 */
   getPrice() {
@@ -314,14 +405,25 @@ export const orderApi = {
   /**
    * **创建线上订单**（`/v1/ordOrder/save`，2026-11-02）
    *
-   * 生成的就是**待支付**订单（`orderStatus` / `payStatus` = 0）；支付走另一条链路。
-   * 返回体只用到主键 / 订单号（结构未定，宽松处理）。
+   * 生成的就是**待支付**订单（`orderStatus` / `payStatus` = 0）；支付走 `payOnline`。
    */
   saveOnline(data: OrdOrderSaveParams) {
-    return request<{ pkId?: string; orderNo?: string; [key: string]: unknown } | null>({
+    return request<OrdOrderCreated | null>({
       url: '/v1/ordOrder/save',
       method: 'POST',
       data,
+    });
+  },
+
+  /**
+   * **发起微信支付**（`POST /v1/ordOrder/pay/{id}`，2026-11-03）
+   *
+   * 返回的 `payParams` 直接给 `Taro.requestPayment`（同老项目 `bizOrder/saveAppend` 的口径）。
+   */
+  payOnline(orderId: string | number) {
+    return request<OrdOrderPayResult>({
+      url: `/v1/ordOrder/pay/${orderId}`,
+      method: 'POST',
     });
   },
 

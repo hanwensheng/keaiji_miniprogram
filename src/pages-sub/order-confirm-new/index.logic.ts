@@ -2,7 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Taro, { useDidShow, useUnload } from '@tarojs/taro';
 import { addressApi } from '@/api/modules/address';
 import type { AddressItem } from '@/api/modules/address';
-import { orderApi, OrderStatus } from '@/api/modules/order';
+import {
+  orderApi,
+  OrderStatus,
+  getMiniProgramAppId,
+  isMiniProgramPayParams,
+  readOrderId,
+  readPayParams,
+} from '@/api/modules/order';
 import type { OrdOrderSaveParams } from '@/api/modules/order';
 import { findCachedPhoneModel, usePhoneCatalog } from '@/components/spec-drawer/catalog';
 import { buildMagnetOptions, type MagnetType } from '@/components/spec-drawer/phone-models';
@@ -35,20 +42,24 @@ import { useAppStore } from '@/store';
  * 下单时**不传价格字段**（后端自动匹配），只有 `designPrice` 传 0（DB 非空无默认）。
  */
 
-/** 满多少元包邮 */
-const FREE_SHIPPING_AMOUNT = 40;
-/** 未满包邮时的运费（TODO 接口：按 `getPrice().deliveryPrice` 下发，先兜底 10） */
-const DELIVERY_FEE_FALLBACK = 10;
+/**
+ * 运费：**目前全站包邮，固定 0**
+ *
+ * 用户 2026-11-03：\"目前都是包邮的，所以确认订单的邮费都是 0，而不是 10\"。
+ * 之前那套"满 40 包邮、否则 10"是占位口径，已废弃（商品价低时会莫名其妙多出 10 块运费）。
+ * TODO(接口)：将来要收运费时按 `getPrice().deliveryPrice` 下发，改这一处即可。
+ */
+const SHIPPING_FEE = 0;
 /** 选地址用的 storage key（`pages-sub/address` 选完写它，本页 `useDidShow` 读） */
 const SELECTED_ADDRESS_KEY = 'selectedAddress';
 /** 地址页（带 `from=order-confirm` 才会进「选地址」模式） */
 const ADDRESS_PAGE_URL = '/pages-sub/address/index?from=order-confirm';
 
 /**
- * 下单成功后去「我的订单 - 待付款」
+ * 「我的订单 - 待付款」
  *
- * 用户 2026-11-02：待支付订单的流程是"保存订单 → 拉起支付 → 用户取消支付 → 跳我的订单"，
- * **不弹支付成功弹窗**（那个弹窗只给真支付成功用）。支付接口没通时，下单成功等同"取消支付"。
+ * 订单已落库但**没付成功**（用户取消 / 支付失败）→ 落到这里（同老项目 `?from=cancel-pay`）。
+ * 支付成功走的是 `PaySuccessPopup`（不跳转），见 `handlePay`。
  */
 const MY_ORDERS_URL = '/pages-sub/my-orders-new/index?from=cancel-pay&tab=pending_payment';
 
@@ -69,6 +80,16 @@ const ORDER_FIXED_CONTEXT = {
   salesName: '韩建胜',
   subMchId: '123',
 };
+
+/**
+ * 金额展示：**0 显示 `0`，不是 0 才带两位小数**
+ *
+ * 用户 2026-11-03："直接 ¥0 就行，不需要 .00" —— 运费 / 优惠目前都是 0，显示 `¥0` 更干净；
+ * 非 0 金额仍保留两位（如 `¥109.00`）。
+ */
+export function formatMoney(value: number) {
+  return value === 0 ? '0' : value.toFixed(2);
+}
 
 /** 本页展示的一条商品（固定 1 条 = 这份设计） */
 export interface OrderConfirmItem {
@@ -183,8 +204,8 @@ export function useOrderConfirmNewLogic() {
   /**
    * 「支付成功」弹窗（`components/pay-success-popup`）
    *
-   * ⚠️ **当前恒为 false**：支付接口还没通，下单成功直接跳我的订单（＝取消支付分支）。
-   * 支付接上后由 `Taro.requestPayment` 的 success 回调置 true，代码保留别删。
+   * 只有 `Taro.requestPayment` **成功**才置 true（弹窗里倒计时回首页 / 「查看订单」）；
+   * 取消 / 失败不弹，走 toast + 跳「我的订单 - 待付款」。
    */
   const [payPopupVisible, setPayPopupVisible] = useState(false);
   /** 下单中（生成 / 上传设计图 + 提交订单，防重复点击） */
@@ -235,12 +256,19 @@ export function useOrderConfirmNewLogic() {
     [items],
   );
 
-  /** 运费：满 40 包邮（效果价通常 ≥ 40，所以实际是 0） */
-  const shippingFee =
-    items.length === 0 || goodsTotal >= FREE_SHIPPING_AMOUNT ? 0 : DELIVERY_FEE_FALLBACK;
+  /** 运费（目前全站包邮，固定 0，见文件头 `SHIPPING_FEE`） */
+  const shippingFee = SHIPPING_FEE;
 
-  /** 底栏「总计」= 商品金额 + 运费（本页没有优惠，所以费用明细里的「总计」与它同值） */
-  const totalAmount = Number((goodsTotal + shippingFee).toFixed(2));
+  /**
+   * 优惠金额：**目前没有优惠活动，固定 0**
+   *
+   * 用户 2026-11-03：\"目前也是没有优惠的也显示 0\" —— 所以费用明细里保留「优惠」这一行、
+   * 金额显示 `0.00`（不是隐藏）。将来接优惠券时改这一处。
+   */
+  const totalDiscount = 0;
+
+  /** 底栏「总计」= 商品金额 + 运费 − 优惠（优惠为 0，所以当前就是商品金额） */
+  const totalAmount = Number((goodsTotal + shippingFee - totalDiscount).toFixed(2));
 
   useDidShow(() => {
     if (!mounted.current) {
@@ -273,20 +301,20 @@ export function useOrderConfirmNewLogic() {
   }, []);
 
   /**
-   * 「微信支付」按钮 —— **下单（生成待支付订单）**
+   * 「微信支付」按钮 —— **下单 + 拉起微信支付**（2026-11-03 接通）
    *
-   * 流程（支付接口没通，所以到"建单"为止）：
+   * 流程：
    * 1. 校验：商品未下架 → 设计快照在 → 有收货地址 → 有品牌（后端 `brandId` 必填）
-   * 2. 合成并上传三张设计图（`utils/design-export.ts`）
+   * 2. 存一份草稿（成功失败都存，见 `orderedDraftIdRef`）
+   * 3. 合成并上传三张设计图（`utils/design-export.ts`）
    *    - `printImg1` = 背景素材图（尺寸 = 磁环图原始宽高，内容坐标与磁环图一致）
    *    - `printImg2` = 前景素材图（**没做前景就不传**，为空串）
    *    - `showImg` = 预览图（含磁环 + 线稿图，尺寸与预览页一致）
-   * 3. `POST /v1/ordOrder/save` 建**待支付**订单
-   * 4. `clearWorkingDesign()` + `reLaunch` 到「我的订单 - 待付款」
-   *
-   * TODO(支付)：支付接口通了之后，在 ③ 的位置接 `Taro.requestPayment(payParams)` ——
-   * 成功走 `PaySuccessPopup`（本页已保留 `payPopupVisible`），取消/失败跳我的订单。
-   * ⚠️ 草稿**暂不删**（老规则：支付成功才删来源草稿，见 CLAUDE.md 16）。
+   * 4. `POST /v1/ordOrder/save` 建**待支付**订单 → 拿 `orderId` → `clearWorkingDesign()`
+   * 5. `POST /v1/ordOrder/pay/{id}` 拿 `payParams` → `Taro.requestPayment`
+   *    - **成功** → 弹 `PaySuccessPopup`（倒计时回首页 / 「查看订单」），**不跳转**
+   *    - **取消 / 失败** → toast + 1.1s 后跳「我的订单 - 待付款」（订单已落库，只是没付）
+   * ⚠️ 草稿**不删**（用户 2026-11-02 改成"只手动删"）。
    *
    * ⚠️ 商品下架时拦住（用户 2026-10-30）：正常路径进不来这个页面（抽屉 / 草稿箱 / 编辑页都拦了），
    * 这里是最后一道兜底，避免对下架商品出图 / 下单。
@@ -326,6 +354,9 @@ export function useOrderConfirmNewLogic() {
 
       Taro.showLoading({ title: '生成设计中…', mask: true });
 
+      /** 订单 id：拿到就说明**订单已落库**（待支付），后面无论支付成功 / 取消都去我的订单 */
+      let orderId = '';
+
       try {
         // ① 合成 + 上传三张设计图（`printImg2` 没前景时是空串，不上传）
         const art = design.art ?? EMPTY_ART;
@@ -340,22 +371,79 @@ export function useOrderConfirmNewLogic() {
 
         // ② 创建**待支付**订单
         Taro.showLoading({ title: '提交订单…', mask: true });
-        await orderApi.saveOnline(buildOrderParams(design, address, images, merchantId, brand));
+        const created = await orderApi.saveOnline(
+          buildOrderParams(design, address, images, merchantId, brand),
+        );
+        orderId = readOrderId(created);
+        if (!orderId) throw new Error('订单创建失败');
 
-        Taro.hideLoading();
-
-        // ③ 支付接口还没通 → 等同"取消支付"：清工作快照，直接进「我的订单 - 待付款」
-        //    ⚠️ 草稿**先不删**（老规则：真支付成功才删来源草稿，见 CLAUDE.md 16）
+        // 订单已经落库 → 工作快照没用了（草稿**不删**：用户 2026-11-02 改成"只手动删"）
         clearWorkingDesign();
-        Taro.reLaunch({ url: MY_ORDERS_URL });
+
+        // ③ 发起微信支付（`POST /v1/ordOrder/pay/{id}` → `payParams`）
+        //    接口是两步的（建单不返回支付参数），所以这里直接调 pay
+        Taro.showLoading({ title: '发起支付…', mask: true });
+        const payParams = readPayParams(await orderApi.payOnline(orderId));
+        /**
+         * 参数类错误（后端没给参数 / 给的是 App 的参数）→ **留在本页让用户重试**
+         *
+         * 这两条都不是"用户取消支付"，不该把人踢到我的订单页：
+         * 订单已经建好了，后端修好配置后用户在本页直接再点一次就能付。
+         * （`return` 会走到 `finally`，loading 和 `submitting` 都正常收尾。）
+         */
+        if (!payParams) {
+          Taro.hideLoading();
+          Taro.showToast({ title: '支付参数缺失，请稍后重试', icon: 'none' });
+          return;
+        }
+
+        // 排查用：后端下发的 appid 与小程序自己的 appid
+        // （不一致 = 后端还在用 App 的微信应用 / 商户号下单，必然 APPID_MCHID_NOT_MATCH 这类错误）
+        // eslint-disable-next-line no-console
+        console.log('[order-pay] appid =', payParams.appId, '/ 小程序 =', getMiniProgramAppId());
+
+        // ⚠️ 后端若返回的是 **App 支付**参数（appid 不是小程序的 / package=Sign=WXPay），
+        // 小程序根本用不了 —— 提前报人话，不要等微信抛「缺少参数: total_fee」那种天书
+        if (!isMiniProgramPayParams(payParams)) {
+          Taro.hideLoading();
+          Taro.showToast({ title: '支付参数不匹配，请联系客服', icon: 'none' });
+          return;
+        }
+
+        // ⚠️ 拉起微信支付前必须关掉 loading：否则遮罩会压在原生支付页上
+        Taro.hideLoading();
+        await Taro.requestPayment({
+          timeStamp: payParams.timeStamp,
+          nonceStr: payParams.nonceStr,
+          package: payParams.package,
+          signType: payParams.signType as 'MD5' | 'HMAC-SHA256' | 'RSA',
+          paySign: payParams.paySign,
+        });
+
+        // ④ 支付成功 → 弹「支付成功」（倒计时回首页 / 查看订单），**不跳转、不删草稿**
+        setPayPopupVisible(true);
       } catch (err) {
         Taro.hideLoading();
         // eslint-disable-next-line no-console
-        console.log('[order-save] failed', err);
+        console.log('[order-pay] failed', err);
+
+        // 取消支付要单独说话（同老项目：`errMsg` 里含 cancel）
+        const canceled = String((err as { errMsg?: string })?.errMsg || '').includes('cancel');
         // 合成阶段的错误（`缺少背景图` / `画布尺寸未就绪`）比笼统的"下单失败"更好排查；
         // 接口错误 `request` 那边已经 toast 过一次，这里最多重复一句短提示
-        const message = err instanceof Error && err.message ? err.message : '下单失败，请重试';
-        Taro.showToast({ title: message.slice(0, 20), icon: 'none' });
+        const message = canceled
+          ? '支付已取消'
+          : err instanceof Error && err.message
+            ? err.message
+            : '支付失败';
+        Taro.showToast({ title: message.slice(0, 20), icon: 'none', duration: 1000 });
+
+        // **订单已生成**（只是没付）→ 1.1s 后进「我的订单 - 待付款」（等 toast 显示完，同老项目）
+        if (orderId) {
+          setTimeout(() => {
+            Taro.reLaunch({ url: MY_ORDERS_URL }).catch(() => {});
+          }, 1100);
+        }
       } finally {
         setSubmitting(false);
       }
@@ -370,6 +458,8 @@ export function useOrderConfirmNewLogic() {
     items,
     goodsTotal,
     shippingFee,
+    /** 优惠金额（目前固定 0） */
+    totalDiscount,
     totalAmount,
     address,
     payPopupVisible,
