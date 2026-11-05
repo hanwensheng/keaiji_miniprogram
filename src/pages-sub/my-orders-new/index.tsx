@@ -36,8 +36,6 @@ export default function MyOrdersNew() {
     handleRefund,
     handleDelete,
     handleConfirmReceipt,
-    // 用户 2026-10-10：「查看物流」入口先注释隐藏，这里也先不接（恢复时放开）
-    // handleViewLogistics,
     handlePayOrder,
     getOrderImage,
     getSpecParts,
@@ -331,17 +329,6 @@ export default function MyOrdersNew() {
                         <Text className='mo-shipping-text'>
                           {shipTime ? `已发货 ${shipTime}` : '已发货'}
                         </Text>
-                        {/* 用户 2026-10-10：「查看物流」入口 + 箭头图标先注释隐藏（要恢复就把这段放开） */}
-                        {/* <View
-                        className='mo-shipping-link'
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleViewLogistics(order);
-                        }}
-                      >
-                        <Text className='mo-shipping-link-text'>查看物流</Text>
-                        <Image className='mo-shipping-link-icon' src={IconRight} />
-                      </View> */}
                       </View>
                     )}
 

@@ -8,7 +8,6 @@ import {
   readPayParams,
 } from '@/api/modules/order';
 import type { OrdOrder } from '@/api/modules/order';
-import { setLogisticsOrder } from '@/pages-sub/logistics-detail/index.logic';
 import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
@@ -259,11 +258,6 @@ export function useMyOrdersNewLogic() {
     }
   };
 
-  const handleViewLogistics = (order: OrdOrder) => {
-    setLogisticsOrder(order);
-    Taro.navigateTo({ url: '/pages-sub/logistics-detail/index' });
-  };
-
   /** 卡片缩略图：新接口用 `showImg`（预览图），兜底背景素材图 */
   const getOrderImage = (order: OrdOrder) => order.showImg || order.printImg1 || '';
 
@@ -368,7 +362,6 @@ export function useMyOrdersNewLogic() {
     handleRefund,
     handleDelete,
     handleConfirmReceipt,
-    handleViewLogistics,
     handlePayOrder,
     getOrderImage,
     getSpecParts: getOrderSpecParts,

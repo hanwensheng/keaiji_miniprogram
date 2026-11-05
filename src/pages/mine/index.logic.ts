@@ -99,10 +99,6 @@ export function useMineLogic() {
     });
   }, [logout]);
 
-  const handleEditProfile = useCallback(() => {
-    Taro.navigateTo({ url: '/pages-sub/edit-profile/index' });
-  }, []);
-
   return {
     isLoggedIn,
     displayName,
@@ -111,7 +107,6 @@ export function useMineLogic() {
     handleOrderEntry,
     handleLogin,
     handleLogout,
-    handleEditProfile,
     specDrawerVisible,
     closeSpecDrawer,
     handleSpecConfirm,

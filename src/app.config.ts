@@ -4,23 +4,23 @@ export default {
     {
       root: 'pages-sub',
       name: 'pages-sub',
+      /*
+       * ⚠️ 2026-11-05 清理老项目，已删除的页面：
+       * - `editor` / `editor-crop` / `order-confirm` / `my-orders` / `order-detail` /
+       *   `logistics-detail`（新流程对应 `editor-new` / `order-confirm-new` /
+       *   `my-orders-new` / `order-detail-new`，物流已并入订单详情）
+       * - `product-details`（商品详情：360° 图 + 3D 模型，无任何入口）
+       * - `edit-profile`（编辑资料：老占位页，全假数据、无入口）
+       */
       pages: [
-        'editor/index',
         'editor-new/index',
-        'editor-crop/index',
-        'order-confirm/index',
         'order-confirm-new/index',
-        'my-orders/index',
         'my-orders-new/index',
-        'order-detail/index',
         'order-detail-new/index',
-        'logistics-detail/index',
         'customer-service/index',
         'address/index',
         'add-address/index',
-        'edit-profile/index',
         'draft/index',
-        'product-details/index',
         'model-3d/index',
         'preview/index',
       ],

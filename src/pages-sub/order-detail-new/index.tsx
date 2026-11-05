@@ -17,8 +17,8 @@ const BOTTOM_BAR_HEIGHT = 108;
  * 订单详情（新版，用户 2026-10-10 的设计图）
  *
  * 结构：物流 + 地址卡 → 商品 + 价格明细 + 订单信息卡 → 底部按钮（按状态变）；
- * 物流轨迹**已并入本页**（老的 `pages-sub/logistics-detail` 不再用）。
- * 数据：接口不通期间走 `@/mocks/orders.ts`（按 pkId 取列表里那条）。
+ * 物流轨迹**已并入本页**（老的 `pages-sub/logistics-detail` 已于 2026-11-05 删除）。
+ * 数据：`GET /v1/ordOrder/findById/{pkId}`（mock 同日删除）。
  */
 export default function OrderDetailNew() {
   const {
