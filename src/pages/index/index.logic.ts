@@ -1,4 +1,4 @@
-import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
+import Taro, { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ShareBg from '@/assets/images/share_bg.png';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
@@ -8,6 +8,7 @@ import type { DesignPreviewData } from '@/utils/design-preview';
 import { clearWorkingDesign, readPendingWorkingDesign } from '@/utils/design-working';
 import { navigateToEditor, navigateToResumeEditor } from '@/utils/editor';
 import { SPEC_EFFECT_MAX_AGE_MS, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
+import { applySceneMerchant } from '@/utils/merchant';
 
 /**
  * 首页逻辑
@@ -30,6 +31,20 @@ export function useIndexLogic() {
   /** 「意外退出」待处理的那份设计（非空 = 弹弹窗） */
   const [resumeDesign, setResumeDesign] = useState<DesignPreviewData | null>(null);
 
+  /**
+   * 扫码进入（`pages/index/index?scene=商户id`）→ 把商户 id 存下来
+   *
+   * 用户 2026-11-05：\"scene 后面就是商户 id … 存起来，除非退出登录或者清空缓存才失效；
+   * 判断首页有场景码就替换保存，没有就用本地写死的 id\"。
+   * 存进 store + `merchantContext` storage（退出登录会清，见 `store/index.ts` 的 `logout`），
+   * 后续效果查询 / 下单 / 上传都用同一个商户 id。
+   *
+   * ⚠️ `useLoad` 早于 `useDidShow`，所以下面拉效果时商户 id 已经就位。
+   */
+  useLoad((options) => {
+    applySceneMerchant(options?.scene);
+  });
+
   /** 草稿角标：口径和草稿箱列表同一个（`readDesignDrafts` 会滤掉不可用的记录） */
   const checkDrafts = useCallback(() => {
     setDraftCount(readDesignDrafts().length);
@@ -40,10 +55,12 @@ export function useIndexLogic() {
   }, [checkDrafts]);
 
   /**
-   * 轮播图数据：`GET /v1/bizPrintEffect/findById/{SPEC_EFFECT_PK_ID}` → `imgLinks`
+   * 轮播图数据：`POST /v1/bizPrintEffect/findAllBySearch`（按商户查，取第一条）→ `imgLinks`
    *
-   * 用户 2026-10-29：轮播 / 3D 预览 / 规格抽屉是**同一个效果**，统一用 id 精确查，
-   * 不再走 `findAllBySearch` 再取 `data[0]`（以前换个顺序就错位）。
+   * 📌 历史：2026-10-29 曾改成 `findById/{pkId}` 精确查一条（怕数组错位）；
+   * **2026-11-05 用户要求改回 `findAllBySearch`** —— 效果现在**按商户配置**，
+   * `merchantId` 来自扫码 scene（见 `utils/merchant.ts`），取列表第一条即可。
+   * 轮播 / 3D 预览 / 规格抽屉 / 确认订单页仍然是**同一个效果**（都走 `loadSpecEffect`）。
    *
    * ⚠️ 首页每次显示都会调，但**只有超过 `SPEC_EFFECT_MAX_AGE_MS`（5 分钟）才真的请求**——
    * 切 tab / 从编辑页返回这种高频 onShow 不会重复打接口；抽屉 / 3D / 确认订单页读同一份结果。

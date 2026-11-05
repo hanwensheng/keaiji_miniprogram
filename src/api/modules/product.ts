@@ -295,10 +295,31 @@ export const productApi = {
    * 效果 / 工艺详情（`/v1/bizPrintEffect/findById/{pkId}`），抽屉的「磁吸 + 价格」用它：
    * `goodsGuidePrice` = 官方指导价（无磁吸）、`ringGuidePrice` = 磁环附加价（有磁吸要加上）、
    * `isRing` = 是否支持磁环（0 时不卖有磁吸）。
+   *
+   * ⚠️ 首页现在走 **`getPrintEffectList`**（按商户查列表取第一条，2026-11-05）；
+   * 这个方法只剩不维护的老页面在用。
    */
   getPrintEffectById(pkId: string | number) {
     return request<BizPrintEffect>({
       url: `/v1/bizPrintEffect/findById/${pkId}`,
+      showLoading: false,
+      showError: false,
+    });
+  },
+
+  /**
+   * **效果 / 工艺列表**（`POST /v1/bizPrintEffect/findAllBySearch`，2026-11-05）
+   *
+   * 按**商户**维度查（`merchantId` 来自扫码 scene / 本地兜底），小程序只取**第一条**
+   * —— 每个商户配一个效果。返回按后端排序，`data[0]` 就是当前商户的效果。
+   *
+   * ⚠️ 失败不弹 toast、不显示全局 loading（首页/抽屉多处共用，见 `utils/spec-effect.ts`）。
+   */
+  getPrintEffectList(merchantId: string, pageNum = 1, pageSize = 10) {
+    return request<BizPrintEffect[]>({
+      url: '/v1/bizPrintEffect/findAllBySearch',
+      method: 'POST',
+      data: { merchantId, pageNum, pageSize },
       showLoading: false,
       showError: false,
     });

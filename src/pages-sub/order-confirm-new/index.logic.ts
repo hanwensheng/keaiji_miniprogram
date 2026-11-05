@@ -4,7 +4,6 @@ import { addressApi } from '@/api/modules/address';
 import type { AddressItem } from '@/api/modules/address';
 import {
   orderApi,
-  OrderStatus,
   getMiniProgramAppId,
   isMiniProgramPayParams,
   readOrderId,
@@ -21,7 +20,8 @@ import { clearWorkingDesign } from '@/utils/design-working';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { readDesignPreview, saveDesignPreview } from '@/utils/design-preview';
 import { buildSpecText } from '@/utils/product';
-import { SPEC_EFFECT_PK_ID, confirmSpecOnShelf, isSpecEffectOnShelf } from '@/utils/spec-effect';
+import { confirmSpecOnShelf, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
+import { resolveMerchantId } from '@/utils/merchant';
 import { useAppStore } from '@/store';
 
 /**
@@ -37,7 +37,7 @@ import { useAppStore } from '@/store';
  * ⚠️ 还剩一处占位：规格行的工艺文案 = `utils/product.ts` 的 `CRAFT_TEXT_PLACEHOLDER`
  * （接口就绪后由商品数据下发）。
  *
- * 💰 单价已接真数据（2026-10-29）：与规格抽屉同一份效果详情（`/v1/bizPrintEffect/findById`）——
+ * 💰 单价已接真数据（2026-10-29）：与规格抽屉同一份效果详情（`/v1/bizPrintEffect/findAllBySearch` 取第一条）——
  * 无磁吸 = `goodsGuidePrice`、有磁吸 = 再加 `ringGuidePrice`（见 `resolveMagnetPrice`）。
  * 下单时**不传价格字段**（后端自动匹配），只有 `designPrice` 传 0（DB 非空无默认）。
  */
@@ -65,21 +65,6 @@ const MY_ORDERS_URL = '/pages-sub/my-orders-new/index?from=cancel-pay&tab=pendin
 
 /** 材质 id：小程序没有"材质"概念（用户 2026-11-02 给的固定值） */
 const ORDER_PHONE_CASE_ID = '287322944013144066';
-
-/**
- * 商户 / 业务员信息（用户 2026-11-02 给的**测试固定值**）
- *
- * 正常来源是"扫商户二维码绑定"，那套流程还没做，所以先写死跑通待支付订单。
- * ⚠️ `merchantId` 是**兜底**：store 里有扫码上下文时优先用 store（见 `buildOrderParams`），
- * 以后绑定流程做完了会自动生效，不用回来改这里。
- */
-const ORDER_FIXED_CONTEXT = {
-  merchantId: '370006145334046722',
-  merchantName: '小程序测试',
-  salesId: '369679970216796162',
-  salesName: '韩建胜',
-  subMchId: '123',
-};
 
 /**
  * 金额展示：**0 显示 `0`，不是 0 才带两位小数**
@@ -150,12 +135,15 @@ function resolveOrderBrand(design: DesignPreviewData): { brandId: string; brandN
 }
 
 /**
- * 组 `/v1/ordOrder/save` 的请求体
+ * 组 `/v1/ordOrder/save` 的请求体（当前 **16 个字段**）
  *
- * 口径（用户 2026-11-02）：
+ * 口径：
  * - **价格字段不传** —— 后端按机型 + 磁吸自动匹配；只有 `designPrice` 必须给 0（该列 DB 非空无默认）
  * - 主键类字段按字符串传（19 位雪花，转 number 会丢精度）
  * - `printImg2` 没做前景就不传（`undefined` 会被 JSON 丢掉）
+ * - **2026-11-05 用户要求不传**：`orderStatus` / `payStatus` / `payCurrency` /
+ *   `merchantName` / `salesId` / `salesName` / `subMchId`（后端按 `orderSource` 定初始状态、
+ *   按 `merchantId` 反查商户与业务员）
  */
 function buildOrderParams(
   design: DesignPreviewData,
@@ -163,6 +151,7 @@ function buildOrderParams(
   images: { printImg1: string; printImg2: string; showImg: string },
   merchantId: string | null,
   brand: { brandId: string; brandName: string },
+  printEffectId: string,
 ): OrdOrderSaveParams {
   return {
     brandId: brand.brandId,
@@ -170,26 +159,19 @@ function buildOrderParams(
     modelId: design.modelId,
     modelName: design.modelName,
     phoneCaseId: ORDER_PHONE_CASE_ID,
-    printEffectId: SPEC_EFFECT_PK_ID,
+    printEffectId,
     printImg1: images.printImg1,
     printImg2: images.printImg2 || undefined,
     showImg: images.showImg,
     isRing: design.magnet === 'magnetic' ? 1 : 0,
     orderSource: 4,
-    orderStatus: OrderStatus.NOT_PAY,
-    payStatus: 0,
-    payCurrency: 'CNY',
     // 价格字段都不传（后端自动匹配），唯独设计费这列 DB 非空无默认 → 必须给 0
     designPrice: 0,
     address: buildAddressText(address),
     recipient: address.recipient,
     recipientPhone: address.recipientPhone,
-    // 商户上下文：store 里（扫码绑定）优先，没有就用测试固定值
-    merchantId: merchantId || ORDER_FIXED_CONTEXT.merchantId,
-    merchantName: ORDER_FIXED_CONTEXT.merchantName,
-    salesId: ORDER_FIXED_CONTEXT.salesId,
-    salesName: ORDER_FIXED_CONTEXT.salesName,
-    subMchId: ORDER_FIXED_CONTEXT.subMchId,
+    // 商户 id：扫码 scene 存的优先，没有就用兜底常量
+    merchantId: merchantId || resolveMerchantId(),
   };
 }
 
@@ -229,7 +211,7 @@ export function useOrderConfirmNewLogic() {
    */
   const orderedDraftIdRef = useRef<string | undefined>(design?.fromDraftId);
 
-  /** 单价来自规格抽屉同一份效果详情（`/v1/bizPrintEffect/findById`），进页面就拉 */
+  /** 单价来自规格抽屉同一份效果（按商户查列表取第一条），进页面就拉 */
   const effect = usePhoneCatalog((s) => s.effect);
   const loadEffect = usePhoneCatalog((s) => s.loadEffect);
   useEffect(() => {
@@ -343,6 +325,19 @@ export function useOrderConfirmNewLogic() {
         return;
       }
 
+      /**
+       * 后端 `printEffectId` 也必填，值 = **当前商户效果的 pkId**
+       *
+       * ⚠️ 不能只依赖 catalog 里的 `effect`（异步加载，冷启动直达本页时可能还是 null，
+       * 那样会传个空串给后端）。这里直接问共享 loader —— 上面 `confirmSpecOnShelf` 刚调过，
+       * 缓存命中、0 请求。
+       */
+      const currentEffect = await loadSpecEffect();
+      if (!currentEffect?.pkId) {
+        Taro.showToast({ title: '商品信息加载失败，请重试', icon: 'none' });
+        return;
+      }
+
       setSubmitting(true);
 
       // 下单一开始就把这份设计存进草稿箱（用户 2026-11-02：成功失败都存，方便"再来一单"）。
@@ -365,14 +360,13 @@ export function useOrderConfirmNewLogic() {
           art,
           getArtLayout(art),
           // 上传路径前缀按商户分目录（`app/merchant/<id>`），与订单里的 merchantId 保持一致
-          (filePath) =>
-            orderApi.uploadImage(filePath, merchantId || ORDER_FIXED_CONTEXT.merchantId),
+          (filePath) => orderApi.uploadImage(filePath, merchantId || resolveMerchantId()),
         );
 
-        // ② 创建**待支付**订单
+        // ② 创建**待支付**订单（`printEffectId` = 当前商户实际的效果 id，不再写死）
         Taro.showLoading({ title: '提交订单…', mask: true });
         const created = await orderApi.saveOnline(
-          buildOrderParams(design, address, images, merchantId, brand),
+          buildOrderParams(design, address, images, merchantId, brand, String(currentEffect.pkId)),
         );
         orderId = readOrderId(created);
         if (!orderId) throw new Error('订单创建失败');

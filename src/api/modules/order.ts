@@ -101,12 +101,6 @@ export interface OrdOrderSaveParams {
   isRing: 0 | 1;
   /** 订单来源：4 = 小程序（必填） */
   orderSource: number;
-  /** 订单状态（0 待支付） */
-  orderStatus?: number;
-  /** 支付状态（0 待支付） */
-  payStatus?: number;
-  /** 支付币种 */
-  payCurrency?: string;
   /**
    * 设计费
    *
@@ -115,16 +109,18 @@ export interface OrdOrderSaveParams {
    * 所以固定传 **0**（2026-11-02 实测）。
    */
   designPrice?: number;
-  /** 收货地址（省市区 + 详细，拼成一行） */
+  /** 收货地址（省市区 + 详细，直连拼成一行） */
   address?: string;
   recipient?: string;
   recipientPhone?: string;
-  /** 商户 / 业务员 / 特约子商户（扫码绑定后才有） */
+  /**
+   * 商户 id（扫码 scene 带进来 / 本地兜底）
+   *
+   * ⚠️ 2026-11-05 用户要求：`orderStatus` / `payStatus` / `payCurrency` /
+   * `merchantName` / `salesId` / `salesName` / `subMchId` **都不传**（后端自己按 orderSource
+   * 定初始状态、按 merchantId 反查商户与业务员），所以这里只剩 `merchantId`。
+   */
   merchantId?: string;
-  merchantName?: string;
-  salesId?: string;
-  salesName?: string;
-  subMchId?: string;
 }
 
 /** 订单状态 */

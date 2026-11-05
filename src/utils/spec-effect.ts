@@ -1,17 +1,18 @@
 import Taro from '@tarojs/taro';
 import { productApi } from '@/api/modules/product';
 import type { BizPrintEffect } from '@/api/modules/product';
+import { resolveMerchantId } from '@/utils/merchant';
 
-/**
- * 首页轮播 / 360° 3D 预览 / 规格抽屉（磁吸价格）/ 确认订单页**共用的效果（商品）id**
+/*
+ * 模块说明：首页轮播 / 360° 3D 预览 / 规格抽屉（磁吸价格）/ 确认订单页**共用的「当前效果」**
  *
- * 用户 2026-10-29：这几处本来就是同一个效果，以前轮播和 3D 走
- * `POST /v1/bizPrintEffect/findAllBySearch` 再取 `data[0]`，依赖数组下标、容易错位；
- * 现在统一用 `GET /v1/bizPrintEffect/findById/{pkId}` 精确取这一条。
+ * 📌 **2026-11-05 改口径**：效果改成**按商户查列表、取第一条**
+ * （`POST /v1/bizPrintEffect/findAllBySearch` + `merchantId`）——
+ * 每个商户配一个效果，不再是全局写死的那一条。
+ * `merchantId` 来自扫码 scene（存 store/storage）或 `utils/merchant.ts` 的兜底常量。
  *
- * ⚠️ 换效果时只改这里（各页面一起生效）。
+ * 各页面一律用 `loadSpecEffect()` 拿结果（内部带缓存 + 并发去重），**别再各自调接口**。
  */
-export const SPEC_EFFECT_PK_ID = '287051206910062594';
 
 /**
  * 缓存有效期：这段时间内重复进首页不再请求（用户 2026-10-29："重复加载还是不太好"）
@@ -50,6 +51,8 @@ export async function confirmSpecOnShelf(): Promise<boolean> {
 
 /** 最近一次拿到的效果详情 */
 let cachedEffect: BizPrintEffect | null = null;
+/** 缓存对应的商户 id（换商户扫码后必须重新拉，不能复用别人的效果） */
+let cachedMerchantId = '';
 /** 上次成功拉取的时间戳（配合 `SPEC_EFFECT_MAX_AGE_MS` 判断是否过期） */
 let fetchedAt = 0;
 /** 请求中（并发去重：同一瞬间多个页面要也只发一次） */
@@ -68,14 +71,20 @@ let effectPromise: Promise<BizPrintEffect | null> | null = null;
 export function loadSpecEffect(
   maxAgeMs: number = Number.POSITIVE_INFINITY,
 ): Promise<BizPrintEffect | null> {
-  const fresh = !!cachedEffect && Date.now() - fetchedAt <= maxAgeMs;
+  // 商户变了（换扫码 / 首次拿到兜底 id）→ 旧缓存作废
+  const merchantId = resolveMerchantId();
+  const fresh =
+    !!cachedEffect && cachedMerchantId === merchantId && Date.now() - fetchedAt <= maxAgeMs;
   if (fresh && cachedEffect) return Promise.resolve(cachedEffect);
   if (effectPromise) return effectPromise;
 
   const task = productApi
-    .getPrintEffectById(SPEC_EFFECT_PK_ID)
-    .then((detail) => {
+    .getPrintEffectList(merchantId)
+    .then((list) => {
+      // 每个商户配一个效果 → 取第一条
+      const detail = Array.isArray(list) ? list[0] : null;
       cachedEffect = detail ?? null;
+      cachedMerchantId = merchantId;
       fetchedAt = Date.now();
       return cachedEffect;
     })

@@ -85,13 +85,29 @@ export const useAppStore = create<AppState>((set, get) => ({
       Taro.removeStorageSync('merchantContext');
       set({ merchantId: null, merchantPromoterId: null, merchantPackageId: null });
     } else {
-      const payload = {
-        merchantId: ctx.merchantId,
-        merchantPromoterId: ctx.merchantPromoterId || '',
-        merchantPackageId: ctx.merchantPackageId || '1',
-      };
+      /**
+       * storage **只写实际有值的字段**
+       *
+       * 扫码 `?scene=` 只带商户 id，之前会把 `merchantPromoterId: ''` / `merchantPackageId: '1'`
+       * 也一起塞进去（2026-11-05 用户疑问）—— 那两个是**老项目套餐支付**的字段
+       * （`bizMerchantOrder/saveAppend` 用，推广员 + 套餐），新 `ordOrder` 流程完全不用，
+       * 存个默认值只会让人困惑。
+       */
+      const payload: {
+        merchantId: string;
+        merchantPromoterId?: string;
+        merchantPackageId?: string;
+      } = { merchantId: ctx.merchantId };
+
+      if (ctx.merchantPromoterId) payload.merchantPromoterId = ctx.merchantPromoterId;
+      if (ctx.merchantPackageId) payload.merchantPackageId = ctx.merchantPackageId;
+
       Taro.setStorageSync('merchantContext', JSON.stringify(payload));
-      set(payload);
+      set({
+        merchantId: ctx.merchantId,
+        merchantPromoterId: ctx.merchantPromoterId || null,
+        merchantPackageId: ctx.merchantPackageId || null,
+      });
     }
   },
   isLoggedIn: () => !!get().token,
