@@ -1,6 +1,6 @@
 import Taro, { useDidShow, useLoad, useShareAppMessage, useShareTimeline } from '@tarojs/taro';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import ShareBg from '@/assets/images/share_bg.png';
+import ShareBg from '@/assets/images/share_bg.jpg';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { useSpecDrawer } from '@/hooks/useSpecDrawer';
 import { readDesignDrafts, saveDesignDraft } from '@/utils/design-draft';
@@ -151,15 +151,20 @@ export function useIndexLogic() {
     handleResumeIgnore();
   }, [offShelf, resumeDesign, handleResumeIgnore]);
 
-  // 分享给朋友
+  /**
+   * 分享给朋友 / 朋友圈
+   *
+   * ⚠️ **不带商户 id**（用户 2026-11-05）：分享是通用入口，对方点开走**兜底商户**
+   * （`utils/merchant.ts` 的 `DEFAULT_MERCHANT_ID`），不继承分享者的扫码商户。
+   * 分享生效还需要页面配置开 `enableShareAppMessage` / `enableShareTimeline`（见 `index.config.ts`）。
+   */
   useShareAppMessage(() => ({
-    title: '把自己的照片做成手机壳',
+    title: '小小设计‘大大快乐’',
     imageUrl: ShareBg,
   }));
 
-  // 分享到朋友圈
   useShareTimeline(() => ({
-    title: '把自己的照片做成手机壳',
+    title: '刻爱记 · 小小设计‘大大快乐’',
   }));
 
   /** 轮播切换：同步指示器 */

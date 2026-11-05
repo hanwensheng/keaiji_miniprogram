@@ -15,6 +15,8 @@
 
 1. **只考虑微信小程序，不考虑 H5（当前最高优先级约束）**：本项目当前阶段只面向微信小程序（weapp），所有功能开发、样式调整、联调验证以微信小程序端为准，**不需要**为 H5 做适配、兼容或回归验证，也不必为 H5 差异额外写分支逻辑。仅要求：改动时不要顺手删除或破坏已有的 H5 代码、H5 构建配置与 `build:h5`（保持现状、不再投入维护即可）。
    - **验证路径也只走 weapp**：看 `npm run dev:weapp`（`taro build --type weapp --watch`）重建出的 `dist/weapp` 产物（wxss 的 rpx 换算、js 的类名与结构）核对，必要时请用户在微信开发者工具里确认；**不要用 `dev:h5` / `build:h5`、H5 截图或 H5 运行表现来验证小程序效果**，也不要为 H5 的显示差异改代码。另注意 `build:h5` 会清空整个 `dist/`，且非 watch 的小程序构建会覆盖用户正在调试的 `dist/weapp`。
+   - ⚠️ **改 `*.config.ts` 后 watch 常常不重新编译该页面**（`index.json` 不变、新增的配置项好像"没生效"）→ `touch` 一下对应页面的 `.tsx`（或重启 watch）再核对产物。
+   - ⚠️ **Taro 4 的页面级配置不进 `index.json`**：`enableShareAppMessage` / `enableShareTimeline` / `enablePageMeta` / `components` 被 `MiniPlugin` 当作"非官方配置"取出，编译成页面 js 里的 `component.enableShareTimeline = true`（见 `@tarojs/taro-loader/lib/page.js`）。**核对时要 grep 页面 js，不要只看 json**。
 2. **一份源码，多端构建**：业务代码尽量写在 `src/` 下，通过 `TARO_ENV` 与配置区分端差异，而不是维护多份代码。
 3. **原子化样式优先**：Tailwind CSS 提供与运行环境无关的工具类；小程序端通过 `weapp-tailwindcss` 自动转 rpx，H5 端保持标准 rem/px。
 4. **组件库按需加载**：NutUI 组件通过 `babel-plugin-import` 按需引入，避免打包全量样式与代码。
