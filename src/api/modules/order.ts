@@ -136,62 +136,8 @@ export const OrderStatus = {
   TO_BE_UPLOAD: 8,
 } as const;
 
-export type OrderStatusValue = (typeof OrderStatus)[keyof typeof OrderStatus];
-
-/** 订单商品图片 */
-export interface OrderImgItem {
-  gmtCreate: string;
-  gmtModified: string;
-  goodsId: string;
-  height?: string;
-  imgLink: string;
-  pkId: number;
-  /** 下单时的商品原价（用于优惠明细展示） */
-  price?: number;
-  width?: string;
-}
-
-/** 商户订单 */
-export interface MerchantOrder {
-  address: string;
-  cancelReason: string;
-  cancelTime: string;
-  closeTime: string;
-  courier: string;
-  deliveryPrice: number;
-  deliveryTime: string;
-  deliveryPromiseTime: string;
-  finishTime: string;
-  gmtCreate: string;
-  gmtModified: string;
-  goodsNum: number;
-  goodsPrice: number;
-  imgList?: OrderImgItem[];
-  isDelete: number;
-  isReview: number;
-  merchantId: string;
-  merchantName: string;
-  merchantPackageId: string;
-  merchantPackageName: string;
-  orderImg: string;
-  orderNo: string;
-  orderTitle?: string;
-  orderPrice: number;
-  orderSource: string;
-  orderStatus: OrderStatusValue | string;
-  orderType: number;
-  payPrice: number;
-  payStatus: number;
-  payTime: string;
-  pkId: number;
-  recipient: string;
-  recipientPhone: string;
-  refundTime: string;
-  trackingNumber: string;
-  uploadTime: string;
-  userId: string;
-  userPhone: string;
-}
+/* 老的 `MerchantOrder` / `OrderImgItem`（`/v1/bizOrder/*` 那套字段）已于 2026-11-05 删除：
+ * 老页面（`my-orders` / `order-detail`）下线后没有调用方，新列表 / 详情一律用 `OrdOrder`。 */
 
 /**
  * 线上订单（`/v1/ordOrder/*`，2026-11-04 用户给的字段）
@@ -526,85 +472,6 @@ export function readPayParams(
 }
 
 export const orderApi = {
-  /** 获取阶梯价格信息 */
-  getPrice() {
-    return request<PriceInfo>({
-      url: '/v1/bizOrder/getPrice',
-      showLoading: false,
-    });
-  },
-
-  /** 创建套餐订单 */
-  saveBease(data: SaveOrderParams) {
-    return request<SaveOrderResult>({
-      url: '/v1/bizMerchantOrder/saveBease',
-      method: 'POST',
-      data,
-    });
-  },
-
-  /** 取消订单 */
-  cancel(data: CancelOrderParams) {
-    return request({
-      url: '/v1/bizMerchantOrder/cancel',
-      method: 'POST',
-      data,
-    });
-  },
-
-  /** 删除订单 */
-  deleteById(pkId: string | number) {
-    return request({
-      url: `/v1/bizMerchantOrder/deleteById/${pkId}`,
-      method: 'POST',
-    });
-  },
-
-  /** 确认收货 */
-  confirmReceipt(pkId: string | number) {
-    return request({
-      url: `/v1/bizMerchantOrder/confirmReceipt/${pkId}`,
-      method: 'POST',
-    });
-  },
-
-  /** 套餐支付 */
-  payOrder(orderPkId: string | number) {
-    return request<SaveOrderResult>({
-      url: `/v1/bizMerchantOrder/payOrder/${orderPkId}`,
-      method: 'POST',
-    });
-  },
-
-  /** 更新基础订单图片 */
-  updateBase(data: UpdateBaseParams) {
-    return request<any>({
-      url: '/v1/bizMerchantOrder/updateBase',
-      method: 'POST',
-      data,
-      showLoading: false,
-    });
-  },
-
-  /** 追加订单保存，返回支付信息 */
-  saveAppend(data: SaveAppendParams) {
-    return request<SaveOrderResult>({
-      url: '/v1/bizMerchantOrder/saveAppend',
-      method: 'POST',
-      data,
-      showLoading: false,
-    });
-  },
-
-  /** 单商品支付 */
-  saveSingle(data: SaveSingleParams) {
-    return request<SaveOrderResult>({
-      url: '/v1/bizOrder/saveAppend',
-      method: 'POST',
-      data,
-    });
-  },
-
   /**
    * **创建线上订单**（`/v1/ordOrder/save`，2026-11-02）
    *
@@ -668,76 +535,10 @@ export const orderApi = {
     });
   },
 
-  /** 查询商户订单列表 */
-  findAllBySearch(data?: { pageNum?: number; pageSize?: number }) {
-    return request<MerchantOrder[]>({
-      url: '/v1/bizMerchantOrder/findAllBySearch',
-      method: 'POST',
-      data: data ?? {},
-    });
-  },
-
-  /** 查询线上订单列表 */
-  findAllBySearchOnline(data?: { pageNum?: number; pageSize?: number; orderStatus?: number }) {
-    return request<MerchantOrder[]>({
-      url: '/v1/bizOrder/findAllBySearch',
-      method: 'POST',
-      data: data ?? {},
-    });
-  },
-
-  /** 取消线上订单 */
-  cancelOnline(data: CancelOrderParams) {
-    return request({
-      url: '/v1/bizOrder/cancel',
-      method: 'POST',
-      data,
-    });
-  },
-
-  /** 删除线上订单 */
-  deleteByIdOnline(pkId: string | number) {
-    return request({
-      url: `/v1/bizOrder/deleteById/${pkId}`,
-      method: 'POST',
-    });
-  },
-
-  /** 线上订单确认收货 */
-  confirmReceiptOnline(pkId: string | number) {
-    return request({
-      url: `/v1/bizOrder/confirmReceipt/${pkId}`,
-      method: 'POST',
-    });
-  },
-
-  /**
-   * 线上订单支付（**老 `bizOrder` 接口**）
-   *
-   * @deprecated 名字容易和 `payOnline` 混（后者才是新接口 `/v1/ordOrder/pay/{id}`）。
-   * 2026-11-04 就因为在这儿调错，真机上一直 404 `/v1/bizOrder/payOrder/...`。
-   * 老 `bizOrder` 的订单在 `/v1/bizOrder/payOrder/{id}`、新 `ordOrder` 的在 `/v1/ordOrder/pay/{id}`，
-   * **新页一律用 `payOnline`**。
-   */
-  payOrderOnline(orderPkId: string | number) {
-    return request<SaveOrderResult>({
-      url: `/v1/bizOrder/payOrder/${orderPkId}`,
-      method: 'POST',
-    });
-  },
-
-  /** 申请退款 */
-  refundOnline(pkId: string | number) {
-    return request({
-      url: `/v1/bizOrder/refund/${pkId}`,
-      method: 'POST',
-    });
-  },
-
   /* ---------- 线上订单（`ordOrder`）的操作，2026-11-04 ---------- */
   /*
-   * ⚠️ 和上面那组 `bizOrder` 的区别：新订单（`/v1/ordOrder/save` 建的）在 **`ordOrder` 表**里，
-   * 老的 `/v1/bizOrder/*` 查不到它们 → 列表 / 详情页的操作一律走下面这组。
+   * 新订单（`/v1/ordOrder/save` 建的）在 **`ordOrder` 表**里，老的 `/v1/bizOrder/*`
+   * 查不到它们（那组接口连同老页面已于 2026-11-05 删除）。
    * 全部是 `POST + 路径带 pkId`，不需要 body。
    */
 
@@ -803,48 +604,6 @@ export const orderApi = {
         showLoading: false,
       },
     );
-  },
-
-  /** 更新收货信息（**老 `bizOrder` 接口**，只剩不维护的老详情页在用） */
-  updateDeliveryInfo(data: UpdateDeliveryInfoParams) {
-    return request({
-      url: '/v1/bizOrder/updateDeliveryInfo',
-      method: 'POST',
-      data,
-    });
-  },
-
-  /** 订单详情（线上） */
-  findById(pkId: string | number) {
-    return request<MerchantOrder>({
-      url: `/v1/bizOrder/findById/${pkId}`,
-    });
-  },
-
-  /** 查询物流轨迹 */
-  getOrderTrace(jdWayBillCode: string) {
-    return request<TraceItem[]>({
-      url: `/v1/bizOrder/getOrderTrace/${jdWayBillCode}`,
-    });
-  },
-
-  /** 查询累计佣金统计 */
-  findShareTotal() {
-    return request<{ shareAmount: string; shareCount: string }>({
-      url: '/v1/bizMerchantOrderShare/findShareTotal',
-      method: 'POST',
-      showLoading: false,
-    });
-  },
-
-  /** 查询佣金明细 */
-  findShareDetail(data: { pageNum: number; pageSize: number }) {
-    return request<{ list: ShareDetailItem[]; total: string }>({
-      url: '/v1/bizMerchantOrderShare/findShareDetail',
-      method: 'POST',
-      data,
-      showLoading: false,
-    });
   },
 
   /** 上传图片 */
