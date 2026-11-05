@@ -1,58 +1,12 @@
-/* 手势容器：铺满组件 */
-.xr-wrap {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
 /**
- * ⚠️ 踩过：想用「xr-scene 布局成 200% 再 scale(0.5)」做 2× 超采样提画质 —— **无效**
- * （用户 2026-10-29 实测"没感觉什么变化"）：xr-frame 的渲染分辨率不跟元素内部的 CSS 尺寸走。
- * 真正有效的做法在**页面**：外层 View 按 2 倍尺寸铺开再 scale 缩回（见 `pages-sub/model-3d/index.tsx`）。
+ * ⚠️ 2026-11-05 结构改回老项目 `product-details` 那份的写法后，这里**刻意不再给 `xr-scene` 写尺寸**
+ *
+ * - `xr-scene` 是组件的**根节点**，微信会把它撑满组件宿主（宿主尺寸由页面传的显式 px style 决定，
+ *   见 `pages/model-3d/index.tsx`）→ 宽高比与宿主一致，模型不会被横向压扁。
+ * - 之前那版写了 `.xr-wrap { width/height:100% }` + `.xr-scene { width/height:100% }`，
+ *   靠百分比继承拿高度，实测会导致 xr-frame 的渲染宽高比与宿主不一致（模型又窄又糊）。
+ * - 老组件那份 wxml 直接以 `xr-scene` 为根、也没有任何 CSS，一直正常 —— 就照它来。
+ *
+ * loading / 错误提示已移到页面层（`pages/model-3d/index.tsx`），组件里不再放非 `xr-` 前缀元素
+ * （xr-frame 会警告 `Only support element with prefix 'xr-'`）。
  */
-.xr-scene {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* 模型加载中：中央小白圈 */
-.xr-loading {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 10;
-  transform: translate(-50%, -50%);
-}
-
-.xr-loading-ring {
-  width: 24px;
-  height: 24px;
-  box-sizing: border-box;
-  /* 3px：用户 2026-10-29「loading 稍微粗一点」（原 2px 太细） */
-  border: 3px solid rgba(255, 255, 255, 0.25);
-  border-top-color: #ffffff;
-  border-radius: 50%;
-  animation: xr-loading-spin 0.8s linear infinite;
-}
-
-@keyframes xr-loading-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* 加载失败提示（黑底上一行浅灰字，压在 3D 画面上方） */
-.xr-model-error {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  z-index: 10;
-  width: 100%;
-  transform: translateY(-50%);
-  font-size: 13px;
-  line-height: 18px;
-  text-align: center;
-  color: rgba(255, 255, 255, 0.6);
-}

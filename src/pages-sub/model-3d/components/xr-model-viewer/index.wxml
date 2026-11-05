@@ -1,14 +1,17 @@
 <!-- 手势走 xr-frame 自己的事件系统（`scene.event.add('touchstart'|'touchmove'|'touchend')`，见 index.js）：
      wxml 上的 bindtouch* 在 xr-scene 上收不到（2026-10-29 实测，拖不动） -->
-<view class="xr-wrap">
-  <!-- width/height = **物理渲染分辨率**（CSS px × 设备像素比），只给 CSS 尺寸会按 1x 渲染 → 边缘发虚 -->
-  <xr-scene
-    id="xr-scene"
-    class="xr-scene"
-    bind:ready="handleSceneReady"
-    width="{{renderWidth}}"
-    height="{{renderHeight}}"
-  >
+<!--
+  ⚠️ 2026-11-05 结构改回**老项目 `product-details` 那份的写法**（它一直正常）：
+
+  1. `xr-scene` **直接作为组件根节点**（不包 `view`）。根节点会被微信自动撑满组件宿主，
+     宽高比与宿主一致；一旦包一层 `view` 再靠 `class` 的 `100%` 继承，宽高比就可能和
+     xr-frame 内部投影对不上 → 模型被横向压扁（用户截图里的"又窄又糊"）。
+  2. **不传 `width` / `height` 属性** —— 那是渲染分辨率，新基础库下会真的生效并裁切画面。
+  3. loading / 错误提示移到**页面层**（`pages/model-3d/index.tsx` 已有 loading 圈与 tip），
+     组件里不再放非 `xr-` 前缀的元素（xr-frame 本来也会警告
+     `Only support element with prefix 'xr-'`）。
+-->
+<xr-scene id="xr-scene" bind:ready="handleSceneReady">
     <xr-env env-data="xr-frame-team-workspace-day" />
 
     <!-- 灯光保持最小一套：环境光 + 一盏主方向光。
@@ -71,12 +74,3 @@
       post-process="fxaa"
     />
   </xr-scene>
-</view>
-
-<!-- 模型加载中：中央小白圈（不然黑屏干等，用户以为卡了） -->
-<view wx:if="{{loading}}" class="xr-loading">
-  <view class="xr-loading-ring" />
-</view>
-
-<!-- 加载失败提示：不然解不出来时整页就是纯黑，用户以为卡死 -->
-<view wx:if="{{errorText}}" class="xr-model-error">{{errorText}}</view>

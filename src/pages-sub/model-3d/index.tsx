@@ -4,15 +4,18 @@ import { useModel3dLogic } from './index.logic';
 import './index.scss';
 
 /**
- * 超采样倍数：1 = 关；2 = 组件按 2 倍尺寸渲染、外层 View 再缩回 1 倍显示（像素量 ×4，手机上明显更清晰）
+ * 超采样倍数：真机 **2**（像素量 ×4，明显更清晰）、开发者工具 **1**
  *
- * 背景（2026-10-29）：手机端 `post-process="fxaa"` 生效后锯齿没了，但整体偏糊 —— xr-frame 在小程序里
- * 是按**组件宿主的 CSS 尺寸**渲染的，没暴露设备像素比设置（`xr-scene` 的 width/height 被忽略）。
- * 手机实测 2 倍超采样有效（"手机也高清了"）。
+ * 原理：外层 View 按 `stageSize × 2` 显式 px 铺开，`xr-model-viewer` 也跟着铺满
+ * （它的宿主尺寸 = 2 倍），xr-frame 就按 **2 倍像素**渲染，最后用 `transform: scale(0.5)` 缩回。
  *
- * ⚠️ **但开发者工具里不行**：模拟器不认外层 View 的 `transform: scale`，原生组件会按 2 倍尺寸直接铺开
- * （表现为"模型特别大"）。所以按 `platform === 'devtools'` 自动关掉 → 电脑上保持 1 倍正常预览，
- * 真机（iOS/Android）才走 2 倍。真机要看效果请用「预览 / 真机调试」。
+ * ⚠️ **模拟器不认原生组件的 `transform: scale`**（会按 2 倍尺寸直接铺开、显得特别大）
+ * → 按 `platform === 'devtools'` 自动关掉，**真机要看效果请用「预览 / 真机调试」**。
+ *
+ * ⚠️ 2026-11-05 定位「模型又窄又糊」时曾把它固定成 1，但那次真正的病因是
+ * `xr-scene` 的写法（被 `view` 包住 + 传了物理像素宽高，见 `components/xr-model-viewer/index.wxml`）。
+ * 结构改对后 2 倍超采样可以正常用；**如果真机又出现「只显示一部分」**，说明该机型不认
+ * `transform: scale`，把这里改回 `1` 即可（其余代码不用动）。
  */
 const isDevtools = (() => {
   try {
@@ -69,7 +72,12 @@ export default function Model3dPage() {
               position={transform.position}
               renderWidth={renderSize.width}
               renderHeight={renderSize.height}
-              style='width:100%;height:100%;display:block;'
+              /**
+               * ⚠️ 必须给**显式 px**，不能用 `width:100%;height:100%`（2026-11-05 踩到）：
+               * 自定义组件的宿主高度靠百分比时拿不到确定高度 → `xr-scene` 按默认小尺寸渲染再被拉伸，
+               * 表现就是「模型又窄又糊」。老项目 `product-details` 一直是传 px，所以那边正常。
+               */
+              style={`width:${scaled.width}px;height:${scaled.height}px;display:block;`}
             />
           </View>
         )}
