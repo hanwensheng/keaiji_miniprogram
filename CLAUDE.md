@@ -938,11 +938,12 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - `brandId` / `brandName` ← 设计快照的 `DesignPreviewData.brandId/brandName`（编辑页从抽屉 `selection` 带过来）
     - ⚠️ **快照里可能是空的**（老快照 / 从草稿箱进编辑页时路由只有 `draftId`）→ 后端直接报 `参数错误:brandId_不能为null`（2026-11-02 踩到）。三层兜底：① 编辑页 `selection.brandId` 用 `restoreDesign.brandId` 兜；② `toPhoneModel` 映射时把型号自带的 `brandId/brandName` 存进 `PhoneModel`；③ 确认订单页 `resolveOrderBrand()` 用 `findCachedPhoneModel(modelId)` 反查，仍拿不到就提示「缺少品牌信息，请回编辑页重新提交」
   - `modelId` / `modelName` ← 快照；`isRing` = `magnet === 'magnetic' ? 1 : 0`；`orderSource` = **4**（小程序）
-  - `phoneCaseId` = **写死 `287322944013144066`**（材质，小程序没有材质概念）；`printEffectId` = `SPEC_EFFECT_PK_ID`
+  - `phoneCaseId` = **写死 `287322944013144066`**（材质，小程序没有材质概念）；`printEffectId` = **当前商户的效果 id**（`loadSpecEffect()` 拿到的 `pkId`，2026-11-05 起不再写死常量）
+  - **商户 id 统一走 `utils/merchant.ts` 的 `resolveMerchantId()`**（store 的扫码上下文 → `DEFAULT_MERCHANT_ID` 兜底）：效果查询 / 下单 `merchantId` / 图片上传目录三处必须一致。扫码 `pages/index/index?scene=xxx` 时首页 `useLoad` 调 `applySceneMerchant()` 存进 store + `merchantContext` storage（退出登录才清）。
   - `printImg1` / `printImg2`（可为空）/ `showImg` ← 上面合成的三张图
-  - `orderStatus` / `payStatus` = 0 / 0（待支付）；`payCurrency` = `CNY`；`orderNo` 不传（后端生成）
+  - ⚠️ **2026-11-05 用户要求不传**：`orderStatus` / `payStatus` / `payCurrency` / `merchantName` / `salesId` / `salesName` / `subMchId` —— 后端按 `orderSource` 定初始状态、按 `merchantId` 反查商户与业务员。现在请求体**只剩 16 个字段**
   - `address` = **省 + 市 + 区 + 详细，直接相连不加分隔符**（用户 2026-11-04："不需要空格分割" —— 与改地址接口 `updateDeliveryInfo`、app 的口径一致）；`recipient` / `recipientPhone` ← 地址卡
-  - 商户上下文（用户 2026-11-02 给的**测试固定值**，扫码绑定流程还没做）：`merchantId` `370006145334046722`、`merchantName`「小程序测试」、`salesId` `369679970216796162`、`salesName`「韩建胜」、`subMchId` `123` —— 全在 `ORDER_FIXED_CONTEXT`；⚠️ **`merchantId` 是兜底**（store 里有扫码上下文时优先用 store），绑完二维码不用回来改代码。上传目录前缀也用同一个 merchantId（`app/merchant/<id>`）
+  - **商户 id 统一走 `utils/merchant.ts` 的 `resolveMerchantId()`**：扫码 scene 存进 store（`merchantContext`）优先，没有则用 `DEFAULT_MERCHANT_ID`（暂 `370006145334046722`，上线前替换）。下单 `merchantId`、效果查询、上传目录前缀（`app/merchant/<id>`）三处都用它，保证一致。⚠️ `merchantName` / `salesId` / `salesName` / `subMchId` **2026-11-05 起不传**（后端按 `merchantId` 反查）
   - 不传：`coupon*`（一期不用）、`showModel`、各种时间字段、`courier`、`trackingNumber`、`userId/userName/userImg/userEmail`（保存时无需传递）、`pkId`
   - **老项目流程核对**（`pages-sub/order-confirm/index.logic.ts` 的 `handlePay`）：上传图 → `saveAppend`/`saveSingle`（**返回 `payParams`，订单此刻已落库为待支付**）→ `Taro.requestPayment` → 成功 `setPayPopupVisible(true)`（弹窗、不跳转）；取消/失败 → toast（"支付已取消"/"支付失败"）+ 1.1s 后 `reLaunch('my-orders-new?from=cancel-pay')`。
     - 所以**待支付订单 = save 时就生成**，`PaySuccessPopup` 只属于真支付成功分支（文案不用改）。支付接上后：`saveOnline` 拿 `payParams` → `requestPayment` → 成功弹窗 / 失败跳我的订单。
