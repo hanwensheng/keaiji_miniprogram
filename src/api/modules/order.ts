@@ -524,7 +524,7 @@ export const orderApi = {
    *
    * ⚠️ 老页用的是 `/v1/bizOrder/findById`，新订单（`ordOrder` 表）在老接口里查不到。
    */
-  findByIdOnline(pkId: string | number) {
+  findByIdOnline(pkId: string | number, showError = true) {
     return request<OrdOrder | null>({
       url: `/v1/ordOrder/findById/${pkId}`,
       method: 'GET',
@@ -532,6 +532,9 @@ export const orderApi = {
       // 这里开全局 loading 会把 toast 顶掉（showLoading 与 showToast 共用一个浮层）。
       // 首屏的"加载中"由详情页自己控制。
       showLoading: false,
+      // **支付后轮询查单**（三个支付入口共用 `utils/order-pay-confirm`）要静默
+      // （失败会重试，不该弹全局错误）：那边传 false
+      showError,
     });
   },
 

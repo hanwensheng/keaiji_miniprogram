@@ -11,6 +11,7 @@ import type { OrdOrder, TraceItem } from '@/api/modules/order';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
 import { STATUS_TEXT_MAP } from '@/utils/order-status';
+import { confirmPayResult } from '@/utils/order-pay-confirm';
 
 /**
  * 订单详情（新版 `pages-sub/order-detail-new`，用户 2026-10-10 的设计图）
@@ -199,6 +200,16 @@ export function useOrderDetailNewLogic() {
         paySign: payParams.paySign,
       });
 
+      // 回调成功 ≠ 已到账：跟后端确认一次（工具里的模拟支付直接放行，见 util 注释）
+      Taro.showLoading({ title: '确认支付结果…', mask: true });
+      const paid = await confirmPayResult(order.pkId);
+      Taro.hideLoading();
+      if (!paid) {
+        Taro.showToast({ title: '支付结果确认中，请稍后查看订单', icon: 'none', duration: 2000 });
+        void fetchOrder();
+        return;
+      }
+
       Taro.showToast({ title: '支付成功', icon: 'success', duration: 2000 });
       Taro.eventCenter.trigger('orders:refresh');
       void fetchOrder();
@@ -207,7 +218,16 @@ export function useOrderDetailNewLogic() {
       if (err?.errMsg?.includes('cancel')) {
         Taro.showToast({ title: '支付已取消', icon: 'none', duration: 1000 });
       } else {
-        Taro.showToast({ title: err?.message || '支付失败', icon: 'none', duration: 1000 });
+        // 微信 fail 只给 errMsg（例：`requestPayment:fail 小程序对应支付能力已被限制`），
+        // 剥掉前缀直接显示原因，别只给笼统的「支付失败」
+        const reason = String(err?.errMsg || '')
+          .replace(/^requestPayment:fail\s*/i, '')
+          .trim();
+        Taro.showToast({
+          title: (reason || err?.message || '支付失败').slice(0, 20),
+          icon: 'none',
+          duration: 1000,
+        });
       }
     }
   }, [order, fetchOrder]);

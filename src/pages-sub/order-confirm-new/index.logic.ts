@@ -21,6 +21,7 @@ import type { DesignPreviewData } from '@/utils/design-preview';
 import { readDesignPreview, saveDesignPreview } from '@/utils/design-preview';
 import { buildSpecText } from '@/utils/product';
 import { confirmSpecOnShelf, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
+import { confirmPayResult } from '@/utils/order-pay-confirm';
 import { resolveMerchantId } from '@/utils/merchant';
 import { useAppStore } from '@/store';
 
@@ -414,22 +415,47 @@ export function useOrderConfirmNewLogic() {
           paySign: payParams.paySign,
         });
 
-        // ④ 支付成功 → 弹「支付成功」（倒计时回首页 / 查看订单），**不跳转、不删草稿**
-        setPayPopupVisible(true);
+        /**
+         * ④ 支付面板回了 success **再跟后端确认一遍**（`confirmPayResult`，见 utils/order-pay-confirm）：
+         * 确认已支付才弹「支付成功」（倒计时回首页 / 查看订单，不跳转、不删草稿）；
+         * 没确认到就按「没付成功」处理 —— 否则会出现「微信提示支付被限制、前端却弹支付成功」
+         * 而订单还是待付款的错位（用户 2026-11-10 真机踩到）。
+         */
+        // 查单最多等 1.6s：给个遮罩，别让用户以为卡住
+        Taro.showLoading({ title: '确认支付结果…', mask: true });
+        const paid = await confirmPayResult(orderId);
+        Taro.hideLoading();
+        if (paid) {
+          setPayPopupVisible(true);
+          return;
+        }
+
+        Taro.showToast({ title: '支付结果确认中，请稍后查看订单', icon: 'none', duration: 2000 });
+        setTimeout(() => {
+          Taro.reLaunch({ url: MY_ORDERS_URL }).catch(() => {});
+        }, 2000);
       } catch (err) {
         Taro.hideLoading();
         // eslint-disable-next-line no-console
         console.log('[order-pay] failed', err);
 
         // 取消支付要单独说话（同老项目：`errMsg` 里含 cancel）
-        const canceled = String((err as { errMsg?: string })?.errMsg || '').includes('cancel');
+        const errMsg = String((err as { errMsg?: string })?.errMsg || '');
+        const canceled = errMsg.includes('cancel');
+        /**
+         * 微信支付 `fail` 只给 `errMsg`，真正的拒绝原因就在里面
+         * （例：`requestPayment:fail 小程序对应支付能力已被限制`）。
+         *
+         * ⚠️ 2026-11-10 真机踩到支付能力被限制：原来这里只显示笼统的「支付失败」，
+         * 用户（和联调的人）根本看不到原因 → 剥掉 `requestPayment:fail ` 前缀后直接提示。
+         * 非支付类错误（合成 / 上传 / 接口）没有 `errMsg`，仍走下面原来的 `message`。
+         */
+        const wxReason = errMsg.replace(/^requestPayment:fail\s*/i, '').trim();
         // 合成阶段的错误（`缺少背景图` / `画布尺寸未就绪`）比笼统的"下单失败"更好排查；
         // 接口错误 `request` 那边已经 toast 过一次，这里最多重复一句短提示
         const message = canceled
           ? '支付已取消'
-          : err instanceof Error && err.message
-            ? err.message
-            : '支付失败';
+          : wxReason || (err instanceof Error && err.message) || '支付失败';
         Taro.showToast({ title: message.slice(0, 20), icon: 'none', duration: 1000 });
 
         // **订单已生成**（只是没付）→ 1.1s 后进「我的订单 - 待付款」（等 toast 显示完，同老项目）
