@@ -1,5 +1,5 @@
 import Taro, { useLoad } from '@tarojs/taro';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { buildRegionTree } from '@/api/modules/region-tree';
 import { addressApi } from '@/api/modules/address';
 import type { CascaderValue } from '@nutui/nutui-react-taro';
@@ -30,6 +30,8 @@ export function useAddAddressLogic() {
   const [pkId, setPkId] = useState<string>('');
   const [isEdit, setIsEdit] = useState(false);
   const [cascaderVisible, setCascaderVisible] = useState(false);
+  /** 提交中标记：用 ref 而不是 state —— 连点时 setState 还没生效就进来了，只有 ref 能立刻拦住 */
+  const submittingRef = useRef(false);
 
   const regionOptions = useMemo(() => buildRegionTree(), []);
 
@@ -170,6 +172,8 @@ export function useAddAddressLogic() {
   }, []);
 
   const handleSubmit = useCallback(async () => {
+    // 防连点：请求发出后到页面返回（成功 toast 后 1.5s）之间不再响应点击
+    if (submittingRef.current) return;
     if (!form.name) {
       Taro.showToast({ title: '请输入收货人姓名', icon: 'none' });
       return;
@@ -192,6 +196,8 @@ export function useAddAddressLogic() {
     }
 
     const [province, city, district] = form.regionValue as string[];
+
+    submittingRef.current = true;
 
     try {
       const params = {
@@ -217,6 +223,7 @@ export function useAddAddressLogic() {
         Taro.navigateBack();
       }, 1500);
     } catch {
+      submittingRef.current = false;
       Taro.showToast({ title: isEdit ? '修改失败，请重试' : '添加失败，请重试', icon: 'none' });
     }
   }, [form, isEdit, pkId]);
