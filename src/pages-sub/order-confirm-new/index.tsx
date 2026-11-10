@@ -70,6 +70,12 @@ export default function OrderConfirmNew() {
                 <View className='oc-address-user'>
                   <Text className='oc-address-name'>{address.recipient}</Text>
                   <Text className='oc-address-phone'>{address.recipientPhone}</Text>
+                  {/* 「默认」标识：只有当前选中的是默认地址才显示（接口 `isDefault` 是字符串 '1'/'0'） */}
+                  {address.isDefault === '1' && (
+                    <View className='oc-address-default'>
+                      <Text className='oc-address-default-text'>默认</Text>
+                    </View>
+                  )}
                 </View>
               </View>
               <Image className='oc-address-arrow' src={IconRight} />

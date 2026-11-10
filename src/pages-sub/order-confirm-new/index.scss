@@ -92,6 +92,25 @@
   line-height: 15px;
 }
 
+/* 「默认」标识（用户 2026-11-10 给的规格：28×14 / 底 #222 / 白字 / 圆角 7 7 7 0 / 距手机号 10px）
+   ⚠️ 左边那 10px 由 `.oc-address-user` 的 `gap: 10px` 提供，这里别再补 margin —— 会变成 20 */
+.oc-address-default {
+  width: 28px;
+  height: 14px;
+  background: #222;
+  border-radius: 7px 7px 7px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.oc-address-default-text {
+  font-size: 10px;
+  color: #fff;
+  line-height: 14px;
+}
+
 .oc-address-arrow {
   width: 16px;
   height: 16px;
