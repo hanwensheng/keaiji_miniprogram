@@ -137,9 +137,14 @@ const normalizeRotate = (r: number) => ((r % 360) + 360) % 360;
 const angleOf = (cx: number, cy: number, c: { x: number; y: number }) =>
   (Math.atan2(cy - c.y, cx - c.x) * 180) / Math.PI;
 
-/** 读取路由参数（发送端 encodeURIComponent，这里容错解码） */
-function readRouterParam(key: string): string {
-  const raw = Taro.getCurrentInstance().router?.params?.[key];
+/**
+ * 容错解码一个路由参数（发送端 `encodeURIComponent`）
+ *
+ * ⚠️ **不要在渲染期直接读 `Taro.getCurrentInstance().router`**：它是**全局**的（指向栈顶页），
+ * 编辑页被压到预览页 / 确认订单页下面后会读到别人的参数 —— 见 `useEditorNewLogic` 里
+ * `routeParamsRef` 的注释（2026-11-10 iOS 真机「下单后草稿变两条 + 磁吸丢失」的根因）。
+ */
+function decodeRouterParam(raw?: string): string {
   if (!raw) return '';
   try {
     return decodeURIComponent(raw);
@@ -279,6 +284,29 @@ const estimateTextSize = (text: string, fontSize: number) => {
  * 导出下单（Canvas 合成 + 摄像头区镂空）待做
  */
 export function useEditorNewLogic() {
+  /**
+   * 本页的路由参数：**挂载时定死**（同一个页面实例的参数一辈子不变）
+   *
+   * ⚠️ 2026-11-10 iOS 真机 100% 复现的 bug（安卓 / 开发者工具不复现），根因就在这里：
+   * `Taro.getCurrentInstance().router` 是**全局** Current（指向栈顶页）。编辑页去预览页 / 确认订单页后
+   * 会被压到栈下，此时全局 router 变成栈顶页的参数（没有 `draftId`、机型、`magnet`）；
+   * 而编辑页隐藏期间**仍会重渲染**（接口字体加载完、文字量尺回来、BasePage 底栏测量重试…）。
+   * 只要重渲染一次：
+   *   `draftId` 变空 → `draft`/`restoreDesign` 变 null → `selection` 塌成 null
+   *   → `currentDesign` 退化成 `{ modelId: art.id, modelName: '', magnet: 'none' }`
+   *   → 1s 防抖把这份「无名机型 + 无磁吸」写进工作快照
+   *   → 下单后 `reLaunch` 销毁页面栈时，`useUnload` 看到快照还在 → `saveDesignDraft(latest, '')`
+   *     **新增一条草稿**（标题退化成机型 id = 用户说的"标题变成编号"，磁吸也没了）。
+   * 定死之后：隐藏期间的重渲染读到的永远是本页真实参数，整条塌陷链路直接断掉。
+   */
+  const routeParamsRef = useRef<Record<string, string>>(
+    (Taro.getCurrentInstance().router?.params ?? {}) as Record<string, string>,
+  );
+  const readRouterParam = useCallback(
+    (key: string) => decodeRouterParam(routeParamsRef.current[key]),
+    [],
+  );
+
   /** 从草稿箱进来的草稿 id（`?draftId=xxx`）；从首页 / 抽屉进来时没有 */
   const draftId = readRouterParam('draftId');
   /** 首页「意外退出」弹窗点「重新打开」进来的（`?resume=1`） */
@@ -311,7 +339,7 @@ export function useEditorNewLogic() {
       magnet:
         (readRouterParam('magnet') || restoreDesign?.magnet) === 'magnetic' ? 'magnetic' : 'none',
     };
-  }, [restoreDesign]);
+  }, [restoreDesign, readRouterParam]);
 
   /**
    * 当前机型素材（线稿图 / 空态底图 / 磁环图 / 宽高 / 圆角）
@@ -1380,12 +1408,21 @@ export function useEditorNewLogic() {
       brandId: selection?.brandId ?? '',
       brandName: selection?.brandName ?? '',
       magnet: selection?.magnet === 'magnetic' ? 'magnetic' : 'none',
+      /**
+       * 这份设计对应的草稿 id（**lineage**）：路由带来的（草稿箱 `?draftId`），
+       * 或从恢复的那份设计里继承（「重新打开」`?resume=1` 时快照自带 `fromDraftId`）。
+       *
+       * 用户 2026-11-10：**从草稿改出来的设计，任何保存路径都只更新原来那条**，不许新建。
+       * 有了这个字段，工作快照 / 预览快照 / 草稿本身都"记得自己是谁改的"，
+       * `saveDesignDraft(design, design.fromDraftId)` 就能一直原地更新。
+       */
+      fromDraftId: draftId || restoreDesign?.fromDraftId || undefined,
       // 素材快照一起带上：预览页 / 确认订单缩略图 / 草稿恢复都不用再请求接口
       art,
       bg: layersByScene.bg,
       fg: layersByScene.fg,
     }),
-    [art, selection, layersByScene],
+    [art, selection, layersByScene, draftId, restoreDesign],
   );
 
   /**
@@ -1454,7 +1491,8 @@ export function useEditorNewLogic() {
     // "如果是没有任何图层的侧滑返回也不需要保存草稿"）
     const latest = designRef.current;
     if (!hasDesignContent(latest)) return;
-    saveDesignDraft(latest, draftId || undefined);
+    // 用快照自己记的 lineage（草稿箱 `?draftId` / 「重新打开」继承来的）：只更新原来那条
+    saveDesignDraft(latest, latest.fromDraftId);
   });
 
   /**
@@ -1464,10 +1502,10 @@ export function useEditorNewLogic() {
    * 回编辑页改完再点一次 ✓ 会重新写一遍。
    */
   const goPreview = useCallback(() => {
-    // 带上来源草稿 id：下单成功后确认订单页要把它从草稿箱删掉（草稿记录本身不存这个字段）
-    saveDesignPreview({ ...currentDesign, fromDraftId: draftId || undefined });
+    // `currentDesign` 里已经带了来源草稿 id（`fromDraftId`）：确认订单页存草稿时按它原地更新
+    saveDesignPreview(currentDesign);
     Taro.navigateTo({ url: PREVIEW_PAGE_URL });
-  }, [currentDesign, draftId]);
+  }, [currentDesign]);
 
   /**
    * 弹窗点「确认」= 允许前景图留空继续制作（用户 2026-10-08 选的就是"允许留空"）→ 直接进预览页
@@ -1500,16 +1538,16 @@ export function useEditorNewLogic() {
   const closeExitPopup = useCallback(() => setExitPopupVisible(false), []);
 
   /**
-   * 「保存草稿并退出」：写一条草稿（从草稿箱进来时顶掉旧那条）再返回
+   * 「保存草稿并退出」：写一条草稿（**从草稿箱 / 「重新打开」带 lineage 时原地更新那条**）再返回
    *
    * 这是个**正常出口** → 顺手清掉工作快照（否则首页会以为"意外退出"过，弹一次提示）。
    */
   const handleSaveDraftAndExit = useCallback(() => {
-    saveDesignDraft(currentDesign, draftId || undefined);
+    saveDesignDraft(currentDesign, currentDesign.fromDraftId);
     clearWorkingDesign();
     setExitPopupVisible(false);
     Taro.navigateBack().catch(() => {});
-  }, [currentDesign, draftId]);
+  }, [currentDesign]);
 
   /** 「直接退出」：不存草稿（从草稿箱进来的那条**原样留着**，不会被清掉）；也是正常出口 → 清工作快照 */
   const handleDirectExit = useCallback(() => {

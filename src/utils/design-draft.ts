@@ -47,8 +47,8 @@ export function formatDraftTime(ts: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 当前账号标识（没登录 = 空串） */
-function currentUserId(): string {
+/** 当前账号标识（没登录 = 空串）—— 草稿 / 工作快照都按它做账号隔离 */
+export function currentUserId(): string {
   const info = useAppStore.getState().userInfo;
   return info ? String(info.pkId) : '';
 }
@@ -91,22 +91,43 @@ export function readDesignDraft(id: string): DesignDraft | null {
 }
 
 /**
- * 存一条草稿：**新增**（`replacingId` 为空）或**覆盖**（从草稿箱进来再存，删掉旧那条）
+ * 存一条草稿：**新增**（`replacingId` 为空）或**覆盖**（从草稿箱进来再存，原地更新那一条）
  *
- * 用「新增 + 删旧」而不是原地改，是为了让 `createdAt` 跟着最新一次编辑走（列表按它倒序）。
- * 返回新草稿的 id —— 编辑页存完接着退出，用不到；留着给将来"另存为"之类。
+ * ⚠️ **覆盖时沿用原来的 id**（用户 2026-11-10："通过草稿进去编辑的订单，再次保存草稿也好、
+ * 支付成功失败也好，只会更新这条草稿而不是再新建一个"）。
+ *
+ * 以前是「删旧 + 用新 id 建新」，看着结果一样，但草稿 id 会被**多个地方同时记住**
+ * （编辑页的 `draftId`、确认订单页的 `fromDraftId` / `orderedDraftIdRef`），
+ * 换新 id 后晚一步写回的一方还拿着旧 id → 又**新增一条**（一条草稿变两条）。
+ * 现在 id 稳定，任何一方回头再存都只会更新同一条。
+ * `createdAt` 仍然更新为当前时间，列表倒序不受影响。
+ *
+ * 返回草稿 id（新增时是新生成的，覆盖时就是 `replacingId`）。
  */
 export function saveDesignDraft(design: DesignPreviewData, replacingId?: string): string {
   const now = Date.now();
+  const raw = readRawDrafts();
+  /**
+   * 覆盖目标必须是**自己的**草稿
+   *
+   * `replacingId` 可能来自跨账号残留（工作快照 / 预览快照里的 lineage，换账号后还留着）
+   * —— 那种情况**不能原地更新**，否则会把别人的草稿顶掉，退回「新增一条」。
+   */
+  const target = replacingId ? raw.find((item) => item.id === replacingId) : undefined;
+  const canReplace =
+    !!replacingId && (!target || !target.userId || target.userId === currentUserId());
+  const id = canReplace
+    ? (replacingId as string)
+    : `${now}_${Math.random().toString(36).slice(2, 8)}`;
   const draft: DesignDraft = {
-    id: `${now}_${Math.random().toString(36).slice(2, 8)}`,
+    id,
     userId: currentUserId(),
     design,
     createdAt: now,
     savedAt: formatDraftTime(now),
   };
 
-  const rest = readRawDrafts().filter((item) => item.id !== replacingId);
+  const rest = raw.filter((item) => item.id !== id);
   try {
     Taro.setStorageSync(DRAFT_STORAGE_KEY, [draft, ...rest]);
   } catch {

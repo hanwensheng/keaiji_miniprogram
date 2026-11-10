@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro';
-import { saveDesignDraft } from '@/utils/design-draft';
+import { currentUserId, saveDesignDraft } from '@/utils/design-draft';
 import type { DesignPreviewData } from '@/utils/design-preview';
 
 /**
@@ -44,6 +44,14 @@ export interface WorkingDesign {
   design: DesignPreviewData;
   /** 最后一次写入时间（毫秒）—— 也是"超没超 7 天"的判据 */
   updatedAt: number;
+  /**
+   * 归属账号（`userInfo.pkId`，同草稿的 `userId`）
+   *
+   * ⚠️ 2026-11-10：之前不按账号隔离 —— A 编辑到一半被杀、退出登录后 B 进来，首页会弹
+   * 「意外退出」并看到 **A 的设计**（图层里还带着 A 的图片）。现在写入时带账号，读取时过滤。
+   * 老数据没有这个字段 → 当"无主"照旧可见（只为兼容本地旧快照）。
+   */
+  userId?: string;
 }
 
 /** 写工作快照（编辑页设计一变就调，防抖 ~1s + `useDidHide` 补一次） */
@@ -52,7 +60,7 @@ export function saveWorkingDesign(design: DesignPreviewData) {
   // 就可以放心用，不会生出"没有任何图层的草稿"（用户 2026-10-09："没有任何图层的侧滑返回也不需要保存草稿"）
   if (!hasDesignContent(design)) return;
   try {
-    const payload: WorkingDesign = { design, updatedAt: Date.now() };
+    const payload: WorkingDesign = { design, updatedAt: Date.now(), userId: currentUserId() };
     Taro.setStorageSync(WORKING_STORAGE_KEY, payload);
   } catch {
     // 存不下就算了，不能影响编辑
@@ -68,11 +76,17 @@ export function clearWorkingDesign() {
   }
 }
 
-/** 原样读（不管超没超期）—— 编辑页「重新打开」恢复画布、`useUnload` 判断"是不是走正常出口"都用它 */
+/**
+ * 原样读（不管超没超期）—— 编辑页「重新打开」恢复画布、`useUnload` 判断"是不是走正常出口"都用它
+ *
+ * ⚠️ **按账号过滤**：别人留下的快照当不存在（不弹窗、不恢复）。不清掉它 —— 那个账号重新登录后
+ * 还能接着用（老数据没有 `userId`，当无主照旧返回）。
+ */
 export function readWorkingDesign(): WorkingDesign | null {
   try {
     const raw = Taro.getStorageSync(WORKING_STORAGE_KEY) as WorkingDesign | '';
     if (!raw || typeof raw !== 'object' || !raw.design) return null;
+    if (raw.userId && raw.userId !== currentUserId()) return null;
     return raw;
   } catch {
     return null;
@@ -88,8 +102,9 @@ export function readWorkingDesign(): WorkingDesign | null {
 export function rescuePendingWorkingDesign() {
   const working = readWorkingDesign();
   if (!working) return;
-  // 存下来的快照一定有内容（`saveWorkingDesign` 拦了空设计）；真碰到空的老数据就只清、不存草稿
-  if (hasDesignContent(working.design)) saveDesignDraft(working.design);
+  // 存下来的快照一定有内容（`saveWorkingDesign` 拦了空设计）；真碰到空的老数据就只清、不存草稿。
+  // 带上快照自己的 lineage：从草稿箱改出来的设计**只更新原来那条**（用户 2026-11-10）
+  if (hasDesignContent(working.design)) saveDesignDraft(working.design, working.design.fromDraftId);
   clearWorkingDesign();
 }
 
@@ -109,7 +124,8 @@ export function readPendingWorkingDesign(): DesignPreviewData | null {
   }
 
   if (Date.now() - (working.updatedAt || 0) > WORKING_EXPIRE_MS) {
-    saveDesignDraft(working.design);
+    // 同样按 lineage 落草稿：从草稿箱改出来的只更新原来那条
+    saveDesignDraft(working.design, working.design.fromDraftId);
     clearWorkingDesign();
     return null;
   }

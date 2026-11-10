@@ -126,6 +126,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     // - `designPreview`：最近一次提交的设计快照（`utils/design-preview.ts`），图层里还带着图片
     Taro.removeStorageSync('selectedAddress');
     Taro.removeStorageSync('designPreview');
+    // ⚠️ `designWorking`（「意外退出」的工作快照）**故意不清**（2026-11-10）：
+    // 它同样带用户数据，但**靠 `userId` 过滤**（`utils/design-working.ts` 的 `readWorkingDesign`）——
+    // 换账号进来读不到上一个人的快照，而原账号再登录还能接着做。
+    // 不能在这里清：401 / 3005 会**自动** `logout()`（`api/request.ts` 的 `handleUnauthorized`，
+    // `ENABLE_LOGIN_GUARD = true`），那条路径可能正好发生在用户编辑到一半时 —— 清掉就等于
+    // 把他还没保存的设计直接扔了。
     Taro.removeStorageSync('merchantContext');
     set({
       token: null,

@@ -113,12 +113,17 @@ export function useIndexLogic() {
     checkDrafts();
   });
 
-  /** 「忽略」/ ✕：把这份没做完的定制存进草稿箱（弹窗文案承诺的行为），再关掉 */
+  /**
+   * 「忽略」/ ✕：把这份没做完的定制存进草稿箱（弹窗文案承诺的行为），再关掉
+   *
+   * ⚠️ 按快照自己的 lineage 存（`fromDraftId`）：这份设计若是从草稿箱某条改出来的，
+   * **只更新原来那条**，不新增（用户 2026-11-10）。
+   */
   const handleResumeIgnore = useCallback(() => {
     const design = resumeDesign;
     setResumeDesign(null);
     if (design) {
-      saveDesignDraft(design);
+      saveDesignDraft(design, design.fromDraftId);
       clearWorkingDesign();
     }
     checkDrafts();
