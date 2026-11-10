@@ -722,7 +722,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 ### 15.2 焦点（选中）
 
-- **有选中图层 = 聚焦**：显示虚线框 + 三个手柄（删除 / 缩放 / 旋转）+ 壳外 30% 半透明层。
+- **有选中图层 = 聚焦**：显示虚线框 + 三个手柄（删除 / 缩放 / 旋转）+ 壳外 30% 半透明层。⚠️ 溢出层**图片和文字都要有**（文字曾漏掉：超出壳面直接被裁掉、看不见；2026-11-10 补的 `.edit-text-overflow`，与图片一样 `opacity: 0.3` + `pointer-events: none`，直接复用 `DesignTextLayer` 保证壳内外重合）。
 - **点整个屏幕的任意空白 = 失焦**（不只是线稿图范围内）：以上全部隐藏，并且**除「上传图片 / 图层 / ✓」外全部禁用**（工具行、X、刻度尺、右侧操作区），拖动、双指缩放、手柄一律无效 —— **必须先点图层重新获取焦点**。
 - **底部 ✕ 的例外**（用户 2026-10-09）：可点条件是 `canRoundX = focused || (tab === 'fg' && !hasLayers)` —— **前景图场景一个图层都没有**时，这个 ✕ 不是"删除"而是**退回背景图场景**（走 `handleTabClick('bg')`，上方 tab 跟着回到「背景图」、选中落到背景图最上面那个图层）；**有图层但没焦点仍然禁用**。空场景里点「删除」本来也没意义，退回去才是用户想干的。
 - 空白判定：`e.target.dataset.role` 为 `layer` / `handle` / `ui` 的不算空白；控件除了打 `data-role` 还要在回调里 `stopPropagation()`，否则点到控件内层节点会被判成"点空白"。
@@ -877,7 +877,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **跨页数据用 storage 快照**（key `designPreview`），同老编辑器的 `orderData`（`pages-sub/editor/index.logic.ts` 写、`order-confirm` 读）那条先例。快照 = `{ modelId, modelName, magnet, art, bg, fg }`（`art` = 机型素材快照，见 15.6；两组 `EditorLayer`），编辑页跳转前 `Taro.setStorageSync`，预览页读一次；读不到 → 页面上给一句兜底文案（不自动返回）。图层里的图片 `src` 是 `chooseMedia` 的临时路径，同一会话内有效。⚠️ **快照不主动清理**（只在编辑页点 ✓ 时被覆盖）：它就是"最近一次提交的设计"，以后「提交订单」/下单页还要读同一份，别在预览页读完就删。
 - **画布等比放大、不重排**：**显示高 `520`**（用户 2026-10-30 从 540 改的）；内部仍按编辑区那套（`getArtLayout` → 高 `430` + 该机型宽/圆角）渲染，外层套 `transform: scale(520 / 430)` 居中。图层变换的 px 全是按 430 算的 —— 重排要逐个换算（位置/字号/描边宽度都得乘系数，漏一个就偏），缩放则是"和编辑区像素级一致"的所见即所得。⚠️ `.preview-stage` 要 `flex: none`：内容区是纵向 flex，小屏放不下时默认会被 shrink 压扁，而内层缩放比写死 → 画布会被裁。
 - **背景层不淡化**：预览是**最终效果**，背景图层照原样（`opacity: 1`）铺在下面，**不是**编辑时那个 50% 参照；左侧「背景透明」滑杆只影响编辑时的参照显示。
-- **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` 是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
+- **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` / `.edit-text-overflow` 都是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
 - **渲染口径只有一份**：图层渲染（图片外描边、文字两层描边、磁环、线稿图、壳型裁切）、机型素材配置（`model-art.ts`）、描边/文字的渲染常量都搬到共享组件 **`src/components/design-stage/`**，编辑页与预览页都用它 —— 改口径只改这一处。
 - 底部按钮（`BasePage` 的 `bottomBarComponent`）：**335×56** 胶囊（`border-radius: 100px`、`#262629`、两个阴影、白字 16px/700）。⚠️ **距底部 38px 是"含安全区"的**（用户 2026-10-09 明确）：`BasePage` 会在这一层**下面**再垫一条安全区（有底部栏时兜底 34），所以组件内只写 **4px**（38 − 34）—— 和编辑页 `.edit-bottom { padding-bottom: 4px }` 同一个口径，别写成 38。
 - **版权提示 + 免责声明弹窗（用户 2026-10-10，2026-10-30 改位置）**：整行居中 = `icon_black_hint.svg`（12×12）+「图片版权免责声明」，图标与文字间距 **4px**；文字 `#262629` / 12px / `font-weight: 300` / `line-height: 12px`、**带下划线**（`text-decoration: underline`，同订单详情页「复制」那条先例）。

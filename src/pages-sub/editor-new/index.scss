@@ -191,6 +191,14 @@
   pointer-events: none;
 }
 
+/* 文字图层超出壳面的那部分：同样不裁剪 + 30% 透明度（用户 2026-11-10：与图片图层一致，
+   不要一出壳面就直接看不见）。定位 / 换行 / 字号全靠 `.edit-text-wrap` 那套（`DesignTextLayer`），
+   这里只补透明度和不吃手势 —— 所以能壳内壳外逐字重合。 */
+.edit-text-overflow {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
 /* 虚线框 + 手柄的容器：尺寸/位移/旋转都跟随图片 */
 .edit-frame-group {
   position: absolute;

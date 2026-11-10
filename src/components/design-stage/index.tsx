@@ -83,12 +83,101 @@ export interface DesignStageProps {
  * 末尾两个 scaleX/scaleY 是「水平 / 垂直」的镜像（围绕元素中心翻，`transform-origin: center`）。
  * 注意：**文字图层不写宽高**，让它按自身内容撑开（`base` 是量出来的，只给虚线框用）。
  *
- * ⚠️ 编辑页那个「壳外 30% 溢出层」（在画布外再画一遍的 30% 半透明层 + 它的描边）也用这个函数
+ * ⚠️ 编辑页那个「壳外 30% 溢出层」也用这个函数（图片层 + 它的描边、文字层都算）
  * —— 两边必须逐字一致，否则两层不会重合，所以导出。
  */
 export function layerTransform(layer: EditorLayer) {
   const t = layer.transform;
   return `translate(-50%, -50%) translate(${t.x}px, ${t.y}px) rotate(${t.rotate}deg) scale(${t.scale}) scaleX(${t.flipX ? -1 : 1}) scaleY(${t.flipY ? -1 : 1})`;
+}
+
+/**
+ * 文字图层的渲染（外壳 + 描边层 + 填充层）
+ *
+ * ⚠️ **口径唯一**：壳内渲染（`DesignLayer`）和编辑页「壳外 30% 溢出层」都调它 ——
+ * 溢出层只要多挂一个 `edit-text-overflow`（30% 透明 + 不吃手势），其余逐字一致才会和壳内那层重合。
+ *
+ * 文字描边（异形描边）—— **两层渲染**，不依赖 `paint-order`：
+ * - 描边层（留在文档流里、在下）：`-webkit-text-stroke` 跟着**字形**描边，字色也取描边色
+ * - 填充层（绝对定位、在上）：只填字色，盖住描边内侧那一半
+ *
+ * ⚠️ 为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认**，
+ * 单层时整个字会被描边色糊掉（实测）。两层方案任何渲染器都对。
+ * 宽度：可见宽度统一由 `getTextOutlineWidth` 算（**文字档位 0/2/4/6/8/10 被压到 0~2px 内平分**，
+ * 2026-10-28 用户要求；图片描边不受影响，仍 = 档位值），再 × `TEXT_STROKE_WIDTH_SCALE` = 2
+ * —— text-stroke 跨着字形轮廓画、内侧一半会被填充层盖住，所以写进样式的值要翻倍。
+ * ⚠️ **占位文案（还没输入内容时的「点击编辑文字」）和真文字一模一样地渲染**（用户 2026-10-08）：
+ * 吃图层自己的颜色、也照常描边 —— 它是"这段文字还没写内容"时的样子，不是灰色提示文案。
+ */
+export function DesignTextLayer({
+  layer,
+  wrapWidth,
+  interactive,
+  ghost,
+}: {
+  layer: EditorLayer;
+  /** 外壳宽度 = 壳内宽（也就是折行宽度）；溢出层同样传 `layout.width` */
+  wrapWidth: number;
+  interactive?: boolean;
+  /** 溢出层：壳外那部分（30% 透明、不参与点选/手势），不带 `data-role` */
+  ghost?: boolean;
+}) {
+  const layerAttrs: Record<string, string> = interactive
+    ? { 'data-role': 'layer', 'data-layer-id': layer.id }
+    : {};
+  // 0 档 = 关闭必须真的是 0（getTextOutlineWidth 内部已保证，返回 0 时下面两层都不画描边）
+  const strokeCss = getTextOutlineWidth(layer) * TEXT_STROKE_WIDTH_SCALE;
+  const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
+  const fontSize = `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`;
+  /**
+   * 字体：`fontFamily` 是接口字体注册的族名（`DiyRemoteFont-<pkId>`），为空 = 系统默认字体。
+   * ⚠️ **两层文字都要带**，否则描边层和填充层字形不同、描边会错位。
+   * 字重同理：接口字体不支持改字重时后端 `isSupportModify=false`（弹层不允许选），这里照写不影响。
+   */
+  const fontStyle = {
+    fontFamily: layer.fontFamily || undefined,
+    /**
+     * ⚠️ 接口字体的字重**已经由选中的那份字体文件决定**（思源黑体每个字重是一个独立文件），
+     * 这里必须固定 400 —— 再写 700 会在静态文件上叠一次伪加粗（同 app 的 `getDiyRenderedFontWeight`）。
+     * 只有没设 `fontFamily`（系统默认字体）时才按图层字重渲染。
+     */
+    fontWeight: layer.fontFamily ? 400 : (layer.fontWeight ?? 400),
+  };
+  /** 真正渲染的文案：还没输入内容时用占位 —— **两层都用它**（占位一样要描边） */
+  const content = layer.text || TEXT_PLACEHOLDER;
+  return (
+    // 外壳：宽度 = 壳内宽（折行宽度），内部文字居中；变换套在外壳上
+    <View
+      className={`edit-text-wrap${ghost ? ' edit-text-overflow' : ''}`}
+      style={{ width: `${wrapWidth}px`, transform: layerTransform(layer) }}
+      {...layerAttrs}
+    >
+      {/* 描边层：在下 —— 字形和描边都用描边色，露在字形之外的那半圈就是描边 */}
+      {strokeCss > 0 && (
+        <Text
+          className='edit-text'
+          style={{
+            ...fontStyle,
+            fontSize,
+            color: strokeColor,
+            WebkitTextStrokeWidth: `${strokeCss}px`,
+            WebkitTextStrokeColor: strokeColor,
+          }}
+          {...layerAttrs}
+        >
+          {content}
+        </Text>
+      )}
+      {/* 填充层：在上 —— 只填字色，盖住描边内侧那一半（有描边时脱离文档流压上去） */}
+      <Text
+        className={`edit-text${strokeCss > 0 ? ' edit-text--over-stroke' : ''}`}
+        style={{ ...fontStyle, fontSize, color: layer.color }}
+        {...layerAttrs}
+      >
+        {content}
+      </Text>
+    </View>
+  );
 }
 
 /**
@@ -147,72 +236,7 @@ function DesignLayer({
   }
 
   if (layer.type === 'text') {
-    /**
-     * 文字描边（异形描边）—— **两层渲染**，不依赖 `paint-order`：
-     * - 描边层（留在文档流里、在下）：`-webkit-text-stroke` 跟着**字形**描边，字色也取描边色
-     * - 填充层（绝对定位、在上）：只填字色，盖住描边内侧那一半
-     *
-     * ⚠️ 为什么不用单层 + `paint-order: stroke fill`：真机认、**微信开发者工具不认**，
-     * 单层时整个字会被描边色糊掉（实测）。两层方案任何渲染器都对。
-     * 宽度：可见宽度统一由 `getTextOutlineWidth` 算（**文字档位 0/2/4/6/8/10 被压到 0~2px 内平分**，
-     * 2026-10-28 用户要求；图片描边不受影响，仍 = 档位值），再 × `TEXT_STROKE_WIDTH_SCALE` = 2
-     * —— text-stroke 跨着字形轮廓画、内侧一半会被填充层盖住，所以写进样式的值要翻倍。
-     * ⚠️ **占位文案（还没输入内容时的「点击编辑文字」）和真文字一模一样地渲染**（用户 2026-10-08）：
-     * 吃图层自己的颜色、也照常描边 —— 它是"这段文字还没写内容"时的样子，不是灰色提示文案。
-     */
-    // 0 档 = 关闭必须真的是 0（getTextOutlineWidth 内部已保证，返回 0 时下面两层都不画描边）
-    const strokeCss = getTextOutlineWidth(layer) * TEXT_STROKE_WIDTH_SCALE;
-    const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
-    const fontSize = `${layer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`;
-    /**
-     * 字体：`fontFamily` 是接口字体注册的族名（`DiyRemoteFont-<pkId>`），为空 = 系统默认字体。
-     * ⚠️ **两层文字都要带**，否则描边层和填充层字形不同、描边会错位。
-     * 字重同理：接口字体不支持改字重时后端 `isSupportModify=false`（弹层不允许选），这里照写不影响。
-     */
-    const fontStyle = {
-      fontFamily: layer.fontFamily || undefined,
-      /**
-       * ⚠️ 接口字体的字重**已经由选中的那份字体文件决定**（思源黑体每个字重是一个独立文件），
-       * 这里必须固定 400 —— 再写 700 会在静态文件上叠一次伪加粗（同 app 的 `getDiyRenderedFontWeight`）。
-       * 只有没设 `fontFamily`（系统默认字体）时才按图层字重渲染。
-       */
-      fontWeight: layer.fontFamily ? 400 : (layer.fontWeight ?? 400),
-    };
-    /** 真正渲染的文案：还没输入内容时用占位 —— **两层都用它**（占位一样要描边） */
-    const content = layer.text || TEXT_PLACEHOLDER;
-    return (
-      // 外壳：宽度 = 壳内宽（折行宽度），内部文字居中；变换套在外壳上
-      <View
-        className='edit-text-wrap'
-        style={{ width: `${wrapWidth}px`, transform: layerTransform(layer) }}
-        {...layerAttrs}
-      >
-        {/* 描边层：在下 —— 字形和描边都用描边色，露在字形之外的那半圈就是描边 */}
-        {strokeCss > 0 && (
-          <Text
-            className='edit-text'
-            style={{
-              ...fontStyle,
-              fontSize,
-              color: strokeColor,
-              WebkitTextStrokeWidth: `${strokeCss}px`,
-              WebkitTextStrokeColor: strokeColor,
-            }}
-            {...layerAttrs}
-          >
-            {content}
-          </Text>
-        )}
-        {/* 填充层：在上 —— 只填字色，盖住描边内侧那一半（有描边时脱离文档流压上去） */}
-        <Text
-          className={`edit-text${strokeCss > 0 ? ' edit-text--over-stroke' : ''}`}
-          style={{ ...fontStyle, fontSize, color: layer.color }}
-          {...layerAttrs}
-        >
-          {content}
-        </Text>
-      </View>
-    );
+    return <DesignTextLayer layer={layer} wrapWidth={wrapWidth} interactive={interactive} />;
   }
 
   return null;

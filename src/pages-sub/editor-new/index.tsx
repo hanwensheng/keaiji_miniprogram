@@ -11,7 +11,7 @@ import IconEditHint from '@/assets/edit/icon_edit_hint.svg';
 import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
 import ConfirmDialog from '@/components/confirm-dialog';
-import DesignStage, { layerTransform } from '@/components/design-stage';
+import DesignStage, { DesignTextLayer, layerTransform } from '@/components/design-stage';
 import {
   BACKDROP_TRACK_ID,
   EDIT_TOOLS,
@@ -322,6 +322,14 @@ export default function EditorNew() {
                   />
                 )}
               </Fragment>
+            )}
+
+            {/* 文字图层同理：选中时壳外那部分也是**不裁剪 + 30% 透明**（用户 2026-11-10：文字和图片
+                要一致，不能超出壳面就直接看不见）。直接复用画布里那套渲染（`DesignTextLayer`），
+                只多挂一个 `edit-text-overflow` → 位置/字号/描边/折行天然与壳内那层完全重合。
+                ⚠️ `layout.width > 0` 的护栏：宽高没量到前外壳宽度是 0，文字会按 0 宽逐字折行 */}
+            {activeTextLayer && layout.width > 0 && (
+              <DesignTextLayer layer={activeTextLayer} wrapWidth={layout.width} ghost />
             )}
 
             {/* 壳面 + 图层 + 磁环 + 线稿图：**共用组件**（预览页也渲染它，口径只留一份）。
