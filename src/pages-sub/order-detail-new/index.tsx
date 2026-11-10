@@ -302,7 +302,9 @@ export default function OrderDetailNew() {
             <View className='od-price-row od-price-row--strong'>
               <Text className='od-price-label'>{amountLabel}</Text>
               <View className='od-price-amount'>
-                {isCanceled && priceInfo.payPrice > 0 && (
+                {/* 「(已原路退回)」**只有「已退款」显示**（用户 2026-11-10）——
+                    已取消 / 交易关闭 不是退款流程，不应出现这句 */}
+                {status === OrderStatus.REFUNDED && priceInfo.payPrice > 0 && (
                   <Text className='od-price-refund'>(已原路退回)</Text>
                 )}
                 {renderAmount(priceInfo.payPrice, { strong: true })}
