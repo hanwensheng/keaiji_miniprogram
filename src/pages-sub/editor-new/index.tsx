@@ -150,10 +150,19 @@ export default function EditorNew() {
   // 2026-09-30 用户要求「虚线框 / 图片 / 描边（壳内壳外）全部取消圆角 → 直角」后已删除。
   // 若以后要恢复：`FRAME_RADIUS / Math.max(layer.transform.scale, 0.01)`（这几层都带 scale）。
 
-  // 底部固定区：刻度尺（选中图层后才出现）+ 工具行 + 按钮行
+  /**
+   * 刻度尺只在「缩放 / 旋转」工具下出现（用户 2026-11-10）
+   *
+   * 它拖的是当前工具的数值（缩放 / 旋转角度），文字、描边两个工具没有可调数值 → 隐藏。
+   * ⚠️ 底部栏的占位高度也按它算（`bottomBarHeight`）：不跟着缩会把省下的空间留成一条空白。
+   * 画布位置不受影响 —— `.edit-stage` 是顶部锚定的（`margin: 24px auto`），不吃剩余高度。
+   */
+  const rulerVisible = focused && (tool === 'zoom' || tool === 'rotate');
+
+  // 底部固定区：刻度尺（选中图层 + 缩放/旋转工具才出现）+ 工具行 + 按钮行
   const bottomBar = (
     <View className='edit-bottom' onClick={handleStageTap}>
-      {focused && (
+      {rulerVisible && (
         <View
           className={`edit-ruler${rulerOffset !== 0 ? ' edit-ruler--active' : ''}`}
           data-role='ui'
@@ -254,7 +263,7 @@ export default function EditorNew() {
     <BasePage
       navTitle='设计区'
       paddingBottomSafe={false}
-      bottomBarHeight={focused ? 161 : 107}
+      bottomBarHeight={rulerVisible ? 161 : 107}
       bottomBarComponent={bottomBar}
       // 返回拦截：有图层先弹「保存草稿并退出 / 直接退出 / 取消」（见 index.logic 的 handleNavLeftClick）
       onNavLeftClick={handleNavLeftClick}
