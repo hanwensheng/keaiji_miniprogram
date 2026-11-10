@@ -304,6 +304,14 @@ export default function EditorNew() {
                     height: `${activeLayer.base.h}px`,
                     transform: layerTransform(activeLayer),
                   }}
+                  // 壳外那半不在画布容器里 → 收不到画布上的手势，只能自己挂一套（同一批 handler，
+                  // 位移全靠 clientX/Y 增量算，所以和壳内拖动完全等价）。
+                  // 带 data-role / data-layer-id：点它等价于点这个图层，不会被判成「点空白」而失焦
+                  data-role='layer'
+                  data-layer-id={activeLayer.id}
+                  onTouchStart={onTouchStart}
+                  onTouchMove={onTouchMove}
+                  onTouchEnd={onTouchEnd}
                 />
                 {/* 壳外这层**也要显示描边**（用户 2026-09-30 要求：30% 半透明区也要有描边），
                     宽度与壳内那条同一个口径（`activeImageOutline`），同样直角。
@@ -329,7 +337,14 @@ export default function EditorNew() {
                 只多挂一个 `edit-text-overflow` → 位置/字号/描边/折行天然与壳内那层完全重合。
                 ⚠️ `layout.width > 0` 的护栏：宽高没量到前外壳宽度是 0，文字会按 0 宽逐字折行 */}
             {activeTextLayer && layout.width > 0 && (
-              <DesignTextLayer layer={activeTextLayer} wrapWidth={layout.width} ghost />
+              <DesignTextLayer
+                layer={activeTextLayer}
+                wrapWidth={layout.width}
+                ghost
+                onTouchStart={onTouchStart}
+                onTouchMove={onTouchMove}
+                onTouchEnd={onTouchEnd}
+              />
             )}
 
             {/* 壳面 + 图层 + 磁环 + 线稿图：**共用组件**（预览页也渲染它，口径只留一份）。

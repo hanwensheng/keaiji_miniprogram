@@ -120,6 +120,13 @@ const MAX_SCALE = 10;
 /** 拖动吸附回中的阈值（px） */
 const SNAP = 6;
 /**
+ * 手势松手后多久以内的 click 算「手势的尾巴」（毫秒）
+ *
+ * 拖动 / 双指结束后浏览器**有时**会补一次 click，那一下不能当点空白；用时间窗而不是布尔标记，
+ * 是因为多数情况下压根不补 click —— 布尔会一直挂着，把下一次真正的点空白吞掉（2026-11-10 修的 bug）。
+ */
+const GESTURE_CLICK_WINDOW = 350;
+/**
  * 默认摆放时工作区两侧各留的余量（px，合计 24 → 每侧 12）
  * 手柄压在虚线框角上、向外探出 12px，留这么多正好让框和手柄都落在工作区内
  */
@@ -1009,8 +1016,15 @@ export function useEditorNewLogic() {
 
   // ========== 手势：单指拖拽 / 双指缩放（手势绑在工作区容器上） ==========
 
-  /** 本次触摸是否是「操作手势」（拖动 / 双指）：是的话松手后那次 click 不算点空白 */
-  const gestureRef = useRef(false);
+  /**
+   * 手势（拖动 / 双指）**最近一次动作**的时间戳：松手后浏览器可能还会补一个 click，
+   * 那一下不能当「点空白」把选中清掉。
+   *
+   * ⚠️ 这里**不能用一个布尔标记 + 等 click 来清**（用户 2026-11-10 报的 bug：拖完视图再点空白
+   * **要点两次才失焦**）—— 手势末尾**多数情况下根本不再触发 click**（拖动过就不算点击），
+   * 标记会一直挂着 `true`，把下一次真正的点空白吞掉。改成时间窗后标记会自动过期。
+   */
+  const gestureEndAtRef = useRef(0);
 
   const g = useRef({
     startX: 0,
@@ -1043,7 +1057,6 @@ export function useEditorNewLogic() {
   const onTouchStart = useCallback(
     (e: any) => {
       if (!hasLayers) return;
-      gestureRef.current = false;
       const touches = e.touches;
       if (touches.length === 1) {
         // 起点无论如何都要记：未聚焦时也要靠它判断「这是点击（不是拖动）」
@@ -1058,7 +1071,6 @@ export function useEditorNewLogic() {
         g.current.startDist = Math.sqrt(dx * dx + dy * dy);
         g.current.baseScale = transform.scale;
         g.current.pinching = true;
-        gestureRef.current = true; // 双指算操作手势，结束后那次 click 不算「点空白」
       }
     },
     [hasLayers, transform.x, transform.y, transform.scale],
@@ -1068,7 +1080,8 @@ export function useEditorNewLogic() {
     (e: any) => {
       // 失焦时不能操作（要先点图层获取焦点），拖动/缩放一律不生效
       if (!hasLayers || !focused) return;
-      gestureRef.current = true;
+      // 有任何移动就算「操作手势」：松手后紧跟的那次 click 不能当点空白（见 gestureEndAtRef）
+      gestureEndAtRef.current = Date.now();
       const touches = e.touches;
       if (touches.length === 1 && !g.current.pinching) {
         let nx = g.current.baseX + ((touches[0].clientX || touches[0].x) - g.current.startX);
@@ -1113,7 +1126,7 @@ export function useEditorNewLogic() {
     (e: any) => {
       const wasPinching = g.current.pinching;
       g.current.pinching = false;
-      if (!hasLayers || wasPinching) return;
+      if (!hasLayers) return;
 
       const t = e.changedTouches?.[0] || e.touches?.[0];
       if (!t) return;
@@ -1121,8 +1134,9 @@ export function useEditorNewLogic() {
       const y = t.clientY ?? t.y;
       const moved = Math.abs(x - g.current.startX) + Math.abs(y - g.current.startY);
 
-      // 拖动过就不算点击
-      if (moved >= 10) {
+      // 拖动过 / 双指过就不算点击，并**记下松手时间**：紧随其后的那次 click 也不算点空白
+      if (wasPinching || moved >= 10) {
+        gestureEndAtRef.current = Date.now();
         tapRef.current.lastTime = 0;
         return;
       }
@@ -1159,13 +1173,11 @@ export function useEditorNewLogic() {
   /**
    * 点空白取消选中：作用范围是**整个页面**（不只是线稿图里）
    * - 图层（`layer`）、操作手柄（`handle`）、可点控件（`ui`）不算空白
-   * - 刚做过拖动/双指手势时那一下 click 不算（否则缩放着就取消选中了）
+   * - 刚做过拖动/双指手势时那一下 click 不算（否则缩放着就取消选中了）—— 判据是
+   *   `gestureEndAtRef` 的时间窗，**不是**一次性布尔（否则拖完那一下没补 click 就把下一次吞掉）
    */
   const handleStageTap = useCallback((e: any) => {
-    if (gestureRef.current) {
-      gestureRef.current = false;
-      return;
-    }
+    if (Date.now() - gestureEndAtRef.current < GESTURE_CLICK_WINDOW) return;
     const role = e.target?.dataset?.role;
     if (role === 'layer' || role === 'handle' || role === 'ui') return;
     setActiveLayerId(null);

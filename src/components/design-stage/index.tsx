@@ -114,17 +114,27 @@ export function DesignTextLayer({
   wrapWidth,
   interactive,
   ghost,
+  onTouchStart,
+  onTouchMove,
+  onTouchEnd,
 }: {
   layer: EditorLayer;
   /** 外壳宽度 = 壳内宽（也就是折行宽度）；溢出层同样传 `layout.width` */
   wrapWidth: number;
   interactive?: boolean;
-  /** 溢出层：壳外那部分（30% 透明、不参与点选/手势），不带 `data-role` */
+  /**
+   * 溢出层：壳外那部分（30% 透明）。**也带 `data-role` / `data-layer-id`** ——
+   * 点它等价于点这个图层（不拖就点 = 保持选中/进文字编辑），不会被判成「点空白」而失焦
+   * （用户 2026-11-10）。
+   */
   ghost?: boolean;
+  /** 溢出层自身的手势：壳外那半不在画布容器里，收不到画布的触摸，只能挂在自己身上（编辑页传） */
+  onTouchStart?: (e: any) => void;
+  onTouchMove?: (e: any) => void;
+  onTouchEnd?: (e: any) => void;
 }) {
-  const layerAttrs: Record<string, string> = interactive
-    ? { 'data-role': 'layer', 'data-layer-id': layer.id }
-    : {};
+  const layerAttrs: Record<string, string> =
+    interactive || ghost ? { 'data-role': 'layer', 'data-layer-id': layer.id } : {};
   // 0 档 = 关闭必须真的是 0（getTextOutlineWidth 内部已保证，返回 0 时下面两层都不画描边）
   const strokeCss = getTextOutlineWidth(layer) * TEXT_STROKE_WIDTH_SCALE;
   const strokeColor = layer.outlineColor ?? STROKE_DEFAULT_COLOR;
@@ -150,6 +160,9 @@ export function DesignTextLayer({
     <View
       className={`edit-text-wrap${ghost ? ' edit-text-overflow' : ''}`}
       style={{ width: `${wrapWidth}px`, transform: layerTransform(layer) }}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
       {...layerAttrs}
     >
       {/* 描边层：在下 —— 字形和描边都用描边色，露在字形之外的那半圈就是描边 */}
