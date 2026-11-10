@@ -106,19 +106,89 @@ const PANEL_BY_TOOL: Record<EditTool, PanelItem[]> = {
 
 /**
  * 刻度尺参数（**本页自己这一套**：根数/间距/换算系数都按设计图来，别照搬 editor-crop 的）
- * 刻度总量要比「最大偏移 + 尺宽一半」更长，否则拖到两端会露白：
- * 401 根 × (1px + 4px) ≈ 2001px，偏移上限 400px，任何位置都铺得满
+ *
+ * 刻度带总宽 = 400 × 5px = 2000px，半宽 1000px；实际用到的最大偏移是缩放的 ±450px（10×），
+ * 所以任何取值都铺得满、两端不会露白。
  */
 export const MARK_COUNT = 401;
 export const MARK_GAP = 4;
-const HALF_WIDTH = ((MARK_COUNT - 1) * MARK_GAP) / 2;
-const ZOOM_PX_PER_OCTAVE = 100;
-const ROTATE_PX_PER_DEG = 1.25;
+/** 刻线自身宽度（px）—— 与 scss 的 `width: 1PX` 对齐 */
+const RULER_TICK_WIDTH = 1;
+/**
+ * 刻度尺的**一格有多宽**（px）：`MARK_GAP` 4 + 刻线自身 1
+ *
+ * ⚠️ 下面的「一格 = 多少数值」必须和它成对看 —— 一格 5px，所以「0.1× / 格」= 拖动 5px 变 0.1。
+ */
+const RULER_TICK_PITCH = MARK_GAP + RULER_TICK_WIDTH;
+/** 刻度带半宽（px）：缩放偏移的上限兜底（正常范围用不到，见上面总宽） */
+const HALF_WIDTH = ((MARK_COUNT - 1) * RULER_TICK_PITCH) / 2;
+/**
+ * 缩放：**一小格 = 0.1×**（同 app 的 `SCALE_VALUE_PER_TICK`；每 5 格一根长刻线 = 0.5×）
+ *
+ * ⚠️ 用户 2026-11-10：刻度和数值必须**线性绑定** —— 滑一格数值就变 0.1。
+ * 之前用的是 log2（100px 一档倍率），刻度线和数值对不上、手感也别扭，已废弃。
+ */
+const RULER_SCALE_PER_TICK = 0.1;
+/** 旋转：**一小格 = 3°**（同 app 的 `ROTATION_DEGREES_PER_TICK`；每 5 格 = 15°） */
+const RULER_DEGREES_PER_TICK = 3;
+/** 换算：倍数每 1× 走多少 px（= 5 / 0.1 = 50） */
+const RULER_PX_PER_SCALE_UNIT = RULER_TICK_PITCH / RULER_SCALE_PER_TICK;
+/** 换算：每 1° 走多少 px（= 5 / 3 ≈ 1.67） */
+const RULER_PX_PER_DEGREE = RULER_TICK_PITCH / RULER_DEGREES_PER_TICK;
+/**
+ * 旋转时刻度带的**循环长度**（px）：5 格 = 25px = 15°
+ *
+ * 刻度图案每 5 格完全重复（长刻线 + 4 根短刻线），所以按它取模后观感连续，
+ * 但刻度带永远不会跑到端点、任何角度都不会整条跳（同 app 的 `stripOffset % (tickGap * 5)`）。
+ */
+const RULER_STRIP_CYCLE = RULER_TICK_PITCH * 5;
 /** 缩放范围与裁剪页一致（默认 1 = 图片原始基准大小，不强制铺满壳面） */
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 10;
 /** 拖动吸附回中的阈值（px） */
 const SNAP = 6;
+/**
+ * 图层至少留在壳面内的宽度（px，壳面坐标）—— 同 app 的 `DIY_MIN_VISIBLE_EDGE = 24`
+ *
+ * 不夹位移的话图层能被拖到壳面**完全外面**，一失焦壳外那层 30% 半透明也跟着消失 →
+ * 再也点不回来（用户 2026-11-10 报的）。24 是 app 里的值：既允许把照片大半挪出去做构图，
+ * 又永远留一条能被点到的边。
+ */
+const MIN_VISIBLE_EDGE = 24;
+
+/**
+ * 夹住位移：保证图层**至少还有 `MIN_VISIBLE_EDGE` 留在壳面内**
+ *
+ * 位移是相对壳面中心算的（`translate(-50%,-50%) translate(x,y)`）：某条边到壳面中心的距离
+ * = 半宽 + x，所以限制「左边缘 ≤ W − 24 / 右边缘 ≥ 24」等价于把 x 夹在
+ * `[24 − 半宽 − W/2, W − 24 + 半宽 − W/2]`。
+ *
+ * ⚠️ 半宽/半高要用**旋转后的外接框**（`|cos|·hw + |sin|·hh`）：长条图转 90° 后真实占位
+ * 变成窄高，若按未旋转的宽算，能被推到「外接框有 24px 在壳内、实际一个像素都不在」的位置。
+ */
+function clampLayerTranslate(
+  x: number,
+  y: number,
+  size: { w: number; h: number; rotate: number },
+  layout: { width: number; height: number },
+) {
+  const rad = ((size.rotate % 360) * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad));
+  const sin = Math.abs(Math.sin(rad));
+  const halfW = (size.w * cos + size.h * sin) / 2;
+  const halfH = (size.w * sin + size.h * cos) / 2;
+  // 比 24 还小的图层按它自己的尺寸算，避免下界反超上界
+  const edgeX = Math.min(MIN_VISIBLE_EDGE, halfW * 2);
+  const edgeY = Math.min(MIN_VISIBLE_EDGE, halfH * 2);
+  return {
+    x: clamp(x, edgeX - halfW - layout.width / 2, layout.width - edgeX + halfW - layout.width / 2),
+    y: clamp(
+      y,
+      edgeY - halfH - layout.height / 2,
+      layout.height - edgeY + halfH - layout.height / 2,
+    ),
+  };
+}
 /**
  * 手势松手后多久以内的 click 算「手势的尾巴」（毫秒）
  *
@@ -1117,7 +1187,16 @@ export function useEditorNewLogic() {
         // 吸附回中（图层居中）
         if (Math.abs(nx) < SNAP) nx = 0;
         if (Math.abs(ny) < SNAP) ny = 0;
-        setTransform((prev) => ({ ...prev, x: nx, y: ny }));
+        // 夹住：图层至少留 24px 在壳面内（拖出去就再也点不回来，见 MIN_VISIBLE_EDGE）
+        setTransform((prev) => {
+          const next = clampLayerTranslate(
+            nx,
+            ny,
+            { w: baseSize.w * prev.scale, h: baseSize.h * prev.scale, rotate: prev.rotate },
+            layout,
+          );
+          return { ...prev, x: next.x, y: next.y };
+        });
       } else if (touches.length === 2) {
         const dx = (touches[0].clientX || touches[0].x) - (touches[1].clientX || touches[1].x);
         const dy = (touches[0].clientY || touches[0].y) - (touches[1].clientY || touches[1].y);
@@ -1130,7 +1209,7 @@ export function useEditorNewLogic() {
         setTransform((prev) => ({ ...prev, scale }));
       }
     },
-    [hasLayers, focused, setTransform],
+    [hasLayers, focused, setTransform, baseSize, layout],
   );
 
   /** 铺满壳面所需的缩放（双击切全铺用） */
@@ -1287,12 +1366,35 @@ export function useEditorNewLogic() {
   const rulerDrag = useRef({ startX: 0, startVal: 1, dragging: false });
 
   const rulerOffset = useMemo(() => {
-    const raw =
-      tool === 'rotate'
-        ? -transform.rotate * ROTATE_PX_PER_DEG
-        : -Math.log2(transform.scale) * ZOOM_PX_PER_OCTAVE;
-    return clamp(raw, -HALF_WIDTH, HALF_WIDTH);
+    // 线性换算，一格 = 0.1×（缩放）/ 3°（旋转）：滑一格数值正好差一格
+    if (tool === 'rotate') {
+      /**
+       * 旋转取 **±180° 内的有符号角**再换算（圆点位置用）
+       *
+       * ⚠️ 直接把 0~360 乘进去会有两个毛病（2026-11-10 修）：
+       * 1. 从 0° 往右拖数值变 359.9° → 偏移从 0 跳到 −600px；
+       * 2. 反向转过 480° 后偏移顶到 `HALF_WIDTH` 上限，不再滚动（数值还在变）。
+       * 换成有符号角后：0/360 处连续（359.9° ≈ −0.1°），偏移永远落在 ±300px 内。
+       * 刻度带更彻底：见 `rulerStripOffset`（按 15° 取模，任何角度都不跳）。
+       * 这里的 ±180° 翻转只剩**圆点**会有（圆点按有符号角定位，同 app）。
+       */
+      const angle = ((transform.rotate % 360) + 360) % 360;
+      const signed = angle > 180 ? angle - 360 : angle;
+      return -signed * RULER_PX_PER_DEGREE;
+    }
+    return clamp(-(transform.scale - 1) * RULER_PX_PER_SCALE_UNIT, -HALF_WIDTH, HALF_WIDTH);
   }, [tool, transform.rotate, transform.scale]);
+
+  /**
+   * 刻度带自身的偏移（px）—— 圆点用 `rulerOffset`，刻度用这个
+   *
+   * 旋转：按 `RULER_STRIP_CYCLE`（15°）**取模**，图案精确重复 → 转多少圈都不跳、也不触边界
+   * （同 app 的 `stripOffset`）。缩放：就是 `rulerOffset`（线性，1.0× 对齐中点）。
+   */
+  const rulerStripOffset = useMemo(
+    () => (tool === 'rotate' ? rulerOffset % RULER_STRIP_CYCLE : rulerOffset),
+    [tool, rulerOffset],
+  );
 
   const rulerValue =
     tool === 'rotate'
@@ -1319,12 +1421,14 @@ export function useEditorNewLogic() {
       const drag = rulerDrag.current;
       const dx = (e.touches[0].clientX || e.touches[0].x) - drag.startX;
       if (tool === 'rotate') {
+        // 一格 3°：拖动 dx px ≈ dx / (5/3) 度
         setTransform((prev) => ({
           ...prev,
-          rotate: normalizeRotate(drag.startVal - dx / ROTATE_PX_PER_DEG),
+          rotate: normalizeRotate(drag.startVal - dx / RULER_PX_PER_DEGREE),
         }));
       } else {
-        const raw = drag.startVal * Math.pow(2, -dx / ZOOM_PX_PER_OCTAVE);
+        // 一格 0.1×：拖动 dx px ≈ dx / 5 * 0.1（线性，不再用 log2）
+        const raw = drag.startVal - (dx / RULER_TICK_PITCH) * RULER_SCALE_PER_TICK;
         const scale = clamp(raw, MIN_SCALE, MAX_SCALE);
         // 撞到上下限时把锚点挪到边界，避免「手往回走数值不动」的空拖
         if (scale !== raw) {
@@ -1704,7 +1808,10 @@ export function useEditorNewLogic() {
     panelItems,
     handlePanelItem,
     handleChooseImage,
+    /** 圆点位置（旋转取 ±180° 有符号角；缩放线性） */
     rulerOffset,
+    /** 刻度带偏移（旋转按 15° 取模，永远不跳/不触边） */
+    rulerStripOffset,
     rulerValue,
     handleRulerTouchStart,
     handleRulerTouchMove,

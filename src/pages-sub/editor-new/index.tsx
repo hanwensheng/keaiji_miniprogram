@@ -66,6 +66,7 @@ export default function EditorNew() {
     handlePanelItem,
     handleChooseImage,
     rulerOffset,
+    rulerStripOffset,
     rulerValue,
     handleRulerTouchStart,
     handleRulerTouchMove,
@@ -174,12 +175,24 @@ export default function EditorNew() {
         >
           <View className='edit-ruler-scale'>
             <View className='edit-ruler-line' />
+            {/* 刻度带用 `rulerStripOffset`：旋转时按 15° 取模（图案重复 → 不跳变、不触边，
+                同 app），缩放时它就等于 `rulerOffset` */}
             <View
               className='edit-ruler-marks'
-              style={{ transform: `translateX(calc(-50% + ${rulerOffset}px))` }}
+              style={{ transform: `translateX(calc(-50% + ${rulerStripOffset}px))` }}
             >
               {rulerMarks}
             </View>
+            {/* 零点定位小圆点：**独立节点**，不再用刻度上的 `::after`
+                —— iOS 真机上伪元素跟着被 transform 的刻度层一起绘制，偶发会被画两次
+                （用户 2026-11-10 报"缩放/旋转滑动尺偶尔出现两个小圆点"）。
+                位置口径与刻度层一致：`left:50%` + `translateX(-50% + 偏移)`。 */}
+            {rulerOffset !== 0 && (
+              <View
+                className='edit-ruler-dot'
+                style={{ transform: `translateX(calc(-50% + ${rulerOffset}px))` }}
+              />
+            )}
           </View>
           <Text className='edit-ruler-value'>{rulerValue}</Text>
         </View>
