@@ -71,10 +71,16 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
 
   // 磁吸类型
   const [magnet, setMagnet] = useState<MagnetType>('none');
-  // 用户点选的品牌（null = 还没点，自动落到本机机型所属品牌 / 列表第一个）
+  // 用户点选的品牌（null = 还没点，自动落到本机机型所属品牌 / 列表第一个）—— 只影响"当前浏览哪个品牌"
   const [pickedBrandId, setPickedBrandId] = useState<string | null>(null);
-  // 选中的机型（null = 未选中，底部按钮不可用）
-  const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  /**
+   * 选中的机型（**连同它所属的品牌**）；null = 未选中，底部按钮不可用
+   *
+   * ⚠️ 用户 2026-11-10：切品牌 tab 只是**浏览**，不能把已选型号丢掉 ——
+   * 选了苹果机型后切到华为 tab（还没选华为机型）时，「去制作」仍然要能用、并且按**苹果**那台走。
+   * 所以这里存的是 `{ brandId, modelId }`，判断/提交都不看"当前浏览的品牌"。
+   */
+  const [selected, setSelected] = useState<{ brandId: string; modelId: string } | null>(null);
   /** 用户手动点过机型后，不再被「本机机型」覆盖选中 */
   const pickedModelRef = useRef(false);
   /** 是否已经处理过「这次打开」（打开那一刻重置一次，之后数据晚到也不重置用户的选择） */
@@ -152,18 +158,35 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
     openedRef.current = true;
     setMagnet('none');
     setPickedBrandId(null);
-    setSelectedModelId(deviceHit?.modelId ?? null);
+    setSelected(deviceHit ? { brandId: deviceHit.brandId, modelId: deviceHit.modelId } : null);
     pickedModelRef.current = false;
   }, [visible, deviceHit]);
 
   /** 目录晚到（打开时还没命中本机机型）→ 补上默认选中；用户已手选过就不动 */
   useEffect(() => {
     if (!visible || !deviceHit || pickedModelRef.current) return;
-    setSelectedModelId(deviceHit.modelId);
+    setSelected({ brandId: deviceHit.brandId, modelId: deviceHit.modelId });
   }, [visible, deviceHit]);
 
-  // 未选中机型 → 底部按钮不可用
-  const canSubmit = !!selectedModelId;
+  /**
+   * 选中型号所属的品牌 / 型号本身（**都按选中项自己的品牌去查**，不看当前浏览哪个 tab）
+   *
+   * 型号数据在 `modelsByBrand` 里按品牌缓存，所以浏览到别的品牌时也能查到并正常提交。
+   */
+  const selectedBrand = useMemo(
+    () => (selected ? brands.find((brand) => brand.id === selected.brandId) || null : null),
+    [brands, selected],
+  );
+  const selectedModel = useMemo(
+    () =>
+      selected
+        ? (modelsByBrand[selected.brandId] || []).find((item) => item.id === selected.modelId) ||
+          null
+        : null,
+    [modelsByBrand, selected],
+  );
+  // 没选型号（或型号数据没了）→ 底部按钮不可用
+  const canSubmit = !!(selectedBrand && selectedModel);
   // 已加载的品牌里都没识别到本机机型 → 顶部提示，不随用户选择消失
   // （切到含本机机型的品牌会命中，提示自动消失）
   const showDeviceTip = anyModelsLoaded && !deviceHit;
@@ -171,8 +194,21 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
   const selectedPrice = magnetOptions.find((item) => item.value === magnet)?.price;
 
   const handleSelectModel = (modelId: string) => {
+    if (!activeBrandId) return;
     pickedModelRef.current = true;
-    setSelectedModelId(modelId);
+    setSelected({ brandId: activeBrandId, modelId });
+  };
+
+  /**
+   * 切品牌 tab：**只换"浏览哪个品牌"，不动已选型号**
+   *
+   * 用户 2026-11-10："在苹果选了一个型号，切到华为 tab 不会清除苹果的选中，除非我在华为选了华为的手机；
+   * 没选华为型号时，就算停在华为 tab 也能点「去制作」跳转"。
+   * 所以这里只改 `pickedBrandId`，`selected` 原样保留（提交时按 `selected.brandId` 走）。
+   */
+  const handleSelectBrand = (brandId: string) => {
+    if (brandId === activeBrandId) return;
+    setPickedBrandId(brandId);
   };
 
   const handleSubmit = async () => {
@@ -183,15 +219,14 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
     }
     // 效果还没拿到（冷启动秒点）：先确认一次再跳，避免"进了编辑页又被弹回"
     if (!effect && !(await confirmSpecOnShelf())) return;
-    if (!canSubmit || !activeBrand) return;
-    const model = displayModels.find((item) => item.id === selectedModelId);
-    if (!model) return;
+    // 按**选中型号自己的品牌**提交（当前停在哪个品牌 tab 都不影响）
+    if (!canSubmit || !selectedBrand || !selectedModel) return;
 
     onConfirm?.({
-      brandId: activeBrand.id,
-      brandName: activeBrand.name,
-      modelId: model.id,
-      modelName: model.name,
+      brandId: selectedBrand.id,
+      brandName: selectedBrand.name,
+      modelId: selectedModel.id,
+      modelName: selectedModel.name,
       magnet,
     });
   };
@@ -338,7 +373,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
                       <View
                         key={brand.id}
                         className={`brand-item${isActive ? ' brand-item-active' : ''}${roundTop}${roundBottom}`}
-                        onClick={() => setPickedBrandId(brand.id)}
+                        onClick={() => handleSelectBrand(brand.id)}
                       >
                         <Text className='brand-name'>{brand.name}</Text>
                       </View>
@@ -366,7 +401,11 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
                       </View>
                     )}
                   {displayModels.map((model) => {
-                    const selected = model.id === selectedModelId;
+                    // 勾选只打给「选中的就是当前浏览品牌的这个型号」——切到别的 tab 时不会误标
+                    const isSelected =
+                      !!selected &&
+                      selected.brandId === activeBrandId &&
+                      selected.modelId === model.id;
                     return (
                       <View
                         key={model.id}
@@ -380,7 +419,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
                             <Text className='model-current-text'>当前机型</Text>
                           </View>
                         )}
-                        {selected && <Image className='model-check' src={IconYellowRadio} />}
+                        {isSelected && <Image className='model-check' src={IconYellowRadio} />}
                       </View>
                     );
                   })}
