@@ -233,9 +233,12 @@ export default function LayerDrawer({
                 }}
               >
                 {/* 图片图层用图片当缩略图；**文字图层不画缩略图**，只有文案
-                    （两者都取自 layerItems，thumb 只有图片图层才有） */}
+                    （两者都取自 layerItems，thumb 只有图片图层才有）
+                    ⚠️ `mode` 必须是 **aspectFit**（2026-11-11 用户报"有的图被裁掉、看不全"）：
+                    aspectFill 会按 36×36 铺满再居中裁切，非正方形照片两侧/上下会被切掉；
+                    aspectFit 等比缩到完整放进 36×36，空白处就是缩略图的白底（见 index.scss）。 */}
                 {item.thumb ? (
-                  <Image className='layer-item-thumb' src={item.thumb} mode='aspectFill' />
+                  <Image className='layer-item-thumb' src={item.thumb} mode='aspectFit' />
                 ) : null}
 
                 {/* 图层名（文字图层就是它的文案）：占中间剩余宽度，超出显示省略号 */}
