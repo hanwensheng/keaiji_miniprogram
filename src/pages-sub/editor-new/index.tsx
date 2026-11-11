@@ -17,6 +17,7 @@ import {
   EDIT_TOOLS,
   getImageOutlineWidth,
   MARK_COUNT,
+  RULER_STRIP_HALF_WIDTH,
   STROKE_DEFAULT_COLOR,
   TEXT_DEFAULT_FONT_SIZE,
   TEXT_MAX_LENGTH,
@@ -176,21 +177,26 @@ export default function EditorNew() {
           <View className='edit-ruler-scale'>
             <View className='edit-ruler-line' />
             {/* 刻度带用 `rulerStripOffset`：旋转时按 15° 取模（图案重复 → 不跳变、不触边，
-                同 app），缩放时它就等于 `rulerOffset` */}
+                同 app），缩放时它就等于 `rulerOffset`。
+                ⚠️ 居中用**整数半宽**（1000px）而不是 `-50%`：刻度带实宽 2001px，`-50%` 是 −1000.5px，
+                半像素会让 401 根 1px 刻线全部发虚（iOS 上尤其明显） */}
             <View
               className='edit-ruler-marks'
-              style={{ transform: `translateX(calc(-50% + ${rulerStripOffset}px))` }}
+              style={{
+                transform: `translateX(calc(-${RULER_STRIP_HALF_WIDTH}px + ${rulerStripOffset}px))`,
+              }}
             >
               {rulerMarks}
             </View>
-            {/* 零点定位小圆点：**独立节点**，不再用刻度上的 `::after`
-                —— iOS 真机上伪元素跟着被 transform 的刻度层一起绘制，偶发会被画两次
-                （用户 2026-11-10 报"缩放/旋转滑动尺偶尔出现两个小圆点"）。
-                位置口径与刻度层一致：`left:50%` + `translateX(-50% + 偏移)`。 */}
+            {/* 零点定位小圆点：**独立节点**（不用刻度上的 `::after` —— iOS 真机上伪元素
+                跟着被 transform 的刻度层绘制，会被画两遍，2026-11-10）。
+                位移用 `translate3d`（单独提层，见 scss 的 `will-change`）、`rulerOffset` 取整、
+                尺寸/居中也是整数 px（`.edit-ruler-dot` 的 `margin-left: -2PX`）：
+                "小数位置 + 小数尺寸"的小圆点在 iOS 上每帧重绘会被抗锯齿成好几颗淡残影（2026-11-11）。 */}
             {rulerOffset !== 0 && (
               <View
                 className='edit-ruler-dot'
-                style={{ transform: `translateX(calc(-50% + ${rulerOffset}px))` }}
+                style={{ transform: `translate3d(${rulerOffset}px, 0, 0)` }}
               />
             )}
           </View>

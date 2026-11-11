@@ -120,8 +120,14 @@ const RULER_TICK_WIDTH = 1;
  * ⚠️ 下面的「一格 = 多少数值」必须和它成对看 —— 一格 5px，所以「0.1× / 格」= 拖动 5px 变 0.1。
  */
 const RULER_TICK_PITCH = MARK_GAP + RULER_TICK_WIDTH;
-/** 刻度带半宽（px）：缩放偏移的上限兜底（正常范围用不到，见上面总宽） */
-const HALF_WIDTH = ((MARK_COUNT - 1) * RULER_TICK_PITCH) / 2;
+/**
+ * 刻度带半宽（px，= 400 × 5 / 2 = **1000**）：缩放偏移的上限兜底（正常范围用不到，见上面总宽），
+ * 同时给刻度带的居中位移用（`index.tsx` 里 `translateX(-1000px + 偏移)`）
+ *
+ * ⚠️ 居中**不要写 `-50%`**：刻度带实际宽 2001px（401 根 × 1 + 400 × 4 间隙），`-50%` = −1000.5px，
+ * 半像素位移会让 401 根 1px 刻线全部落在半像素上（iOS 上就是一层"淡淡的糊")。用整数 1000px 居中。
+ */
+export const RULER_STRIP_HALF_WIDTH = ((MARK_COUNT - 1) * RULER_TICK_PITCH) / 2;
 /**
  * 缩放：**一小格 = 0.1×**（同 app 的 `SCALE_VALUE_PER_TICK`；每 5 格一根长刻线 = 0.5×）
  *
@@ -1382,6 +1388,13 @@ export function useEditorNewLogic() {
 
   const rulerDrag = useRef({ startX: 0, startVal: 1, dragging: false });
 
+  /**
+   * 刻度尺内容的偏移（px，**取整**）
+   *
+   * ⚠️ 必须取整：小数位置会让 1px 的刻线 / 4px 的圆点落在半像素上，iOS WebView 会把它
+   * 抗锯齿成两三条**特别淡、特别小**的残影（用户 2026-11-11 报的"偶发多个小圆点"）。
+   * 取整后最多差 0.5px（≈0.01× / 0.3°），肉眼无感，但渲染是干净的整数栅格。
+   */
   const rulerOffset = useMemo(() => {
     // 线性换算，一格 = 0.1×（缩放）/ 3°（旋转）：滑一格数值正好差一格
     if (tool === 'rotate') {
@@ -1390,16 +1403,22 @@ export function useEditorNewLogic() {
        *
        * ⚠️ 直接把 0~360 乘进去会有两个毛病（2026-11-10 修）：
        * 1. 从 0° 往右拖数值变 359.9° → 偏移从 0 跳到 −600px；
-       * 2. 反向转过 480° 后偏移顶到 `HALF_WIDTH` 上限，不再滚动（数值还在变）。
+       * 2. 反向转过 480° 后偏移顶到 `RULER_STRIP_HALF_WIDTH` 上限，不再滚动（数值还在变）。
        * 换成有符号角后：0/360 处连续（359.9° ≈ −0.1°），偏移永远落在 ±300px 内。
        * 刻度带更彻底：见 `rulerStripOffset`（按 15° 取模，任何角度都不跳）。
        * 这里的 ±180° 翻转只剩**圆点**会有（圆点按有符号角定位，同 app）。
        */
       const angle = ((transform.rotate % 360) + 360) % 360;
       const signed = angle > 180 ? angle - 360 : angle;
-      return -signed * RULER_PX_PER_DEGREE;
+      return Math.round(-signed * RULER_PX_PER_DEGREE);
     }
-    return clamp(-(transform.scale - 1) * RULER_PX_PER_SCALE_UNIT, -HALF_WIDTH, HALF_WIDTH);
+    return Math.round(
+      clamp(
+        -(transform.scale - 1) * RULER_PX_PER_SCALE_UNIT,
+        -RULER_STRIP_HALF_WIDTH,
+        RULER_STRIP_HALF_WIDTH,
+      ),
+    );
   }, [tool, transform.rotate, transform.scale]);
 
   /**
