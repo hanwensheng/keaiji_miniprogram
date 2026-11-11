@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, Image, Text } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
-import KfCodeImage from '@/assets/images/kf_code.png';
+import KfCodeImage from '@/assets/images/kf_code.jpg';
 import './index.scss';
 
 /** 客服联系方式（用户 2026-10-12 的文案） */
