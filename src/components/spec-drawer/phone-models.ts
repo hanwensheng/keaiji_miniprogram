@@ -112,15 +112,66 @@ function toPhoneBrand(brand: BizBrand): PhoneBrand | null {
 }
 
 /**
- * 解析型号的「识别别名」：后端可能给 `modelAlias`（逗号分隔字符串 / 数组），
- * 也可能用 `modelCode` / `alias` / `aliases` 这类名字 —— 都兼容，读不到就是空数组。
+ * 硬件标识（`iPhone15,4` / `iPhone19,2`）：**本身带逗号**，任何"按逗号拆别名 / 组合名"的地方
+ * 都得先把它保护起来，否则会被拆成 `iPhone15` + `4`。
+ * 中间允许空格（后台照 Apple 文档写成 `iPhone 19,2` 也要认）。
+ */
+const MODEL_HARDWARE_CODE_RE = /(?:iphone|ipad)\s*\d+\s*,\s*\d+/gi;
+
+/** 系统 `model` 里的硬件标识可能被尖括号包着：`iPhone 15<iPhone15,4>` */
+const MODEL_HARDWARE_CODE_IN_BRACKETS_RE = /<([^<>]*)>/;
+
+/** 认不出具体机型时系统给的泛化名（新机还没进微信的营销名表就是 `unknown`），不参与匹配 */
+const GENERIC_MODEL_NAMES = new Set([
+  'unknown',
+  'iphone',
+  'ipad',
+  'ios',
+  'android',
+  'mobile',
+  'phone',
+  'tablet',
+]);
+
+/** 这一串是不是硬件标识（`iPhone15,4`）—— 是的话逗号是型号的一部分，不能当分隔符 */
+function looksLikeHardwareCode(value: string) {
+  return /^(?:iphone|ipad)\s*\d+\s*,\s*\d+$/i.test((value || '').trim());
+}
+
+/** 别名串 → 别名数组：先把「带逗号的硬件标识」和 `<...>` 段落保护起来，再按分隔符拆 */
+function splitAliasString(raw: string): string[] {
+  const protectedSegments: string[] = [];
+  const protect = (segment: string) => `\u0000${protectedSegments.push(segment) - 1}\u0000`;
+
+  return raw
+    .replace(MODEL_HARDWARE_CODE_IN_BRACKETS_RE, protect)
+    .replace(MODEL_HARDWARE_CODE_RE, protect)
+    .split(/[,，;；|、\n\r]+/)
+    .map((item) =>
+      item
+        .replace(/\u0000(\d+)\u0000/g, (_, index: string) => protectedSegments[Number(index)] ?? '')
+        .trim(),
+    )
+    .filter(Boolean);
+}
+
+/**
+ * 解析型号的「识别别名」：以后台 `modelAlias` 为准（**iOS 的硬件标识 `iPhone19,2` 也配在这里**），
+ * 同时兼容 `modelCode` / `alias` / `aliases` 这类命名 —— 读不到就是空数组。
  */
 function readModelAliases(model: BizModel): string[] {
-  const raw: unknown =
-    (model as any)?.modelAlias ??
-    (model as any)?.modelCode ??
-    (model as any)?.alias ??
-    (model as any)?.aliases;
+  // 后台没配值时可能返回空串 / 空数组：不能挡住后面的兼容字段
+  const hasValue = (value: unknown) =>
+    Array.isArray(value)
+      ? value.some((item) => !!String(item ?? '').trim())
+      : !!String(value ?? '').trim();
+
+  const raw: unknown = [
+    (model as any)?.modelAlias,
+    (model as any)?.modelCode,
+    (model as any)?.alias,
+    (model as any)?.aliases,
+  ].find(hasValue);
 
   if (Array.isArray(raw)) {
     return raw.map((item) => String(item ?? '').trim()).filter(Boolean);
@@ -128,10 +179,7 @@ function readModelAliases(model: BizModel): string[] {
   if (typeof raw === 'string') {
     // 后台约定：多个别名用逗号分隔（**中英文逗号都兼容**），实测还有中文顿号的情况；
     // ⚠️ 不要按空格拆 —— 别名可能本身带空格（如 `Mate 60 Pro`），拆碎就匹配不上了
-    return raw
-      .split(/[,，;；|、\n\r]+/)
-      .map((item) => item.trim())
-      .filter(Boolean);
+    return splitAliasString(raw);
   }
   return [];
 }
@@ -167,7 +215,8 @@ export function mapModels(list?: BizModel[] | null): PhoneModel[] {
 /**
  * 本机设备身份（小程序能拿到的就这两样）
  *
- * - iOS：`brand` = `iPhone`，`model` = 营销名（`iPhone 17 Pro`）
+ * - iOS：`brand` = `iPhone`，`model` = **营销名 + 硬件标识**（`iPhone 15<iPhone15,4>`）；
+ *   微信还没收录这台新机时是 `unknown<iPhone19,2>`（如 iPhone 18 系列刚发布）
  * - Android：`brand` = `HUAWEI` / `Xiaomi`…，`model` = **多半是内部代号**（`ALN-AL00`）
  *   （app 那边额外能拿到 `ro.product.device` / `getProduct()`，小程序只有 `model`）
  */
@@ -203,15 +252,40 @@ const MODEL_CONNECTIVITY_SUFFIXES = ['5g', '4g', '全网通'];
  * 型号「匹配键」：把手上的名字（型号名 / 后台别名 / 设备 model）展开成一组可比较的 key
  *
  * 规则（对应 app `getDeviceModelMatchKeys` 的精简版）：
- * 原名 → 拆 `/ | 、` 组合名 → 去品牌前缀（`HUAWEI Mate 80` → `mate80`）→ 去 `5G/4G/全网通` 后缀
+ * 原名（含 `<营销名><硬件标识>` 拆出的两段）→ 拆 `/ | 、` 组合名
+ * → 去品牌前缀（`HUAWEI Mate 80` → `mate80`）→ 去 `5G/4G/全网通` 后缀
  *
- * ⚠️ Android 代号（`ALN-AL00`）与营销名的对应关系**完全由后端 `modelAlias` 提供**，
- * 前端不再维护本地代号表（2026-10-30 删除，后端已配好，见 `bizModel.modelAlias`）。
+ * ⚠️ 「系统给的值 ↔ 营销名」的对应关系**完全由后端 `modelAlias` 提供**：
+ * Android 是内部代号（`ALN-AL00`），iOS 是硬件标识（`iPhone19,2`）。
+ * 前端不维护本地代号表（2026-10-30 删除，见 `bizModel.modelAlias`）。
  */
 
 /** 机型名归一化（去空格 / `-` / `_`、转小写），用于比对 */
 function normalizeModelName(name: string) {
   return (name || '').replace(/[\s_-]/g, '').toLowerCase();
+}
+
+/**
+ * 把「营销名<硬件标识>」拆开：`iPhone 15<iPhone15,4>` → `{ name: 'iPhone 15', code: 'iPhone15,4' }`
+ *
+ * 新版 iOS 的 `getDeviceInfo().model` 就是这么拼的（微信还没有这台新机的营销名时是
+ * `unknown<iPhone19,2>`），后台也可能把整串直接写进型号名 / 别名 —— 两段都要能单独匹配。
+ * 不带尖括号但本身就是硬件标识（`iPhone19,2`）的，整个当 `code`。
+ */
+function splitModelHardwareCode(value: string): { name: string; code: string } {
+  const trimmed = (value || '').trim();
+  const match = trimmed.match(MODEL_HARDWARE_CODE_IN_BRACKETS_RE);
+
+  if (!match) {
+    return looksLikeHardwareCode(trimmed)
+      ? { name: '', code: trimmed }
+      : { name: trimmed, code: '' };
+  }
+
+  return {
+    name: trimmed.replace(match[0], ' ').trim(),
+    code: (match[1] || '').trim(),
+  };
 }
 
 /** 系统品牌 / 目录品牌名 → 品牌 key（包含匹配，认不出归 other） */
@@ -241,24 +315,34 @@ export function resolveDeviceBrandKey(identity: DeviceIdentity): DeviceBrandKey 
 
 /**
  * 一个型号展开成一组匹配键（对应 app `getDeviceModelMatchKeys` 的精简版）：
- * 型号名 + 后台配置的别名（代号）→ 拆 `/ | 、` 组合名 → 去品牌前缀 → 去 5G/4G 后缀
+ * 型号名 + 后台配置的 `modelAlias` → 拆 `/ | 、` 组合名 → 去品牌前缀 → 去 5G/4G 后缀
  *
- * ⚠️ 代号 ↔ 营销名的对应关系**只认后端 `modelAlias`**（本地代号表已删，2026-10-30）。
+ * ⚠️ 系统值 ↔ 营销名的对应关系**只认后端 `modelAlias`**（本地代号表已删，2026-10-30）：
+ * Android 配内部代号（`ALN-AL00`），iOS 配硬件标识（`iPhone19,2`）。
  */
 export function getModelMatchKeys(name: string, aliases: string[] = []): Set<string> {
   const keys = new Set<string>();
 
-  // 型号名 + 别名都当种子（别名如 `ALN-AL00`、`Mate 60 Pro`）
+  // 型号名 + 别名都当种子（别名如 `ALN-AL00`、`Mate 60 Pro`）；
+  // 带 `<...>` 的（`iPhone 15<iPhone15,4>`）营销名与硬件标识各算一个种子
   [name, ...aliases].forEach((seed) => {
-    const normalized = normalizeModelName(seed);
-    if (!normalized) return;
+    const { name: marketingName, code } = splitModelHardwareCode(seed || '');
 
-    keys.add(normalized);
-    normalized
-      .split(/[/|、,，]+/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .forEach((item) => keys.add(item));
+    [marketingName, code].forEach((part) => {
+      const normalized = normalizeModelName(part);
+      if (!normalized) return;
+
+      keys.add(normalized);
+
+      // 硬件标识本身带逗号（`iphone15,4`），不能再按逗号拆成组合名
+      if (looksLikeHardwareCode(part)) return;
+
+      normalized
+        .split(/[/|、,，]+/)
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .forEach((item) => keys.add(item));
+    });
   });
 
   if (!keys.size) return keys;
@@ -318,8 +402,27 @@ export function findDeviceBrandId(brands: PhoneBrand[], identity: DeviceIdentity
 }
 
 /**
+ * 本机的匹配键：`model` 拆成「营销名 + 硬件标识」两段，泛化名（`unknown` / `iPhone`）丢掉
+ *
+ * - `iPhone 15<iPhone15,4>` → `iphone15` / `15` + `iphone15,4` / `15,4`
+ * - `unknown<iPhone19,2>` → 微信还没收录这台新机的营销名，只剩 `iphone19,2` 能匹配
+ *   后台型号别名（在后台给 iPhone 18 Pro 配 `iPhone19,2` 即可）
+ */
+function getDeviceMatchKeys(identity: DeviceIdentity): Set<string> {
+  const { name, code } = splitModelHardwareCode(identity.model);
+  const keys = new Set<string>();
+
+  [name, code].forEach((part) => {
+    if (!part || GENERIC_MODEL_NAMES.has(normalizeModelName(part))) return;
+    getModelMatchKeys(part).forEach((key) => keys.add(key));
+  });
+
+  return keys;
+}
+
+/**
  * 在**已加载的**型号里找本机机型：先找本机品牌，再试其它已加载的品牌
- * （苹果的 `model` 就是营销名，一般直接命中；华为要靠后台配的 `modelAlias` 代号）
+ * （苹果的 `model` 一般是营销名、直接命中；华为 / 新机靠后台配的 `modelAlias` 代号）
  */
 export function findDeviceSelection(
   brands: PhoneBrand[],
@@ -327,7 +430,7 @@ export function findDeviceSelection(
   identity: DeviceIdentity,
 ): { brandId: string; modelId: string } | null {
   const deviceBrandKey = resolveDeviceBrandKey(identity);
-  const targetKeys = getModelMatchKeys(identity.model);
+  const targetKeys = getDeviceMatchKeys(identity);
   if (!targetKeys.size) return null;
 
   const ordered = [

@@ -31,6 +31,10 @@ export interface BizModel {
   /**
    * 机型识别别名 / 内部代号（后台管理系统配置，用于识别用户手机型号）
    *
+   * **Android 配系统内部代号**（`PLR-AL00`），**iOS 配硬件标识**（`iPhone15,4` / `iPhone19,2`，
+   * 就是 `getDeviceInfo().model` 尖括号里那串）；已收录营销名的机器微信会直接给营销名，
+   * 后台不配也能命中，只有微信还没收录的新机（`unknown<iPhone19,2>`）必须靠这里。
+   *
    * 实测为**逗号分隔的字符串**（中英文逗号都有，如 `PLR-AL00，PLR-AL30，PLR-AL50`），数组也兼容；
    * 前端归一化后与手机的 `model` 值比对（详见 `components/spec-drawer/phone-models.ts` 的匹配键逻辑）。
    * 同时兼容 `modelCode` / `alias` / `aliases` 等命名，后端改叫法不用改前端。
