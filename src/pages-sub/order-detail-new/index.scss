@@ -103,12 +103,17 @@
   border-color: #1c1c1e;
 }
 
-/* 连接线：0.5PX 虚线（用户 2026-10-10） */
+/* 连接线：视觉 0.5px 虚线（用户 2026-10-10）
+   ⚠️ 不能直接写 `border-left: 0.5PX dashed`：iOS(WKWebView) 里边框宽度不足 1px 时
+   虚线（dashed）的 dash 长度算成 0 → **整条线不渲染**（安卓 WebView 向上取整成 1px、
+   开发者工具是 Chromium 内核，所以只有 iOS 真机看不见，用户 2026-11-11 报）。
+   改成画 1PX 再用 scaleX(0.5) 压回设计要求的 0.5px 宽（虚线节奏不变、位置仍居中）。 */
 .od-trace-line {
   flex: 1;
   width: 0;
   /* prettier-ignore */
-  border-left: 0.5PX dashed rgba(0, 0, 0, 0.3);
+  border-left: 1PX dashed rgba(0, 0, 0, 0.3);
+  transform: scaleX(0.5);
   margin-top: 4px;
   /* 向下多伸 5px，正好补上下一个节点 rail 的 padding-top 那一段 → 连线不断（用户 2026-10-10） */
   margin-bottom: -5px;
