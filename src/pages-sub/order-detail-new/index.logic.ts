@@ -31,9 +31,33 @@ export function maskPhone(phone: string): string {
   return phone.replace(/^(\d{3})\d+(\d{4})$/, '$1****$2');
 }
 
-/** 轨迹时间：`2026-03-18 16:39:29` → `07-08 20:34` */
-export function formatTraceTime(operationTime: string): string {
-  const [date, time] = operationTime.split(' ');
+/**
+ * 轨迹时间 → `MM-DD HH:mm`
+ *
+ * 物流接口现在给的是**时间戳**（10 位秒 / 13 位毫秒），也可能给 `2026-03-18 16:39:29`
+ * 这种字符串 —— 原来只按空格切字符串，时间戳会被切成 `17730` 这类乱码（2026-11-11 用户报）。
+ *
+ * ⚠️ 字符串分支仍然手工切片，**不要用 `new Date('2026-03-18 16:39:29')`**：iOS(JSCore)
+ * 不认这种带空格的格式，会拿到 Invalid Date。
+ */
+export function formatTraceTime(operationTime: string | number): string {
+  const raw = String(operationTime ?? '').trim();
+  if (!raw) return '';
+
+  // 纯数字 = 时间戳（13 位毫秒；10 位按秒）
+  if (/^\d{10,13}$/.test(raw)) {
+    const timestamp = Number(raw);
+    const date = new Date(raw.length > 10 ? timestamp : timestamp * 1000);
+
+    if (!Number.isNaN(date.getTime())) {
+      const pad = (value: number) => String(value).padStart(2, '0');
+      return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
+        date.getMinutes(),
+      )}`;
+    }
+  }
+
+  const [date, time] = raw.split(/[ T]/);
   return `${date ? date.slice(5) : ''} ${time ? time.slice(0, 5) : ''}`.trim();
 }
 
