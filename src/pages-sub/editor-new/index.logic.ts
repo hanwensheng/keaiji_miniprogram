@@ -1078,10 +1078,27 @@ export function useEditorNewLogic() {
         if (filePath) applyImage(filePath);
       },
       fail: (err) => {
+        const errMsg = String(err?.errMsg || '');
         // 用户取消是正常路径（进页面自动唤起 → 取消 → 停在图一），不要弹提示；
         // 只有权限/其它失败才提示，否则「上传图片」点了会像没反应
-        if (/cancel/i.test(String(err?.errMsg || ''))) return;
-        Taro.showToast({ title: '打开相册失败，请检查相册权限', icon: 'none' });
+        if (/cancel/i.test(errMsg)) return;
+
+        // 权限类（`chooseMedia:fail auth deny` 等）才引导去设置
+        if (/auth|deny|permission|privacy/i.test(errMsg)) {
+          Taro.showToast({ title: '请在设置中开启相册权限后重试', icon: 'none' });
+          return;
+        }
+
+        /**
+         * iOS 特有：只声明 `sizeType: ['original']` 时，第一层列表的原图是锁定的，
+         * 但点开图片进入的二级预览页可以取消「原图」→ 微信客户端发现结果与声明不符，
+         * **直接回 fail（不带 cancel）且不返回任何图片**。
+         * 这不是权限问题，别再说"检查相册权限"（2026-11-11 用户真机报的）。
+         */
+        Taro.showToast({
+          title: '为保障高清画质，请勾选原图，非原图无法获取图片',
+          icon: 'none',
+        });
       },
     });
   }, [applyImage, layers.length, showLayerLimitHint]);
