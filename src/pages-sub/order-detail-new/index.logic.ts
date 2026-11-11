@@ -9,6 +9,7 @@ import {
 } from '@/api/modules/order';
 import type { OrdOrder, TraceItem } from '@/api/modules/order';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
+import { goBackOrTab } from '@/utils/navigation';
 import { getOrderSpecParts } from '@/utils/order-spec';
 import { STATUS_TEXT_MAP } from '@/utils/order-status';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
@@ -24,6 +25,9 @@ import { confirmPayResult } from '@/utils/order-pay-confirm';
 
 /** 只有这两种状态才展示物流卡（都已发货） */
 const LOGISTICS_STATUSES: number[] = [OrderStatus.TO_BE_RECEIVED, OrderStatus.COMPLETED];
+
+/** 订单列表页（删除订单后栈底时的去处） */
+const MY_ORDERS_PAGE_URL = '/pages-sub/my-orders-new/index';
 
 /** 手机号脱敏：`13111111111` → `131****1111`（设计图就是脱敏展示） */
 export function maskPhone(phone: string): string {
@@ -301,7 +305,12 @@ export function useOrderDetailNewLogic() {
     }
     Taro.showToast({ title: '已删除', icon: 'success', duration: 2000 });
     Taro.eventCenter.trigger('orders:refresh');
-    setTimeout(() => Taro.navigateBack().catch(() => {}), 1000);
+    /**
+     * 回列表：有上一页就是 `navigateBack`（行为不变）；
+     * 外链 / path 直达详情（栈里只有本页）时 `navigateBack` 会静默失败、停在已删除的详情页，
+     * 这里兜底落到订单列表页。
+     */
+    setTimeout(() => goBackOrTab(MY_ORDERS_PAGE_URL), 1000);
   }, [order]);
 
   /**
