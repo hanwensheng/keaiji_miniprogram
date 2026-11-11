@@ -10,7 +10,13 @@ import IconEmpty from '@/assets/svgs/icon_order_default.svg';
 import { OrderStatus } from '@/api/modules/order';
 import type { OrdOrder } from '@/api/modules/order';
 import { formatShipTime } from '@/utils/format';
-import { HIGHLIGHT_STATUSES, TABS, getStatusText, useMyOrdersNewLogic } from './index.logic';
+import {
+  HIGHLIGHT_STATUSES,
+  SHOW_CONFIRM_RECEIPT_ACTION,
+  TABS,
+  getStatusText,
+  useMyOrdersNewLogic,
+} from './index.logic';
 import './index.scss';
 
 /**
@@ -136,6 +142,9 @@ export default function MyOrdersNew() {
     }
 
     if (status === OrderStatus.TO_BE_RECEIVED) {
+      // 用户 2026-11-11：确认收货先隐藏（开关在 `@/utils/order-status`，改 true 恢复）
+      if (!SHOW_CONFIRM_RECEIPT_ACTION) return null;
+
       return (
         <View
           className='mo-btn mo-btn--dark'

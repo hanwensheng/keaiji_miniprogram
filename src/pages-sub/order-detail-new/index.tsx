@@ -7,6 +7,7 @@ import IconLocation from '@/assets/svgs/icon_location.svg';
 import IconRight from '@/assets/svgs/icon_right2.svg';
 import IconDown from '@/assets/svgs/icon_down.svg';
 import { OrderStatus } from '@/api/modules/order';
+import { SHOW_CONFIRM_RECEIPT_ACTION } from '@/utils/order-status';
 import { formatTraceTime, maskPhone, useOrderDetailNewLogic } from './index.logic';
 import './index.scss';
 
@@ -116,6 +117,9 @@ export default function OrderDetailNew() {
     }
 
     if (status === OrderStatus.TO_BE_RECEIVED) {
+      // 用户 2026-11-11：确认收货先隐藏（开关在 `@/utils/order-status`，改 true 恢复）
+      if (!SHOW_CONFIRM_RECEIPT_ACTION) return null;
+
       return (
         <View className='od-btn od-btn--dark' onClick={handleConfirmReceipt}>
           <Text className='od-btn-text od-btn-text--light'>确认收货</Text>
@@ -161,11 +165,17 @@ export default function OrderDetailNew() {
     </View>
   );
 
+  /**
+   * 待收货的「确认收货」已隐藏（`SHOW_CONFIRM_RECEIPT_ACTION`）→ 底栏里什么都不剩，
+   * 连底栏带安全区一起不渲染，否则会留一条 108px 的空灰条。
+   */
+  const showBottomBar = status !== OrderStatus.TO_BE_RECEIVED || SHOW_CONFIRM_RECEIPT_ACTION;
+
   return (
     <BasePage
       navTitle={navTitle}
-      bottomBarHeight={BOTTOM_BAR_HEIGHT - safeAreaBottom}
-      bottomBarComponent={bottomBar}
+      bottomBarHeight={showBottomBar ? BOTTOM_BAR_HEIGHT - safeAreaBottom : 0}
+      bottomBarComponent={showBottomBar ? bottomBar : null}
       safeAreaBackgroundColor='#F6F6F6'
     >
       <View className='od-page'>

@@ -14,7 +14,12 @@ import { getOrderSpecParts } from '@/utils/order-spec';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
 
 // 状态文案 / 高亮口径：订单详情页也用同一份，定义在 `@/utils/order-status.ts`
-export { HIGHLIGHT_STATUSES, STATUS_TEXT_MAP, getStatusText } from '@/utils/order-status';
+export {
+  HIGHLIGHT_STATUSES,
+  SHOW_CONFIRM_RECEIPT_ACTION,
+  STATUS_TEXT_MAP,
+  getStatusText,
+} from '@/utils/order-status';
 
 /**
  * Tab 定义：**5 个**（全部 / 待付款 / 待发货 / 待收货 / 已完成）

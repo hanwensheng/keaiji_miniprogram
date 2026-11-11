@@ -37,3 +37,12 @@ export const HIGHLIGHT_STATUSES = new Set<number>([
   OrderStatus.TO_BE_SHIPPED,
   OrderStatus.TO_BE_RECEIVED,
 ]);
+
+/**
+ * 「确认收货」按钮是否展示（**待收货**状态，列表卡片 + 详情页底栏共用这一个开关）
+ *
+ * 用户 2026-11-11：确认收货按钮先隐藏 → 改 `true` 恢复（按钮代码都留着，接口
+ * `confirmReceiptOrdOrder` 与 `handleConfirmReceipt` 也没删）。
+ * ⚠️ 标 `boolean` 避免 TS 把值窄化成字面量 `false`，导致条件分支被判成不可达。
+ */
+export const SHOW_CONFIRM_RECEIPT_ACTION: boolean = false;
