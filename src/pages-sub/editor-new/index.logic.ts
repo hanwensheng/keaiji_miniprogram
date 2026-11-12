@@ -1544,6 +1544,16 @@ export function useEditorNewLogic() {
     setBackdropOpacity(clamp((rect.bottom - y) / rect.height, BACKDROP_OPACITY_MIN, 1));
   }, []);
 
+  /**
+   * 「背景图透明度」提示弹窗（用户 2026-11-12）
+   *
+   * 点左侧那个 hint 图标弹出，纯告知：背景淡化只是**制作时的视觉参照**，提交时一律 100%。
+   */
+  const [backdropTipVisible, setBackdropTipVisible] = useState(false);
+  const handleBackdropTipOpen = useCallback(() => setBackdropTipVisible(true), []);
+  /** 唯一出口（确认按钮 / 右上角 ✕ 都走它）：只关弹窗，没有后续动作 */
+  const closeBackdropTip = useCallback(() => setBackdropTipVisible(false), []);
+
   // ========== 底部按钮 ==========
 
   /** 「前景图缺失」确认弹窗的显隐（前景图没图层时点 ✓ 弹出；组件见 components/confirm-dialog） */
@@ -1868,6 +1878,9 @@ export function useEditorNewLogic() {
     handleRulerTouchMove,
     handleRulerTouchEnd,
     handleBackdropTouch,
+    backdropTipVisible,
+    handleBackdropTipOpen,
+    closeBackdropTip,
     onTouchStart,
     onTouchMove,
     onTouchEnd,

@@ -73,6 +73,9 @@ export default function EditorNew() {
     handleRulerTouchMove,
     handleRulerTouchEnd,
     handleBackdropTouch,
+    backdropTipVisible,
+    handleBackdropTipOpen,
+    closeBackdropTip,
     onTouchStart,
     onTouchMove,
     onTouchEnd,
@@ -490,7 +493,12 @@ export default function EditorNew() {
             catchMove
             onClick={(e) => e.stopPropagation()}
           >
-            <Image className='edit-backdrop-hint' src={IconEditHint} />
+            {/* 点这个 hint 图标 → 弹「背景图透明度」说明（纯告知型弹窗，见下面的 ConfirmDialog） */}
+            <Image
+              className='edit-backdrop-hint'
+              src={IconEditHint}
+              onClick={handleBackdropTipOpen}
+            />
             {/* 文案里带换行 →「背景」/「透明」两行（同设计图），配合 scss 的 pre-wrap */}
             <Text className='edit-backdrop-label'>{'背景\n透明'}</Text>
 
@@ -571,6 +579,17 @@ export default function EditorNew() {
         content='您还没有上传前景图，确定提交制作吗?'
         onClose={handleMissingDialogClose}
         onConfirm={handleMissingDialogConfirm}
+      />
+
+      {/* 「背景图透明度」说明弹窗：点前景图左侧那个 hint 图标弹出。
+          纯告知型 —— 只有「确认」一个黑底按钮（`showCancel={false}`），按钮和右上角 ✕ 都是关闭 */}
+      <ConfirmDialog
+        visible={backdropTipVisible}
+        title='背景图透明度'
+        content='背景透明度只为了制作时容易区分背景前景，提交制作时均为100%透明度'
+        showCancel={false}
+        onClose={closeBackdropTip}
+        onConfirm={closeBackdropTip}
       />
 
       {/* 退出弹层：导航栏返回时拦截（有图层才弹），「保存草稿并退出」会把当前设计写进草稿箱 */}

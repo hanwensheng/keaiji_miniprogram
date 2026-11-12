@@ -100,9 +100,15 @@
   align-items: center;
 }
 
+/* 提示图标：视觉仍是 12×12，**命中区撑到 32×32**（用户 2026-11-12 要求放大可点区域）
+   ⚠️ 靠 padding 撑（content-box，图片本体不变形），再用等量负 margin 把多出来的盒子高度抵掉
+   —— 否则下面「背景/透明」文案和轨道会被往下推 10px。 */
 .edit-backdrop-hint {
+  box-sizing: content-box;
   width: 12px;
   height: 12px;
+  padding: 10px;
+  margin: -10px 0;
 }
 
 .edit-backdrop-label {
