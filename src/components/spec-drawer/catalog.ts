@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { productApi } from '@/api/modules/product';
 import type { BizPrintEffect } from '@/api/modules/product';
-import { loadSpecEffect } from '@/utils/spec-effect';
+import { DATA_CACHE_MAX_AGE_MS, loadSpecEffect } from '@/utils/spec-effect';
 import {
   findDeviceBrandId,
   getDeviceIdentity,
@@ -18,6 +18,10 @@ import {
  * - **进页面就预取**：品牌列表 + **本机品牌**的型号（识别不到本机品牌才用第一个）+ 效果详情（磁吸价格），
  *   其余品牌点到时再拉 —— 品牌多了也不会一进首页打一堆接口（用户 2026-10-29）；
  * - 型号按品牌缓存 `modelsByBrand`，切回来 / 重开抽屉都用缓存。
+ *
+ * ⚠️ **缓存带有效期**（`DATA_CACHE_MAX_AGE_MS`，与效果接口同一个值）：品牌 / 型号都记了拉取时间戳，
+ * 超过就重新拉。判过期发生在**抽屉每次打开**（见 `spec-drawer/index.tsx`）+ `prefetch`，
+ * 所以运营改了品牌/机型后不用重进小程序，开关一次抽屉就能拿到最新（用户 2026-11-12 要求）。
  *
  * ⚠️ 如果以后后端能在品牌接口里直接带型号（品牌 → 型号的二维结构），这里就可以退化成**一个请求**：
  * `loadBrands()` 拿到即齐，`ensureModels` 不再需要。
@@ -49,6 +53,13 @@ let brandsPromise: Promise<void> | null = null;
 const modelPromises = new Map<string, Promise<void>>();
 /** 预取是否已经启动过 */
 let prefetchStarted = false;
+/** 品牌列表最后一次成功拉取的时间戳（0 = 还没拉过） */
+let brandsFetchedAt = 0;
+/** 每个品牌的型号最后一次成功拉取的时间戳 */
+const modelsFetchedAt: Record<string, number> = {};
+
+/** 这个时间戳是否还在缓存有效期内（`DATA_CACHE_MAX_AGE_MS`，与效果接口同一个值） */
+const isFresh = (at: number) => at > 0 && Date.now() - at <= DATA_CACHE_MAX_AGE_MS;
 
 /**
  * 两次效果详情"是否等价"（只比抽屉真正用到的字段）
@@ -70,11 +81,14 @@ function isSameEffect(prev: BizPrintEffect | null, next: BizPrintEffect): boolea
   );
 }
 
-/** 请求某品牌的型号（已缓存 / 请求中则复用，不重复打接口） */
+/** 请求某品牌的型号（缓存未过期 / 请求中则复用，不重复打接口） */
 function requestModels(brandId: string): Promise<void> {
   const existing = modelPromises.get(brandId);
   if (existing) return existing;
-  if (usePhoneCatalog.getState().modelsByBrand[brandId]) return Promise.resolve();
+  // 缓存还在有效期内就不请求：抽屉每次打开都会调 `ensureModels`，靠这里做过期刷新
+  if (usePhoneCatalog.getState().modelsByBrand[brandId] && isFresh(modelsFetchedAt[brandId] ?? 0)) {
+    return Promise.resolve();
+  }
 
   usePhoneCatalog.setState((state) => ({
     pendingBrandIds: [...state.pendingBrandIds, brandId],
@@ -83,6 +97,7 @@ function requestModels(brandId: string): Promise<void> {
   const task = productApi
     .getModelListByBrand(brandId)
     .then((list) => {
+      modelsFetchedAt[brandId] = Date.now();
       usePhoneCatalog.setState((state) => ({
         modelsByBrand: { ...state.modelsByBrand, [brandId]: mapModels(list) },
       }));
@@ -108,10 +123,13 @@ export const usePhoneCatalog = create<PhoneCatalogState>((set, get) => ({
 
   loadBrands: () => {
     if (brandsPromise) return brandsPromise;
+    // 已拉到且还在有效期内 → 不请求（抽屉每次打开都会调，靠这里做过期刷新）
+    if (get().brandsLoaded && isFresh(brandsFetchedAt)) return Promise.resolve();
 
     brandsPromise = productApi
       .getBrandList()
       .then((list) => {
+        brandsFetchedAt = Date.now();
         set({ brands: mapBrands(list), brandsLoaded: true });
       })
       .catch(() => {
@@ -128,7 +146,8 @@ export const usePhoneCatalog = create<PhoneCatalogState>((set, get) => ({
 
   loadEffect: () => {
     // 始终问 `utils/spec-effect` 的共享 loader 要"最近一次"：
-    // 有缓存时是同步返回（0 请求），首页刷新拿到新值后也能同步进来
+    // 缓存没过期时同步返回（0 请求），过期了会自动重新拉（TTL 见 DATA_CACHE_MAX_AGE_MS），
+    // 首页刷新拿到新值后也能同步进来
     return loadSpecEffect().then((detail) => {
       if (!detail) return;
       // 字段没变就不 set（避免无意义的重渲染 / 抽屉里价格闪一下）

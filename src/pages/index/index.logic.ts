@@ -7,7 +7,7 @@ import { readDesignDrafts, saveDesignDraft } from '@/utils/design-draft';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { clearWorkingDesign, readPendingWorkingDesign } from '@/utils/design-working';
 import { navigateToEditor, navigateToResumeEditor } from '@/utils/editor';
-import { SPEC_EFFECT_MAX_AGE_MS, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
+import { isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
 import { applySceneMerchant } from '@/utils/merchant';
 
 /**
@@ -62,7 +62,7 @@ export function useIndexLogic() {
    * `merchantId` 来自扫码 scene（见 `utils/merchant.ts`），取列表第一条即可。
    * 轮播 / 3D 预览 / 规格抽屉 / 确认订单页仍然是**同一个效果**（都走 `loadSpecEffect`）。
    *
-   * ⚠️ 首页每次显示都会调，但**只有超过 `SPEC_EFFECT_MAX_AGE_MS`（5 分钟）才真的请求**——
+   * ⚠️ 首页每次显示都会调，但**只有超过 `DATA_CACHE_MAX_AGE_MS`（当前 30 秒，测试用）才真的请求**——
    * 切 tab / 从编辑页返回这种高频 onShow 不会重复打接口；抽屉 / 3D / 确认订单页读同一份结果。
    *
    * ⚠️ **拿到数据要和当前比对**：图片一模一样就什么都不做（不 setState、不动指示器），
@@ -72,7 +72,7 @@ export function useIndexLogic() {
    * → 一进首页就无条件请求，**没有本地占位图**（全部走接口）。
    */
   useDidShow(() => {
-    void loadSpecEffect(SPEC_EFFECT_MAX_AGE_MS).then((detail) => {
+    void loadSpecEffect().then((detail) => {
       if (!detail) {
         console.error('[首页轮播] 没有拿到效果详情');
         return;

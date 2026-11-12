@@ -119,22 +119,29 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
     prefetch();
   }, [prefetch]);
 
-  /** 抽屉打开时兜底：品牌列表没拿到就再试一次（预取失败 / 还没回来） */
+  /**
+   * 抽屉每次打开都同步一次品牌 / 型号
+   *
+   * ⚠️ 这里**无条件调**（不再判断"有没有缓存"）：过期判断在 `catalog` 里按
+   * `DATA_CACHE_MAX_AGE_MS` 做 —— 没过期是 0 请求，过期了才真的重拉。
+   * 用户 2026-11-12：运营改了品牌 / 机型后，**开关一次抽屉就能看到最新**，不用切页面、不用重进小程序。
+   */
   useEffect(() => {
-    if (!visible || brands.length) return;
+    if (!visible) return;
     void loadBrands();
-  }, [visible, brands.length, loadBrands]);
+  }, [visible, loadBrands]);
 
-  /** 打开时兜底：当前品牌的型号不在缓存就拉（预取还没轮到时） */
+  /** 当前品牌的型号同理（第一次打开是请求，之后按 TTL 过期重拉；切品牌立刻拉） */
   useEffect(() => {
-    if (!visible || !activeBrandId || modelsByBrand[activeBrandId]) return;
+    if (!visible || !activeBrandId) return;
     ensureModels(activeBrandId);
-  }, [visible, activeBrandId, modelsByBrand, ensureModels]);
+  }, [visible, activeBrandId, ensureModels]);
 
   /**
    * 每次打开抽屉都同步一次效果详情（磁吸价格）
    *
-   * 首页按 `SPEC_EFFECT_MAX_AGE_MS` 刷新后，这里读的是那份"最近一次"结果 —— 有缓存时 0 请求。
+   * 读的是共享 loader 的"最近一次"结果：**没过期就是 0 请求**，超过 `DATA_CACHE_MAX_AGE_MS`
+   * 会自动重新拉（2026-11-12 起，抽屉也按 TTL 判过期，不再"有缓存就一直用"）。
    */
   useEffect(() => {
     if (!visible) return;
@@ -185,6 +192,26 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
         : null,
     [modelsByBrand, selected],
   );
+
+  /**
+   * 型号缓存过期重拉后，原先选中的机型可能已经被后台删了（2026-11-12 加）
+   *
+   * 不清的话会留一个"悬空选中"：列表里看不到任何选中项、「去制作」却是灰的（`canSubmit` 依赖
+   * `selectedModel`），用户不知道该怎么办。清掉后回到"请选择机型"的正常初始态。
+   *
+   * ⚠️ 只在**该品牌的型号已经加载过**时判断 —— `modelsByBrand[brandId]` 还是 `undefined`
+   * 表示"还没拉回来"，不能当成"机型被删了"。
+   */
+  useEffect(() => {
+    if (!selected) return;
+    const list = modelsByBrand[selected.brandId];
+    if (!list) return;
+    if (list.some((item) => item.id === selected.modelId)) return;
+
+    setSelected(null);
+    // 手选的机型已经不存在了 → 不再算"用户手选过"，让「本机机型」的自动选中还能生效
+    pickedModelRef.current = false;
+  }, [modelsByBrand, selected]);
   // 没选型号（或型号数据没了）→ 底部按钮不可用
   const canSubmit = !!(selectedBrand && selectedModel);
   // 已加载的品牌里都没识别到本机机型 → 顶部提示，不随用户选择消失
@@ -383,8 +410,9 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
 
                 {/* 机型列表 */}
                 <ScrollView className='model-list' scrollY showScrollbar={false}>
-                  {/* 加载中：品牌列表还没回来，或**这个品牌第一次被点开**（之后都有缓存，不再出现） */}
-                  {(!brandsLoaded || modelsLoading) && (
+                  {/* 加载中：品牌列表还没回来，或**这个品牌第一次被点开**（已有缓存就不显示 ——
+                      ⚠️ 2026-11-12 起缓存会过期重拉，重拉时旧列表还在，不能再盖一条"加载中…"上去） */}
+                  {(!brandsLoaded || (modelsLoading && !modelsLoaded)) && (
                     <View className='model-empty'>
                       <Text className='model-empty-text'>加载中…</Text>
                     </View>
