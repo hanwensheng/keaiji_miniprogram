@@ -1,5 +1,6 @@
 import { Image, Text, View } from '@tarojs/components';
 import BasePage from '@/components/base-page';
+import ConfirmDialog from '@/components/confirm-dialog';
 import DesignThumb from '@/components/design-thumb';
 import OrderTotalBar from '@/components/order-total-bar';
 import PaySuccessPopup from '@/components/pay-success-popup';
@@ -27,6 +28,9 @@ export default function OrderConfirmNew() {
     totalAmount,
     address,
     payPopupVisible,
+    priceChange,
+    closePriceChange,
+    handlePriceChangeCancel,
     submitting,
     handleAddressClick,
     handlePay,
@@ -137,6 +141,19 @@ export default function OrderConfirmNew() {
         // 商品图用「实时渲染的设计」，缩放比和商品卡一致（见 components/design-thumb）；
         // 外框由弹窗自己的 `.pay-success-image` 给
         product={<DesignThumb design={design} />}
+      />
+
+      {/* 「价格变更」提醒（用户 2026-11-12）：进页面强制拉一次效果接口，价格跟进来时不一样才弹。
+          「取消」= 回上一页；「继续支付」和右上角 ✕ 都只是关弹窗（价格已同步成新的） */}
+      <ConfirmDialog
+        visible={priceChange !== null}
+        title='价格变更'
+        content={`商品价格更新：¥${formatMoney(priceChange ?? 0)}`}
+        cancelText='取消'
+        confirmText='继续支付'
+        onClose={handlePriceChangeCancel}
+        onCloseIcon={closePriceChange}
+        onConfirm={closePriceChange}
       />
     </BasePage>
   );

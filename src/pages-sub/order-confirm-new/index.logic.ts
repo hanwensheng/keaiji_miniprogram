@@ -20,6 +20,7 @@ import { clearWorkingDesign } from '@/utils/design-working';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { readDesignPreview, saveDesignPreview } from '@/utils/design-preview';
 import { buildSpecText } from '@/utils/product';
+import { goBackOrTab } from '@/utils/navigation';
 import { confirmSpecOnShelf, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
 import { resolveMerchantId } from '@/utils/merchant';
@@ -253,6 +254,55 @@ export function useOrderConfirmNewLogic() {
   /** 底栏「总计」= 商品金额 + 运费 − 优惠（优惠为 0，所以当前就是商品金额） */
   const totalAmount = Number((goodsTotal + shippingFee - totalDiscount).toFixed(2));
 
+  /**
+   * 「价格变更」提醒（用户 2026-11-12）
+   *
+   * 后台可能**临时改价**，所以进页面时**强制**拉一次抽屉那个效果接口（`loadSpecEffect(0)` =
+   * 不吃 TTL 缓存），拿"页面此刻展示的价格"当基线比对：
+   * - 价格没变 → 什么都不做（不弹窗、也不额外 setState）
+   * - 价格变了 → 弹窗告知新价；页面两处金额（商品单价 / 明细·底栏的总计）都是从这里派生的
+   *   （`item` / `totalAmount` ← `effect`），把最新数据同步进抽屉 store 就一起更新了，
+   *   **磁吸的附加价由 `resolveMagnetPrice` 一并算上**（有磁吸 = 商品价 + 磁环价）
+   *
+   * ⚠️ 比的是**这单实际要付的单价**（`resolveMagnetPrice`，无磁吸 = `goodsGuidePrice`、
+   * 有磁吸 = `goodsGuidePrice + ringGuidePrice`）：两个价格字段的变化都会体现到它上面，
+   * 而"**没选磁吸 + 后台只改了磁环价**"这种用户应付价没变的情况**不弹**（用户 2026-11-12 明确：
+   * "没选磁吸肯定不能弹"）。绝对不要改成"两个价格字段任一变化就弹"。
+   * ⚠️ 只在页面挂载时比对一次：从地址页返回（`useDidShow`）不再重复弹窗。
+   */
+  const [priceChange, setPriceChange] = useState<number | null>(null);
+  const priceCheckedRef = useRef(false);
+
+  useEffect(() => {
+    if (priceCheckedRef.current || !design) return;
+    priceCheckedRef.current = true;
+
+    const magnet = design.magnet;
+    // 基线 = 页面进来时正在展示的单价（还没有任何效果数据就记 null：无从比较，不弹窗）
+    const baselineEffect = usePhoneCatalog.getState().effect;
+    const baseline = baselineEffect ? resolveMagnetPrice(baselineEffect, magnet) : null;
+
+    // 拿不到最新详情（网络失败等）就静默按原价展示，不打扰用户
+    void loadSpecEffect(0).then((detail) => {
+      if (!detail) return;
+      // 同步进抽屉 store：`isSameEffect` 会拦住"没变"的情况，所以这一步本身是幂等的
+      void loadEffect();
+
+      const latest = resolveMagnetPrice(detail, magnet);
+      if (baseline === null || latest === baseline) return;
+      setPriceChange(latest);
+    });
+  }, [design, loadEffect]);
+
+  /** 弹窗「继续支付」/ ✕：只关弹窗（价格已经是新的了，继续走正常流程） */
+  const closePriceChange = useCallback(() => setPriceChange(null), []);
+
+  /** 弹窗「取消」：不买了，回上一页（页面栈只剩本页时回首页，见 utils/navigation） */
+  const handlePriceChangeCancel = useCallback(() => {
+    setPriceChange(null);
+    goBackOrTab();
+  }, []);
+
   useDidShow(() => {
     if (!mounted.current) {
       mounted.current = true;
@@ -483,6 +533,10 @@ export function useOrderConfirmNewLogic() {
     totalAmount,
     address,
     payPopupVisible,
+    /** 「价格变更」弹窗的新单价（null = 不弹） */
+    priceChange,
+    closePriceChange,
+    handlePriceChangeCancel,
     /** 下单中（合成/上传设计图）：用来禁用底栏按钮、防重复提交 */
     submitting,
     handleAddressClick,
