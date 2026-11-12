@@ -1336,11 +1336,26 @@ export function useEditorNewLogic() {
       e.stopPropagation();
       const cx = e.touches[0].clientX || e.touches[0].x;
       const cy = e.touches[0].clientY || e.touches[0].y;
-      const delta = cx - g.current.startX - (cy - g.current.startY);
+      const dx = cx - g.current.startX;
+      const dy = cy - g.current.startY;
+      /**
+       * 先把手指位移**反向旋转回图层自身坐标系**，再算 `dx - dy`（用户 2026-11-12 报的）
+       *
+       * 手柄在虚线框右上角，"朝外拖"在图层自己是「往右 + 往上」= `dx - dy`；
+       * 但图层转了 θ 之后，屏幕上"朝外"的方向也跟着转了 —— 直接拿屏幕 dx/dy，
+       * 转到 90°/180° 时方向正好反掉（往外拖变小、往里拖变大）。
+       * `rotate(θ)` 是小程序 CSS 的口径（顺时针为正、y 轴朝下），所以逆变换用 R(-θ)。
+       */
+      const rad = (transform.rotate * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const localDx = dx * cos + dy * sin;
+      const localDy = -dx * sin + dy * cos;
+      const delta = localDx - localDy;
       const scale = clamp(g.current.baseScale * (1 + delta * 0.005), MIN_SCALE, MAX_SCALE);
       setTransform((prev) => ({ ...prev, scale }));
     },
-    [hasLayers, setTransform],
+    [hasLayers, transform.rotate, setTransform],
   );
 
   /** 右下角旋转手柄：以工作区中心为轴心，绕圈连续旋转；一上手把底部工具切回「旋转」（反向联动） */
