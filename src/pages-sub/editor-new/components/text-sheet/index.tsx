@@ -218,6 +218,17 @@ export default function TextSheet({
   const activeFont = fonts.find((font) => font.key === draft.fontPresetKey) || null;
 
   /**
+   * 当前字体的**字重变体**（用户 2026-10-30）
+   *
+   * 思源黑体在接口里是 6 条独立记录（超细 250 / 细 300 / 常规 400 / 中等 500 / 粗 700 / 加粗 900），
+   * `font-library` 把它们聚合成一个字体、每个字重对应一份**独立字体文件**；
+   * 其它字体只有一个变体 → **整块字重刻度不显示**（同 app）。
+   */
+  const weightVariants = useMemo<DiyFontVariant[]>(() => activeFont?.variants ?? [], [activeFont]);
+  /** 字重刻度整块是否渲染（要提前算：下面的「量位置」effect 依赖它） */
+  const showWeight = weightVariants.length > 1;
+
+  /**
    * 打开那一瞬间重置视图 + 草稿
    *
    * ⚠️ **必须写在渲染期（"props 变化时就地调整 state"，React 官方模式），不能放进 `useEffect`**：
@@ -285,6 +296,12 @@ export default function TextSheet({
    * 量两次：30ms（DOM 已经出来）+ 400ms。**第二次是必须的** —— 弹层是带动画滑上来的，
    * 30ms 时量到的 top 还在动画途中，色板/色相条按它换算会把落点算歪。
    * 宽高不受动画影响，只有 left/top 需要等动画结束。
+   *
+   * ⚠️ `showWeight` **必须在依赖里**：字重刻度是条件渲染的，只有多字重字体（思源黑体）才存在。
+   * 打开弹层时选中的是单文件字体 → 刻度条根本没渲染 → 量到 null；之后再点回第一个字体
+   * （思源黑体）时刻度条才挂上，但 `visible` / `mode` 都没变、不会重跑量尺寸 →
+   * `handleWeightTouch` 拿不到 rect 直接 return，表现就是「切到第一个字体后粗细切不动了」
+   * （2026-11-12 用户报的）。
    */
   const rectRef = useRef<Record<string, Rect | null>>({});
   useEffect(() => {
@@ -308,17 +325,7 @@ export default function TextSheet({
       clearTimeout(early);
       clearTimeout(settled);
     };
-  }, [visible, mode]);
-
-  /**
-   * 当前字体的**字重变体**（用户 2026-10-30）
-   *
-   * 思源黑体在接口里是 6 条独立记录（超细 250 / 细 300 / 常规 400 / 中等 500 / 粗 700 / 加粗 900），
-   * `font-library` 把它们聚合成一个字体、每个字重对应一份**独立字体文件**；
-   * 其它字体只有一个变体 → **整块字重刻度不显示**（同 app）。
-   */
-  const weightVariants = useMemo<DiyFontVariant[]>(() => activeFont?.variants ?? [], [activeFont]);
-  const showWeight = weightVariants.length > 1;
+  }, [visible, mode, showWeight]);
 
   /** 当前字重对应的变体与档位下标（值不在变体里时回落到默认 400 那一档） */
   const activeVariant = activeFont ? resolveFontVariant(activeFont, draft.fontWeight) : null;
