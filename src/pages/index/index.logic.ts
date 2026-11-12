@@ -62,7 +62,7 @@ export function useIndexLogic() {
    * `merchantId` 来自扫码 scene（见 `utils/merchant.ts`），取列表第一条即可。
    * 轮播 / 3D 预览 / 规格抽屉 / 确认订单页仍然是**同一个效果**（都走 `loadSpecEffect`）。
    *
-   * ⚠️ 首页每次显示都会调，但**只有超过 `DATA_CACHE_MAX_AGE_MS`（当前 30 秒，测试用）才真的请求**——
+   * ⚠️ 首页每次显示都会调，但**只有超过 `DATA_CACHE_MAX_AGE_MS`（5 分钟）才真的请求**——
    * 切 tab / 从编辑页返回这种高频 onShow 不会重复打接口；抽屉 / 3D / 确认订单页读同一份结果。
    *
    * ⚠️ **拿到数据要和当前比对**：图片一模一样就什么都不做（不 setState、不动指示器），
