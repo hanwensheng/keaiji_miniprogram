@@ -77,6 +77,9 @@ function isSameEffect(prev: BizPrintEffect | null, next: BizPrintEffect): boolea
     String(prev.isRing) === String(next.isRing) &&
     Number(prev.goodsGuidePrice) === Number(next.goodsGuidePrice) &&
     Number(prev.ringGuidePrice) === Number(next.ringGuidePrice) &&
+    // 磁环成本价（2026-11-16 起参与磁吸价计算）单独改也要换数据，否则价格不刷新
+    // ⚠️ 后端可能不返回这个字段：缺省按 0 比，否则 `Number(undefined)` 是 NaN，永远不相等
+    Number(prev.ringCostPrice ?? 0) === Number(next.ringCostPrice ?? 0) &&
     Number(prev.effectPrice) === Number(next.effectPrice)
   );
 }

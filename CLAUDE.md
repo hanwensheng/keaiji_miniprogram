@@ -935,7 +935,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - ⚠️ **文字**：像素级复刻 `.edit-text` —— 折行宽度 = `layout.width`、`white-space: pre-wrap` + `break-all`（先按 `\n`、再逐字符测宽断行）、行高 `1.2`、每行居中；描边**两层**（先描边色 `strokeText` + `fillText`，再填字色），`lineWidth = getTextOutlineWidth × 2`
   - ⚠️ 磁环/线稿图可能是 2000+ 的大图，**离屏 canvas 单边超过 4096 会失败** → 代码里等比缩到 4096 内（比例不变，后台按比例贴图仍对得上）
 - **`/v1/ordOrder/save` 字段口径（待接，用户 2026-11-02 已确认）**：
-  - **价格字段基本都不传**（用户："后端会自动匹配价格，前端只是需要根据用户选择的 `goodsGuidePrice + ringGuidePrice` 展示价格就行"）—— `orderPrice` / `payPrice` / `printEffectPrice` / `phoneCasePrice` / `ringPrice` / `couponPrice` 都不传
+  - **价格字段基本都不传**（用户："后端会自动匹配价格，前端只是需要根据用户选择的 `goodsGuidePrice + ringGuidePrice` 展示价格就行"；⚠️ 2026-11-16 起**磁环价 = `ringGuidePrice + ringCostPrice`**，缺字段按 0 兜底，见 `buildMagnetOptions`）—— `orderPrice` / `payPrice` / `printEffectPrice` / `phoneCasePrice` / `ringPrice` / `couponPrice` 都不传
     - ⚠️ **例外：`designPrice` 必须传 0** —— `design_price` 这一列 DB 非空且无默认值，不传会报 `Field 'design_price' doesn't have a default value`（2026-11-02 实测）
   - `brandId` / `brandName` ← 设计快照的 `DesignPreviewData.brandId/brandName`（编辑页从抽屉 `selection` 带过来）
     - ⚠️ **快照里可能是空的**（老快照 / 从草稿箱进编辑页时路由只有 `draftId`）→ 后端直接报 `参数错误:brandId_不能为null`（2026-11-02 踩到）。三层兜底：① 编辑页 `selection.brandId` 用 `restoreDesign.brandId` 兜；② `toPhoneModel` 映射时把型号自带的 `brandId/brandName` 存进 `PhoneModel`；③ 确认订单页 `resolveOrderBrand()` 用 `findCachedPhoneModel(modelId)` 反查，仍拿不到就提示「缺少品牌信息，请回编辑页重新提交」

@@ -93,8 +93,14 @@ export interface BizPrintEffect {
   effectPrice: number;
   /** 小程序官方指导价（无磁吸价） */
   goodsGuidePrice: number;
-  /** 磁环附加价（有磁吸 = 指导价 + 它） */
+  /** 磁环指导价（完整磁环价 = 它 + `ringCostPrice`） */
   ringGuidePrice: number;
+  /**
+   * 磁环成本价（2026-11-16 起与 `ringGuidePrice` 相加才是完整磁环价）
+   *
+   * ⚠️ 后端是后加的字段，可能不返回 / 返回 null → 按 0 兜底（见 `buildMagnetOptions`）
+   */
+  ringCostPrice?: number;
   /** 轮播图列表（首页轮播直接用它） */
   imgLinks: string[];
   imgNum: string;

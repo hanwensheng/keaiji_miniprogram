@@ -40,7 +40,8 @@ import { useAppStore } from '@/store';
  * （接口就绪后由商品数据下发）。
  *
  * 💰 单价已接真数据（2026-10-29）：与规格抽屉同一份效果详情（`/v1/bizPrintEffect/findAllBySearch` 取第一条）——
- * 无磁吸 = `goodsGuidePrice`、有磁吸 = 再加 `ringGuidePrice`（见 `resolveMagnetPrice`）。
+ * 无磁吸 = `goodsGuidePrice`、有磁吸 = 再加完整磁环价 `ringGuidePrice + ringCostPrice`
+ * （见 `resolveMagnetPrice`，两个磁环价字段缺省都按 0 兜底）。
  * 下单时**不传价格字段**（后端自动匹配），只有 `designPrice` 传 0（DB 非空无默认）。
  */
 
@@ -92,7 +93,7 @@ export interface OrderConfirmItem {
 }
 
 /**
- * 单价：与规格抽屉同一口径（效果详情 `goodsGuidePrice`，有磁吸再加 `ringGuidePrice`）
+ * 单价：与规格抽屉同一口径（效果详情 `goodsGuidePrice`，有磁吸再加 `ringGuidePrice + ringCostPrice`）
  *
  * `isShow=0`（下架）→ 不展示后续字段，这里按"没有价格"处理（0）。
  * ⚠️ 这里**只影响页面展示**：下单不传价格（后端自己匹配），所以前端算的数与后端可能不同，
@@ -265,9 +266,9 @@ export function useOrderConfirmNewLogic() {
    *   **磁吸的附加价由 `resolveMagnetPrice` 一并算上**（有磁吸 = 商品价 + 磁环价）
    *
    * ⚠️ 比的是**这单实际要付的单价**（`resolveMagnetPrice`，无磁吸 = `goodsGuidePrice`、
-   * 有磁吸 = `goodsGuidePrice + ringGuidePrice`）：两个价格字段的变化都会体现到它上面，
+   * 有磁吸 = `goodsGuidePrice + ringGuidePrice + ringCostPrice`）：三个价格字段的变化都会体现到它上面，
    * 而"**没选磁吸 + 后台只改了磁环价**"这种用户应付价没变的情况**不弹**（用户 2026-11-12 明确：
-   * "没选磁吸肯定不能弹"）。绝对不要改成"两个价格字段任一变化就弹"。
+   * "没选磁吸肯定不能弹"）。绝对不要改成"任一价格字段变化就弹"。
    * ⚠️ 只在页面挂载时比对一次：从地址页返回（`useDidShow`）不再重复弹窗。
    */
   const [priceChange, setPriceChange] = useState<number | null>(null);

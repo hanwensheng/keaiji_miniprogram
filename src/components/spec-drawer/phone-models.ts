@@ -73,6 +73,17 @@ function toPrice(value: unknown): number | undefined {
 }
 
 /**
+ * 价格四舍五入到分
+ *
+ * 接口价格可能带小数（如 `115.50`），几个字段相加会出现 `115.29999999999998`
+ * 这类浮点误差（`toFixed(2)` 显示虽然多半正确，但 1.005 → "1.00" 这种边界会少一分），
+ * 统一在算完总价时按分四舍五入。
+ */
+function roundPrice(price: number): number {
+  return Math.round((price + Number.EPSILON) * 100) / 100;
+}
+
+/**
  * 这个工艺是否带磁环（`isRing=1` 才有磁吸）
  *
  * ⚠️ 没有磁环时**整块「磁吸」都要隐藏**（只留型号），价格也不能加磁环价（用户 2026-10-29）。
@@ -87,20 +98,23 @@ export function supportsMagnet(effect?: BizPrintEffect | null): boolean {
  * 用效果详情算磁吸卡片
  *
  * - 无磁吸价 = `goodsGuidePrice`（小程序价，兜底 `effectPrice`）
- * - 有磁吸价 = 小程序价 + `ringGuidePrice`（磁环价）
+ * - 有磁吸价 = 小程序价 + **完整磁环价**（`ringGuidePrice` + `ringCostPrice`，2026-11-16 起）
  * - `isRing` 不是 1 → 只留「无磁吸」（区块本身由 `supportsMagnet` 决定隐藏）
  * - 效果还没拿到 → 两张卡都先展示、价格显示 `--`
+ *
+ * 兜底：`ringGuidePrice` / `ringCostPrice` 任一缺失、null、非法值都按 0 算
+ * （只加了 `ringCostPrice` 之后，后端没配 = 磁环价就是原来那个数）；价格带小数时按分四舍五入。
  */
 export function buildMagnetOptions(effect?: BizPrintEffect | null): MagnetOption[] {
   if (!effect) return MAGNET_BASE_OPTIONS;
 
   const guidePrice = toPrice(effect.goodsGuidePrice) ?? toPrice(effect.effectPrice) ?? 0;
-  const ringPrice = toPrice(effect.ringGuidePrice) ?? 0;
+  const ringPrice = (toPrice(effect.ringGuidePrice) ?? 0) + (toPrice(effect.ringCostPrice) ?? 0);
   const canRing = supportsMagnet(effect);
 
   return MAGNET_BASE_OPTIONS.filter((item) => canRing || item.value === 'none').map((item) => ({
     ...item,
-    price: item.value === 'magnetic' && canRing ? guidePrice + ringPrice : guidePrice,
+    price: item.value === 'magnetic' && canRing ? roundPrice(guidePrice + ringPrice) : guidePrice,
   }));
 }
 
