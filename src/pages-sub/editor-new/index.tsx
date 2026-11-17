@@ -66,6 +66,9 @@ export default function EditorNew() {
     panelItems,
     handlePanelItem,
     handleChooseImage,
+    invalidSrcs,
+    markImageInvalid,
+    handleReplaceImage,
     rulerOffset,
     rulerStripOffset,
     rulerValue,
@@ -326,24 +329,52 @@ export default function EditorNew() {
                 形状与壳内那两层完全一致（现在都是直角，唯一区别就是这里的 30% 透明） */}
             {activeLayer?.type === 'image' && activeLayer.src && activeLayer.base.w > 0 && (
               <Fragment>
-                <Image
-                  className='edit-photo-overflow'
-                  src={activeLayer.src}
-                  mode='aspectFill'
-                  style={{
-                    width: `${activeLayer.base.w}px`,
-                    height: `${activeLayer.base.h}px`,
-                    transform: layerTransform(activeLayer),
-                  }}
-                  // 壳外那半不在画布容器里 → 收不到画布上的手势，只能自己挂一套（同一批 handler，
-                  // 位移全靠 clientX/Y 增量算，所以和壳内拖动完全等价）。
-                  // 带 data-role / data-layer-id：点它等价于点这个图层，不会被判成「点空白」而失焦
-                  data-role='layer'
-                  data-layer-id={activeLayer.id}
-                  onTouchStart={onTouchStart}
-                  onTouchMove={onTouchMove}
-                  onTouchEnd={onTouchEnd}
-                />
+                {/* 图片文件失效时同样画占位（壳外这层是页面自己写的，不在 `DesignStage` 里，
+                    所以要和画布里的 `.edit-photo--invalid` 各改一份） */}
+                {invalidSrcs.includes(activeLayer.src) ? (
+                  <View
+                    className='edit-photo-overflow edit-photo--invalid'
+                    style={{
+                      width: `${activeLayer.base.w}px`,
+                      height: `${activeLayer.base.h}px`,
+                      transform: layerTransform(activeLayer),
+                    }}
+                    data-role='layer'
+                    data-layer-id={activeLayer.id}
+                    onTouchStart={onTouchStart}
+                    onTouchMove={onTouchMove}
+                    onTouchEnd={onTouchEnd}
+                    onClick={() => handleReplaceImage(activeLayer.id)}
+                  >
+                    {/* 里层文字同样带 data-role：点在文字上时 target 是它，否则会被判成"点空白"而失焦 */}
+                    <Text
+                      className='edit-photo-invalid-text'
+                      data-role='layer'
+                      data-layer-id={activeLayer.id}
+                    >
+                      图片已失效
+                    </Text>
+                  </View>
+                ) : (
+                  <Image
+                    className='edit-photo-overflow'
+                    src={activeLayer.src}
+                    mode='aspectFill'
+                    style={{
+                      width: `${activeLayer.base.w}px`,
+                      height: `${activeLayer.base.h}px`,
+                      transform: layerTransform(activeLayer),
+                    }}
+                    // 壳外那半不在画布容器里 → 收不到画布上的手势，只能自己挂一套（同一批 handler，
+                    // 位移全靠 clientX/Y 增量算，所以和壳内拖动完全等价）。
+                    // 带 data-role / data-layer-id：点它等价于点这个图层，不会被判成「点空白」而失焦
+                    data-role='layer'
+                    data-layer-id={activeLayer.id}
+                    onTouchStart={onTouchStart}
+                    onTouchMove={onTouchMove}
+                    onTouchEnd={onTouchEnd}
+                  />
+                )}
                 {/* 壳外这层**也要显示描边**（用户 2026-09-30 要求：30% 半透明区也要有描边），
                     宽度与壳内那条同一个口径（`activeImageOutline`），同样直角。
                     变换用 `layerTransform`（和壳内那层同一个函数）—— 两层必须逐字一致才会重合。 */}
@@ -392,6 +423,10 @@ export default function EditorNew() {
                   // ⚠️ 用 `renderLayers`（当前选中图层套了弹层实时预览），不是原始 `layers`
                   { layers: renderLayers, interactive: true },
                 ]}
+                // 图片失效（2026-11-17）：预检结果 + `onError` 补充 → 画占位；点占位重新选图
+                invalidSrcs={invalidSrcs}
+                onImageError={markImageInvalid}
+                onInvalidImageClick={handleReplaceImage}
                 ringSrc={ringSrc}
                 empty={!hasCanvasContent}
                 onTouchStart={onTouchStart}

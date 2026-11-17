@@ -74,6 +74,34 @@
   background: transparent;
 }
 
+/**
+ * 图片文件已失效的占位（用户 2026-11-17）
+ *
+ * 临时文件被回收 / 被清理后，图层还能拿到尺寸和变换，只是画不出图 —— 这里给它一块同尺寸的
+ * 浅灰底 + 虚线边 + 居中提示，和 `.edit-photo` 完全同一套定位/变换（`layerTransform` 由内联样式给），
+ * 所以虚线框、描边、拖拽都不会错位。
+ *
+ * ⚠️ 再点一下占位可以重新选图（编辑页传 `onInvalidImageClick`），只读场景（预览/草稿缩略图）不可点。
+ */
+.edit-photo--invalid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.04);
+  /* prettier-ignore */
+  border: 1PX dashed rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.edit-photo-invalid-text {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(0, 0, 0, 0.35);
+  text-align: center;
+  padding: 0 4px;
+}
+
 /* ---------------- 文字图层 ---------------- */
 
 /* 文字图层外壳：定宽（= 壳内宽，也就是折行宽度）+ 水平居中；

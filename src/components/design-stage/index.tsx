@@ -1,4 +1,4 @@
-import { Fragment, useEffect, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Image, Text, View } from '@tarojs/components';
 import {
   type EditorLayer,
@@ -73,6 +73,18 @@ export interface DesignStageProps {
   empty?: boolean;
   /** 画布内最底下的额外内容（编辑页的空态预览图 / 量尺节点） */
   children?: ReactNode;
+  /**
+   * **外部已知失效**的图片路径（编辑页用 `access` 预检出来的结果）
+   *
+   * 命中的图层直接画「图片已失效」占位，不必等 `<Image>` 报错。
+   * ⚠️ 不用 `onError` 当唯一判据：微信端对不存在的本地路径**不保证**触发 `binderror`
+   * （开发者工具 / 部分基础库就不触发），只靠它会漏。
+   */
+  invalidSrcs?: string[];
+  /** 图片加载失败回调（编辑页用它把 `onError` 这一路也补进失效集合；只读场景不用传） */
+  onImageError?: (layerId: string, src: string) => void;
+  /** 点「图片已失效」占位（编辑页用它触发重新选图；只读场景不传 = 不可点） */
+  onInvalidImageClick?: (layerId: string) => void;
   onTouchStart?: (e: any) => void;
   onTouchMove?: (e: any) => void;
   onTouchEnd?: (e: any) => void;
@@ -203,11 +215,18 @@ function DesignLayer({
   layer,
   wrapWidth,
   interactive,
+  invalid,
+  onImageError,
+  onInvalidClick,
 }: {
   layer: EditorLayer;
   /** 文字外壳的宽度 = 壳内宽（也就是折行宽度）；图片图层用不到 */
   wrapWidth: number;
   interactive?: boolean;
+  /** 这张图的文件已经取不到了 → 画占位（尺寸/变换与图片完全一致） */
+  invalid?: boolean;
+  onImageError?: (layerId: string, src: string) => void;
+  onInvalidClick?: (layerId: string) => void;
 }) {
   const layerAttrs: Record<string, string> = interactive
     ? { 'data-role': 'layer', 'data-layer-id': layer.id }
@@ -216,19 +235,44 @@ function DesignLayer({
   if (layer.type === 'image' && layer.src) {
     // 描边可见宽度：口径统一在 layer.ts 的 getImageOutlineWidth（编辑页壳外那层也用它）
     const outlineWidth = getImageOutlineWidth(layer);
+    const boxStyle = {
+      width: `${layer.base.w}px`,
+      height: `${layer.base.h}px`,
+      transform: layerTransform(layer),
+    };
     return (
       <Fragment>
-        <Image
-          className='edit-photo'
-          src={layer.src}
-          mode='aspectFill'
-          style={{
-            width: `${layer.base.w}px`,
-            height: `${layer.base.h}px`,
-            transform: layerTransform(layer),
-          }}
-          {...layerAttrs}
-        />
+        {invalid ? (
+          /**
+           * 图片文件已失效（临时文件被回收 / 被清理）→ 画同尺寸占位
+           *
+           * ⚠️ **必须带 `layerAttrs`**：占位同样要能被点中/选中，否则点它会判成"点空白"导致失焦
+           * （编辑页的虚线框、拖拽、删除都依赖选中态）。
+           * ⚠️ 变换用同一个 `layerTransform`，否则拖拽/缩放时占位块会和虚线框错位。
+           */
+          <View
+            className='edit-photo edit-photo--invalid'
+            style={boxStyle}
+            {...layerAttrs}
+            onClick={onInvalidClick ? () => onInvalidClick(layer.id) : undefined}
+          >
+            {/* ⚠️ 里层文字也要带 `data-role`：点在文字上时事件 target 是它，
+                没有这个属性会被画布判成"点空白"，把选中态清掉 */}
+            <Text className='edit-photo-invalid-text' {...layerAttrs}>
+              图片已失效
+            </Text>
+          </View>
+        ) : (
+          <Image
+            className='edit-photo'
+            src={layer.src}
+            mode='aspectFill'
+            style={boxStyle}
+            // 加载失败 → 交给上层记进失效集合（同一路径只记一次，见 DesignStage 里那个 Set）
+            onError={() => onImageError?.(layer.id, layer.src as string)}
+            {...layerAttrs}
+          />
+        )}
         {/* 图片描边（app 同款**外描边**）：整圈画在图片外侧，宽 = outlineWidth；
             与图片同变换同层序（直角，无圆角），带 data-role → 点/拖描边等价于点/拖图片。
             抠图（v1 不做）以后只需把这一块换成「按 alpha 轮廓画」，其余都不用动。 */}
@@ -262,10 +306,34 @@ export default function DesignStage({
   ringSrc,
   empty = false,
   children,
+  invalidSrcs,
+  onImageError,
+  onInvalidImageClick,
   onTouchStart,
   onTouchMove,
   onTouchEnd,
 }: DesignStageProps) {
+  /**
+   * 本组件自己发现的失效路径（`<Image>` 报了错）
+   *
+   * ⚠️ 按 **src** 记而不是按图层 id：同一条图层在弹层实时预览（`stylePreview`）里会换对象引用、
+   * 复制图层会共用同一个 src —— 按路径记才不会漏、也不会因为对象换了就重新加载一遍。
+   */
+  const [errorSrcs, setErrorSrcs] = useState<string[]>([]);
+
+  const handleImageError = useCallback(
+    (layerId: string, src: string) => {
+      setErrorSrcs((prev) => (prev.includes(src) ? prev : [...prev, src]));
+      onImageError?.(layerId, src);
+    },
+    [onImageError],
+  );
+
+  /** 失效判定 = 外部预检结果 ∪ 本组件 onError 记录 */
+  const invalidSet = useMemo(
+    () => new Set([...(invalidSrcs || []), ...errorSrcs]),
+    [invalidSrcs, errorSrcs],
+  );
   /**
    * 图层里用到的**接口字体**：统一在这里自动注册
    *
@@ -331,6 +399,9 @@ export default function DesignStage({
                     layer={layer}
                     wrapWidth={layout.width}
                     interactive={group.interactive}
+                    invalid={!!layer.src && invalidSet.has(layer.src)}
+                    onImageError={handleImageError}
+                    onInvalidClick={onInvalidImageClick}
                   />
                 ))}
               </View>

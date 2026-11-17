@@ -39,6 +39,7 @@ import {
   saveWorkingDesign,
 } from '@/utils/design-working';
 import { readDesignDraft, saveDesignDraft } from '@/utils/design-draft';
+import { persistImage, validateDesignImages } from '@/utils/local-image';
 import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { confirmSpecOnShelf } from '@/utils/spec-effect';
@@ -483,6 +484,49 @@ export function useEditorNewLogic() {
   }));
   /** 当前选中的图层 id（null = 没选中 → 虚线框/操作图标隐藏、操作禁用） */
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
+
+  /**
+   * 已失效的图片路径（用户 2026-11-17）
+   *
+   * 来源两路：① 恢复草稿 / 意外退出快照后 `validateDesignImages` 的 `access` 预检；
+   * ② 画布 `<Image onError>`（有些环境对不存在的路径不触发，所以只当补充）。
+   *
+   * ⚠️ **按路径记、不写进图层数据**：草稿结构不用改，复制图层共用同一个 src 也能一起标出来；
+   * 用户重新选图后新路径不在集合里，占位自然消失（不用手动清）。
+   */
+  const [invalidSrcs, setInvalidSrcs] = useState<string[]>([]);
+  const markImageInvalid = useCallback((_layerId: string, src: string) => {
+    if (!src) return;
+    setInvalidSrcs((prev) => (prev.includes(src) ? prev : [...prev, src]));
+  }, []);
+
+  /**
+   * 恢复草稿 / 「重新打开」进来 → 校验图片还在不在（用户 2026-11-17）
+   *
+   * ⚠️ 只**校验**、不迁移老路径（用户 2026-11-17 明确：老草稿直接清空，不做兼容）。
+   * ⚠️ 异步回来时**只更新失效集合、不碰图层数据**：用户这会儿可能已经删了图层 / 换了图，
+   * 整体覆盖图层会把他刚做的操作冲掉。
+   * ⚠️ 首帧不等它：画布先用原路径渲染（加载失败 `onError` 也会兜住），不让进页面白等。
+   */
+  useEffect(() => {
+    if (!restoreDesign) return;
+
+    let cancelled = false;
+    void validateDesignImages(restoreDesign).then((res) => {
+      if (cancelled || !res.invalidSrcs.length) return;
+
+      setInvalidSrcs((prev) => Array.from(new Set([...prev, ...res.invalidSrcs])));
+      Taro.showToast({
+        title: `有 ${res.invalidSrcs.length} 张图片已失效，请点图层重新添加`,
+        icon: 'none',
+        duration: 2500,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [restoreDesign]);
 
   // 背景图 / 前景图（背景图场景为空时前景图不可用；背景图点确认后自动切前景图）
   const [tab, setTab] = useState<EditorTab>('bg');
@@ -1081,7 +1125,14 @@ export function useEditorNewLogic() {
       sourceType: ['album', 'camera'],
       success: (res) => {
         const filePath = res.tempFiles?.[0]?.tempFilePath;
-        if (filePath) applyImage(filePath);
+        if (!filePath) return;
+        /**
+         * **选图即转存**（用户 2026-11-17）：把临时文件复制到本地持久目录，图层 `src` 从此是持久路径
+         *
+         * 不能在"保存草稿时"才转存：小程序拿不到被杀回调，中途被杀那一刻还没转存就等于图丢了。
+         * 转存失败 `persistImage` 会原样返回临时路径（降级，不挡编辑）。
+         */
+        void persistImage(filePath).then((persisted) => applyImage(persisted));
       },
       fail: (err) => {
         const errMsg = String(err?.errMsg || '');
@@ -1108,6 +1159,78 @@ export function useEditorNewLogic() {
       },
     });
   }, [applyImage, layers.length, showLayerLimitHint]);
+
+  /**
+   * 用新图替换某个图层的图片（用户 2026-11-17：失效图层的修复入口）
+   *
+   * 只换 `src` / `base`：`transform`（位置 / 缩放 / 旋转 / 镜像）、描边、层级**全部保留** ——
+   * 用户辛苦排的版不能因为一张图丢了就白费。新图按画布 contain 重算 `base`（口径同 `applyImage`）。
+   *
+   * ⚠️ 更新要**按图层所在场景**写回（失效图层可能不在当前 tab 上，不能用 `updateLayers`）。
+   */
+  const replaceLayerImage = useCallback((layerId: string, filePath: string) => {
+    const { width: canvasW, height: canvasH } = layoutRef.current;
+    const applyBase = (w: number, h: number) => {
+      const nextBase = { w, h };
+      setLayersByScene((prev) => {
+        const scene: 'bg' | 'fg' | null = prev.bg.some((layer) => layer.id === layerId)
+          ? 'bg'
+          : prev.fg.some((layer) => layer.id === layerId)
+            ? 'fg'
+            : null;
+        if (!scene) return prev;
+
+        return {
+          ...prev,
+          [scene]: prev[scene].map((layer) =>
+            layer.id === layerId ? { ...layer, src: filePath, base: nextBase } : layer,
+          ),
+        };
+      });
+    };
+
+    Taro.getImageInfo({ src: filePath })
+      .then((info) => {
+        if (canvasW <= 0 || canvasH <= 0) {
+          applyBase(info.width, info.height);
+          return;
+        }
+        const maxW = Math.max(canvasW - FIT_INSET, 40);
+        const maxH = Math.max(canvasH - FIT_INSET, 40);
+        const fit = Math.min(1, maxW / info.width, maxH / info.height);
+        applyBase(Math.round(info.width * fit), Math.round(info.height * fit));
+      })
+      .catch(() => {
+        Taro.showToast({ title: '图片读取失败，请重试', icon: 'none' });
+      });
+  }, []);
+
+  /**
+   * 点画布上「图片已失效」占位 → 重新选图替换该图层
+   *
+   * 取消选图是正常路径（不提示）；和「上传图片」走同一套相机/相册参数（`sizeType: ['original']`，
+   * iOS 的坑见 `handleChooseImage` 里那段注释）。
+   */
+  const handleReplaceImage = useCallback(
+    (layerId: string) => {
+      setActiveLayerId(layerId);
+      Taro.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sizeType: ['original'],
+        sourceType: ['album', 'camera'],
+        success: (res) => {
+          const filePath = res.tempFiles?.[0]?.tempFilePath;
+          if (!filePath) return;
+          void persistImage(filePath).then((persisted) => replaceLayerImage(layerId, persisted));
+        },
+        fail: () => {
+          // 用户取消 / 权限失败：静默（想重选还会再点一次）
+        },
+      });
+    },
+    [replaceLayerImage],
+  );
 
   /**
    * 进页面（从抽屉「去制作」过来）直接调起相册并把图片带入
@@ -1802,6 +1925,8 @@ export function useEditorNewLogic() {
       [...layers].reverse().map((layer) => ({
         id: layer.id,
         thumb: layer.type === 'image' ? layer.src : undefined,
+        // 图片文件已失效（用户 2026-11-17）：抽屉里给缩略图加个"失效"标记，和画布上的占位对应
+        invalid: layer.type === 'image' && !!layer.src && invalidSrcs.includes(layer.src),
         // 文字图层的名字就是它的文案：把换行/连续空格折成一个空格（列表是单行 + 省略号），
         // 没输入内容时用默认占位文案
         label:
@@ -1809,7 +1934,7 @@ export function useEditorNewLogic() {
             ? (layer.text ?? '').replace(/\s+/g, ' ').trim() || TEXT_PLACEHOLDER
             : undefined,
       })),
-    [layers],
+    [layers, invalidSrcs],
   );
 
   /** 抽屉拖动排序：传进来的是**从上到下**的 id，转回数组顺序（从下到上）写回 */
@@ -1869,6 +1994,10 @@ export function useEditorNewLogic() {
     panelItems,
     handlePanelItem,
     handleChooseImage,
+    // 图片失效（2026-11-17）：画布占位 + 点占位重新选图替换
+    invalidSrcs,
+    markImageInvalid,
+    handleReplaceImage,
     /** 圆点位置（旋转取 ±180° 有符号角；缩放线性） */
     rulerOffset,
     /** 刻度带偏移（旋转按 15° 取模，永远不跳/不触边） */

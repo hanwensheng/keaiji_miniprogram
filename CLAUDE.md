@@ -874,7 +874,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 
 - **做成独立页面**（不是编辑页里的浮层）：导航标题「预览」、返回键回编辑页、底部固定按钮 + 安全区都直接吃 `BasePage` 的现成设施（`navTitle` / `bottomBarComponent`），返回栈也干净（编辑 → 预览 → 以后接 `order-confirm`）。
 - **入口 = 编辑页前景图的 ✓**（背景图 ✓ 仍是切场景）：没图层时走「前景图缺失」弹窗，弹窗「确认」= 允许留空 → **同样进预览**。
-- **跨页数据用 storage 快照**（key `designPreview`），同老编辑器的 `orderData`（`pages-sub/editor/index.logic.ts` 写、`order-confirm` 读）那条先例。快照 = `{ modelId, modelName, magnet, art, bg, fg }`（`art` = 机型素材快照，见 15.6；两组 `EditorLayer`），编辑页跳转前 `Taro.setStorageSync`，预览页读一次；读不到 → 页面上给一句兜底文案（不自动返回）。图层里的图片 `src` 是 `chooseMedia` 的临时路径，同一会话内有效。⚠️ **快照不主动清理**（只在编辑页点 ✓ 时被覆盖）：它就是"最近一次提交的设计"，以后「提交订单」/下单页还要读同一份，别在预览页读完就删。
+- **跨页数据用 storage 快照**（key `designPreview`），同老编辑器的 `orderData`（`pages-sub/editor/index.logic.ts` 写、`order-confirm` 读）那条先例。快照 = `{ modelId, modelName, magnet, art, bg, fg }`（`art` = 机型素材快照，见 15.6；两组 `EditorLayer`），编辑页跳转前 `Taro.setStorageSync`，预览页读一次；读不到 → 页面上给一句兜底文案（不自动返回）。图层里的图片 `src` **2026-11-17 起是本地持久目录的路径**（原先是 `chooseMedia` 的临时路径，被回收后草稿会丢图，见 15.11）。⚠️ **快照不主动清理**（只在编辑页点 ✓ 时被覆盖）：它就是"最近一次提交的设计"，以后「提交订单」/下单页还要读同一份，别在预览页读完就删。
 - **画布等比放大、不重排**：**显示高 `520`**（用户 2026-10-30 从 540 改的）；内部仍按编辑区那套（`getArtLayout` → 高 `430` + 该机型宽/圆角）渲染，外层套 `transform: scale(520 / 430)` 居中。图层变换的 px 全是按 430 算的 —— 重排要逐个换算（位置/字号/描边宽度都得乘系数，漏一个就偏），缩放则是"和编辑区像素级一致"的所见即所得。⚠️ `.preview-stage` 要 `flex: none`：内容区是纵向 flex，小屏放不下时默认会被 shrink 压扁，而内层缩放比写死 → 画布会被裁。
 - **背景层不淡化**：预览是**最终效果**，背景图层照原样（`opacity: 1`）铺在下面，**不是**编辑时那个 50% 参照；左侧「背景透明」滑杆只影响编辑时的参照显示。
 - **不显示壳外 30% 溢出层**（`.edit-photo-overflow*` / `.edit-text-overflow` 都是编辑辅助），设计按壳型裁切显示；线稿图（含不透明摄像头区域）照旧盖在最上层。
@@ -885,6 +885,27 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - ⚠️ **不要给 `BasePage` 传 `bottomBarHeight`**：底栏内部尺寸走 scss 设计稿 px（转 rpx、随屏宽缩放），而 `bottomBarHeight` 是内联 px（不缩放）→ 传死值在宽屏上会少预留几像素。让 `BasePage` 自动测量即可（画布是从内容区顶部往下排的，测出来之前也不会跳动）。
   - 点这行（`preview-hint`）→ 弹**公共弹窗 `components/confirm-dialog`**（标题同文案、正文 = 版权/肖像授权免责那段）：**没有左按钮、也没有右上角 ✕**，唯一出口就是右侧那个黑色按钮（为此给公共弹窗加了 `showCancel` / `showClose` 两个布尔，见 15.9）。⚠️ 按钮文案用户在 2026-10-10 手改成了**「我知道了」**（不是默认的「确认」），别按默认值"纠正"回去。
 - 「提交订单」已接到**新确认订单页**（`pages-sub/order-confirm-new`，见第 16 节）。
+
+### 15.11 图片持久化 + 失效兜底（2026-11-17）
+
+> 用户 2026-11-17："草稿箱存图片是临时路径，受到微信缓存影响，时间长了或者手动清缓存临时路径就失效了…再通过草稿箱点击进入编辑页会出现展示工作区虚线边框但是图片是空白的，就连图层缩略图也是空图"。
+
+- **选图即转存**：`handleChooseImage` 在 `chooseMedia` 成功后先 `persistImage(tempFilePath)`（`utils/local-image.ts`）——把文件 `copyFile` 到 `${Taro.env.USER_DATA_PATH}/design-images/<时间戳>-<随机>.<ext>`，图层的 `src` 从此是**持久路径**，草稿 / 工作快照 / 预览快照存的都是它。转存失败**原样返回临时路径**（降级成老行为，不挡编辑）。
+  - **为什么不等到"保存草稿"再转存**：小程序拿不到被杀回调，中途被杀那一刻还没转存就等于图丢了。
+  - **不做老草稿迁移**（用户 2026-11-17 明确："老草稿直接清空就行"）：恢复时只 `validateDesignImages()` **校验**，不在恢复路径里搬文件。
+- **失效兜底**：失效状态**不进数据模型**，只按 `src` 记在运行时集合里（`invalidSrcs`），因为草稿结构不能动、复制图层还会共用同一个 `src`。
+  - `DesignStage` 新增三个可选 props：`invalidSrcs`（外部预检结果）/ `onImageError`（`<Image>` 报错补充）/ `onInvalidImageClick`（编辑页重选用）；命中的图层画 `.edit-photo--invalid` 占位（虚线边 + 灰底 + 「图片已失效」，尺寸与 `layerTransform` 跟图片完全一致）。
+  - ⚠️ **不能只靠 `onError`**：微信对不存在的本地路径**不保证**触发 `binderror`（开发者工具就不触发）→ 编辑页恢复草稿时用 `FileSystemManager.access` 预检，`access` 失败**再用 `getImageInfo` 复核**（开发者工具的临时路径是 `http://tmp/...`，不认 `access`，只判一次会误报失效）。
+  - ⚠️ 占位块**和占位里的文字**都要带 `data-role` / `data-layer-id`：点在文字上时事件 target 是 `<Text>`，没有这两个属性会被判成"点空白"、把选中态清掉。
+  - 点占位 → `handleReplaceImage` 重新选图，**只换 `src` / `base`**，`transform`（位置/缩放/旋转/镜像）、描边、层级全部保留；写回要**按图层所在场景**（失效图层可能不在当前 tab）。
+  - 图层抽屉缩略图用 `.layer-item-thumb--invalid` 显示「失效」；壳外 30% 溢出层（`.edit-photo-overflow`）是页面自己写的、**不在 `DesignStage` 里**，必须同步改一份。
+- **下单前拦截**：`exportDesignImages` 先 `countMissingLayerImages()` 校验**用户图层**（磁环 / 线稿这类素材缺失仍按原逻辑跳过，别升级成"下不了单"），缺图抛 `DesignExportImageMissingError`；确认订单页 `handlePay` 在 `saveDesignDraft` **之前**再做一次同样的预检（避免写入"看着正常、其实没图"的脏草稿），`catch` 里对该错误单独提示「回编辑页重新添加」，不要走"支付失败/已取消"的话术。
+- **空间回收**：`pruneUnreferencedImages()` 按**整机所有账号**的草稿（`readAllDesignDrafts`）+ 工作快照（`readAnyWorkingDesign`）+ 预览快照收集引用，删 `design-images/` 里的孤儿文件。⚠️ **只在草稿箱（`useDidShow` / 删草稿后）调用，不要在编辑页调用**（正在编辑、还没存草稿的图会被误删）；另有一道保护：文件名时间戳 10 分钟内的文件一律跳过。
+- **用户目录满（约 200MB）时的行为**（用户 2026-11-17 追问后补的口径）：
+  - 选图转存失败 → **退回临时路径**，编辑照常；此时草稿只保当前会话，之后失效走占位。`warnPersistFailure()` 会 `console.warn` 一次并 toast「本地存储空间不足，图片可能无法长期保留」，**整个小程序生命周期只弹一次**（每次选图都弹会烦）。
+  - 存草稿本身仍能成功（只写路径文本，storage 是另一套额度）；storage 满时 `saveDesignDraft` 的 catch 是静默丢弃，属极小概率。
+  - 下单导出 `writeFile` 失败 → 抛错 → 页面提示失败，**不建单**（不会出残图）。
+  - **导出产物用完即删**：`exportAndUploadDesignImages` 在 `finally` 里 `removeLocalFiles()` 删掉三张临时 PNG；`exportDesignImages` 中途失败也会删掉已写出的半成品。`pruneUnreferencedImages` 另外扫一遍用户目录根下 `design-(bg|fg|show)-<时间戳>.png` 的历史垃圾（以前从不删，一张几 MB，是吃满空间的主力）。
 
 ## 16. 确认订单页（新版 `pages-sub/order-confirm-new`，2026-10-09）
 
@@ -966,8 +987,9 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 首页草稿角标走同一个 `readDesignDrafts()`，天然跟着账号走。
 - **编辑页返回拦截**：`BasePage` 的 `onNavLeftClick`（传了它就**不再走默认的 `navigateBack`**，见 `base-nav-bar` 的 `handleLeftClick`）→ **有图层**弹退出弹层（`editor-new/components/exit-popup/`，样式照搬老编辑页 `.exit-popup*`：全屏遮罩 + 导航栏下方 220 宽一列 3 项）：「保存草稿并退出」= 白底黑字、「直接退出」/「取消」= `#1c1c1e` 底白字，**点遮罩 = 取消**；**空画布直接返回**（判据 `hasAnyLayers` = 背景 / 前景**任一**场景有图层，不是当前场景那一个）。
 - **草稿 = 设计快照 + 时间**（`utils/design-draft.ts`；storage key **沿用 `keaiji_editor_drafts`** —— 首页草稿角标与「退出登录清缓存」都读它）：`{ id, design, createdAt, savedAt }`，其中 `design` 就是 `DesignPreviewData`（预览页 / 确认订单页同一份结构）。
-  - 「保存草稿并退出」= `saveDesignDraft(design, draftId)`：**新增一条 + 删掉旧那条**（不是原地改），让 `createdAt` 跟着最新编辑走、列表倒序自然正确；从首页进来时 `draftId` 为空 = 纯新增。
-  - 图片 = `chooseMedia` 的**本地临时路径**（存的就是图层 `src`）—— **和老项目同做法**（老流程也是裁剪后的本地文件、真正上传在下单时），用户实测同会话内稳定；等设计上传接口接上（确认订单页 `handlePay` 那条 TODO 的 `uploadImages`）换 URL 更稳，**结构不用改**。
+  - 「保存草稿并退出」= `saveDesignDraft(design, fromDraftId)`：有 lineage 时**原地更新那一条**（沿用 id、只刷新 `createdAt`；2026-11-10 改的，之前"删旧建新"会让同一条草稿变两条）；从首页进来没有 id = 纯新增。
+  - 图片 = 图层 `src`，**2026-11-17 起是本地持久目录的路径**（`USER_DATA_PATH/design-images/...`，选图即转存，见 15.11）；改动前是 `chooseMedia` 的临时路径，被回收后草稿会变成"有虚线框没图"。
+  - **删草稿后回收图片**：`pruneUnreferencedImages()`（`utils/local-image.ts`）在 `useDidShow` 与删草稿后各跑一次，删掉不再被任何草稿 / 快照引用的文件（按整机所有账号收集引用 + 10 分钟内新文件保护）。
 - **草稿箱页**（重做，替换老那版 `Swipe` 左滑删除）：卡片 = 缩略图（公共组件 `components/design-thumb`，与确认订单页同一个缩放比 `0.15` / 框 80×80）+ 机型名（`design.modelName`，没带就用 `utils/product.ts` 的 `findModelName` 兜底）+ 规格（`buildSpecText`：「双层精透　有磁吸」）+ 「最后编辑时间：…」（`savedAt`）；右侧垃圾桶 `draft_del.svg`（**点它要 `stopPropagation`**，别顺带触发卡片的「进编辑」），删前弹 `ConfirmDialog`；列表底部「到底啦 ~」；空列表「暂无草稿」。
   - **每次显示都重读**（`useDidShow`）：从编辑页存完草稿返回要立刻看到最新那条。
   - 点卡片 → `utils/editor.ts` 的 `navigateToDraftEditor(id)`：**只带 `?draftId=`**，机型 / 磁吸 / 两组图层都由编辑页从草稿里取（`editor-new/index.logic.ts` 的 `draft` + `selection` 兜底，`layersByScene` 用它当**初值**）。

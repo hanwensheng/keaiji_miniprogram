@@ -113,6 +113,21 @@
   background: #ffffff;
 }
 
+/* 图片失效时的缩略图占位（用户 2026-11-17）：和画布上的「图片已失效」占位对应，
+   灰底 + 居中「失效」小字，尺寸/边框/圆角与正常缩略图完全一致，列表不跳位 */
+.layer-item-thumb--invalid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f2f2f2;
+}
+
+.layer-item-thumb-invalid-text {
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(0, 0, 0, 0.35);
+}
+
 /* 图层名（文字图层的文案）：吃掉中间的剩余宽度，超长自动省略号
    display:block 是给 text-overflow 兜底（inline 的 Text 上省略号不生效） */
 .layer-item-name {

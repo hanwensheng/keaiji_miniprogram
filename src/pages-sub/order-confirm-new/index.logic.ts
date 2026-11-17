@@ -14,7 +14,11 @@ import { findCachedPhoneModel, usePhoneCatalog } from '@/components/spec-drawer/
 import { buildMagnetOptions, type MagnetType } from '@/components/spec-drawer/phone-models';
 import type { BizPrintEffect } from '@/api/modules/product';
 import { EMPTY_ART, getArtLayout } from '@/components/design-stage/model-art';
-import { exportAndUploadDesignImages } from '@/utils/design-export';
+import {
+  DesignExportImageMissingError,
+  countMissingLayerImages,
+  exportAndUploadDesignImages,
+} from '@/utils/design-export';
 import { saveDesignDraft } from '@/utils/design-draft';
 import { clearWorkingDesign } from '@/utils/design-working';
 import type { DesignPreviewData } from '@/utils/design-preview';
@@ -390,6 +394,22 @@ export function useOrderConfirmNewLogic() {
         return;
       }
 
+      /**
+       * 用户图层的图片还在不在（用户 2026-11-17）
+       *
+       * 必须在 `saveDesignDraft` **之前**：图片失效时如果先存草稿，会往草稿箱塞一条
+       * "看着正常、其实没图"的脏草稿；这里直接拦住，让用户回编辑页重新添加。
+       */
+      const missing = await countMissingLayerImages(design);
+      if (missing > 0) {
+        Taro.showToast({
+          title: `有 ${missing} 张图片已失效，请回编辑页重新添加`,
+          icon: 'none',
+          duration: 2500,
+        });
+        return;
+      }
+
       setSubmitting(true);
 
       // 下单一开始就把这份设计存进草稿箱（用户 2026-11-02：成功失败都存，方便"再来一单"）。
@@ -489,6 +509,17 @@ export function useOrderConfirmNewLogic() {
         Taro.hideLoading();
         // eslint-disable-next-line no-console
         console.log('[order-pay] failed', err);
+
+        /**
+         * 用户图层的图片在合成时取不到（前置预检之后、导出之前的那一小段窗口，或校验被跳过）
+         *
+         * 单独提示"回编辑页重新添加"，不要走下面那套"支付失败 / 支付已取消"的话术 ——
+         * 这跟支付没关系，订单也还没建。
+         */
+        if (err instanceof DesignExportImageMissingError) {
+          Taro.showToast({ title: err.message, icon: 'none', duration: 2500 });
+          return;
+        }
 
         // 取消支付要单独说话（同老项目：`errMsg` 里含 cancel）
         const errMsg = String((err as { errMsg?: string })?.errMsg || '');

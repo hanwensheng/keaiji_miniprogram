@@ -11,6 +11,7 @@ import {
 import type { DesignStageLayout } from '@/components/design-stage';
 import type { ModelArt } from '@/components/design-stage/model-art';
 import type { DesignPreviewData } from '@/utils/design-preview';
+import { collectDesignImagePaths, isImageAvailable } from '@/utils/local-image';
 
 /**
  * 设计图合成（离屏 canvas → 本地临时文件）
@@ -55,6 +56,37 @@ export interface DesignExportImages {
   showImg: string;
   /** 素材图尺寸（= 磁环图宽高，用于排查对位问题） */
   printSize: { width: number; height: number };
+}
+
+/**
+ * 用户图层的图片已失效（临时文件被回收 / 被清理），**不能下单**
+ *
+ * 单独一个错误类型是为了让确认订单页能把它和其它失败（网络、接口、支付）区分开：
+ * 这种情况要引导用户回编辑页重新添加图片，而不是"支付失败，请重试"。
+ */
+export class DesignExportImageMissingError extends Error {
+  /** 缺失张数（提示文案用） */
+  readonly missingCount: number;
+
+  constructor(missingCount: number) {
+    super(`有 ${missingCount} 张图片已失效，请回编辑页重新添加`);
+    this.name = 'DesignExportImageMissingError';
+    this.missingCount = missingCount;
+  }
+}
+
+/**
+ * 一份设计里有多少张**用户图层**的图片现在取不到（0 = 都正常）
+ *
+ * 确认订单页在"存草稿 / 合成"之前先调它做前置拦截（避免把脏数据写进草稿再报错）；
+ * `exportDesignImages` 内部也用它兜底（防预检之后、导出之前的那一小段窗口）。
+ */
+export async function countMissingLayerImages(design: DesignPreviewData): Promise<number> {
+  const srcs = collectDesignImagePaths(design);
+  if (!srcs.length) return 0;
+
+  const flags = await Promise.all(srcs.map((src) => isImageAvailable(src)));
+  return flags.filter((ok) => !ok).length;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -331,74 +363,130 @@ export async function exportDesignImages(
     throw new Error('画布尺寸未就绪');
   }
 
+  /**
+   * 用户图层的图片是否都还在（用户 2026-11-17）
+   *
+   * 原来 `loadImage` 失败返回 null、`drawLayers` 里 `if (image)` 直接跳过 —— 用户图片被回收后，
+   * 合成出来的是一张**少了图层的图**，下单成功但成品是残的（前端完全没感知）。
+   * 这里在画任何东西之前先校验：缺图就抛可识别的错误，让页面拦住支付。
+   *
+   * ⚠️ 只校验**用户图层**：磁环 / 线稿图属于素材，缺了继续走原来的"跳过"逻辑，
+   * 不要把"素材偶发失败"升级成"下不了单"。
+   */
+  const missing = await countMissingLayerImages(design);
+  if (missing > 0) throw new DesignExportImageMissingError(missing);
+
   // 背景图是必传项（用户 2026-11-02：背景必传、前景可空）—— 空的话宁可在这里报错，
   // 也不要提交一张透明图给后台
   if (!design.bg?.length) {
     throw new Error('缺少背景图');
   }
 
-  /* ---------- 1. 素材图尺寸 = 磁环图原始宽高（拿不到就按画布 2 倍兜底） ---------- */
-  const ringSize = await readImageSize(art.ringSrc);
-  const printSource = ringSize ?? { width: layout.width * 2, height: layout.height * 2 };
-  const print = clampCanvasSize(printSource.width, printSource.height);
-  const printK = print.width / layout.width;
-
-  /* ---------- 2. printImg1：背景素材（必传） ---------- */
-  const bgCanvas = createCanvas(print.width, print.height);
-  await drawLayers(bgCanvas.canvas, bgCanvas.ctx, design.bg, layout, printK);
-  const printImg1 = await saveCanvas(bgCanvas.canvas, 'design-bg');
-
-  /* ---------- 3. printImg2：前景素材（**没有前景图层就留空**，不生成空白图） ---------- */
-  let printImg2 = '';
-  if (design.fg?.length) {
-    const fgCanvas = createCanvas(print.width, print.height);
-    await drawLayers(fgCanvas.canvas, fgCanvas.ctx, design.fg, layout, printK);
-    printImg2 = await saveCanvas(fgCanvas.canvas, 'design-fg');
-  }
-
-  /* ---------- 4. showImg：预览图（背景 + 磁环 + 前景 + 线稿图，与预览页一致） ---------- */
-  const showK = SHOW_IMG_HEIGHT / layout.height;
-  const show = clampCanvasSize(layout.width * showK, SHOW_IMG_HEIGHT);
-  const showCanvas = createCanvas(show.width, show.height);
-  const { ctx: showCtx } = showCanvas;
-
   /**
-   * 预览图要**按壳型圆角裁出来**（用户 2026-11-04：之前是直角）
+   * 已经写出来的本地文件：中途失败要删掉
    *
-   * 预览页的画布 `.edit-workspace-canvas` 是 `border-radius: layout.radius` + `overflow: hidden`，
-   * 导出的图不裁就会把壳外的内容（图层伸出画布的部分）也带出来，跟页面上看到的不一样。
-   * 圆角与画布同一个口径（`getArtLayout` 已按线稿图缩放过），这里按 `showK` 再缩一次即可。
-   *
-   * ⚠️ `clip()` 必须在画内容**之前**，且不能被内层 `save/restore` 清掉（`drawLayers` 里的
-   * save/restore 是配对的，不影响外层 clip）。
-   * ⚠️ **只裁 `showImg`**：`printImg1/2` 是给后台贴图的素材，必须保留完整内容（不裁壳）。
+   * 用户目录有容量上限（满盘时连"保存草稿"都会降级），这些 PNG 一张几 MB，
+   * 失败路径上留着只会白占空间（2026-11-17 补）。
    */
-  // `layout.radius` 是 `art.radius × 缩放`；万一圆角没量到（alpha 失败）就用 `radiusRatio` 兜一下
-  const radiusInLayout = layout.radius || Math.round(layout.width * (art.radiusRatio || 0));
-  const showRadius = radiusInLayout * (show.width / layout.width);
-  if (showRadius > 0) {
-    clipRoundRect(showCtx, show.width, show.height, showRadius);
+  const createdFiles: string[] = [];
+
+  try {
+    /* ---------- 1. 素材图尺寸 = 磁环图原始宽高（拿不到就按画布 2 倍兜底） ---------- */
+    const ringSize = await readImageSize(art.ringSrc);
+    const printSource = ringSize ?? { width: layout.width * 2, height: layout.height * 2 };
+    const print = clampCanvasSize(printSource.width, printSource.height);
+    const printK = print.width / layout.width;
+
+    /* ---------- 2. printImg1：背景素材（必传） ---------- */
+    const bgCanvas = createCanvas(print.width, print.height);
+    await drawLayers(bgCanvas.canvas, bgCanvas.ctx, design.bg, layout, printK);
+    const printImg1 = await saveCanvas(bgCanvas.canvas, 'design-bg');
+    createdFiles.push(printImg1);
+
+    /* ---------- 3. printImg2：前景素材（**没有前景图层就留空**，不生成空白图） ---------- */
+    let printImg2 = '';
+    if (design.fg?.length) {
+      const fgCanvas = createCanvas(print.width, print.height);
+      await drawLayers(fgCanvas.canvas, fgCanvas.ctx, design.fg, layout, printK);
+      printImg2 = await saveCanvas(fgCanvas.canvas, 'design-fg');
+      createdFiles.push(printImg2);
+    }
+
+    /* ---------- 4. showImg：预览图（背景 + 磁环 + 前景 + 线稿图，与预览页一致） ---------- */
+    const showK = SHOW_IMG_HEIGHT / layout.height;
+    const show = clampCanvasSize(layout.width * showK, SHOW_IMG_HEIGHT);
+    const showCanvas = createCanvas(show.width, show.height);
+    const { ctx: showCtx } = showCanvas;
+
+    /**
+     * 预览图要**按壳型圆角裁出来**（用户 2026-11-04：之前是直角）
+     *
+     * 预览页的画布 `.edit-workspace-canvas` 是 `border-radius: layout.radius` + `overflow: hidden`，
+     * 导出的图不裁就会把壳外的内容（图层伸出画布的部分）也带出来，跟页面上看到的不一样。
+     * 圆角与画布同一个口径（`getArtLayout` 已按线稿图缩放过），这里按 `showK` 再缩一次即可。
+     *
+     * ⚠️ `clip()` 必须在画内容**之前**，且不能被内层 `save/restore` 清掉（`drawLayers` 里的
+     * save/restore 是配对的，不影响外层 clip）。
+     * ⚠️ **只裁 `showImg`**：`printImg1/2` 是给后台贴图的素材，必须保留完整内容（不裁壳）。
+     */
+    // `layout.radius` 是 `art.radius × 缩放`；万一圆角没量到（alpha 失败）就用 `radiusRatio` 兜一下
+    const radiusInLayout = layout.radius || Math.round(layout.width * (art.radiusRatio || 0));
+    const showRadius = radiusInLayout * (show.width / layout.width);
+    if (showRadius > 0) {
+      clipRoundRect(showCtx, show.width, show.height, showRadius);
+    }
+
+    await drawLayers(showCanvas.canvas, showCtx, design.bg, layout, show.width / layout.width);
+
+    // 磁环夹在背景与前景之间（同 `DesignStage` 的层序），按画布铺满
+    if (design.magnet === 'magnetic' && art.ringSrc) {
+      const ring = await loadImage(showCanvas.canvas, art.ringSrc);
+      if (ring) showCtx.drawImage(ring, 0, 0, show.width, show.height);
+    }
+
+    await drawLayers(showCanvas.canvas, showCtx, design.fg, layout, show.width / layout.width);
+
+    // 线稿图盖在最上层（透明=可印区，摄像头区域不透明 → 天然挡住图层）
+    if (art.src) {
+      const artImage = await loadImage(showCanvas.canvas, art.src);
+      if (artImage) showCtx.drawImage(artImage, 0, 0, show.width, show.height);
+    }
+
+    const showImg = await saveCanvas(showCanvas.canvas, 'design-show');
+    createdFiles.push(showImg);
+
+    return { printImg1, printImg2, showImg, printSize: print };
+  } catch (err) {
+    // 合成中途失败（含满盘 writeFile 失败）：把已经写出来的半成品删掉，别占着用户目录
+    await removeLocalFiles(createdFiles);
+    throw err;
   }
+}
 
-  await drawLayers(showCanvas.canvas, showCtx, design.bg, layout, show.width / layout.width);
+/**
+ * 删掉本地临时文件（失败忽略）
+ *
+ * 只用在"导出产物"这种**用完即弃**的文件上：上传成功后没人再读它们，
+ * 而它们一张几 MB、又不在 `design-images/` 目录里（`pruneUnreferencedImages` 管不到），
+ * 不删就会随下单次数一直堆到用户目录上限。
+ */
+async function removeLocalFiles(paths: string[]): Promise<void> {
+  const list = paths.filter(Boolean);
+  if (!list.length) return;
 
-  // 磁环夹在背景与前景之间（同 `DesignStage` 的层序），按画布铺满
-  if (design.magnet === 'magnetic' && art.ringSrc) {
-    const ring = await loadImage(showCanvas.canvas, art.ringSrc);
-    if (ring) showCtx.drawImage(ring, 0, 0, show.width, show.height);
-  }
-
-  await drawLayers(showCanvas.canvas, showCtx, design.fg, layout, show.width / layout.width);
-
-  // 线稿图盖在最上层（透明=可印区，摄像头区域不透明 → 天然挡住图层）
-  if (art.src) {
-    const artImage = await loadImage(showCanvas.canvas, art.src);
-    if (artImage) showCtx.drawImage(artImage, 0, 0, show.width, show.height);
-  }
-
-  const showImg = await saveCanvas(showCanvas.canvas, 'design-show');
-
-  return { printImg1, printImg2, showImg, printSize: print };
+  const fs = Taro.getFileSystemManager();
+  await Promise.all(
+    list.map(
+      (filePath) =>
+        new Promise<void>((resolve) => {
+          try {
+            fs.unlink({ filePath, success: () => resolve(), fail: () => resolve() } as any);
+          } catch {
+            resolve();
+          }
+        }),
+    ),
+  );
 }
 
 /**
@@ -414,11 +502,16 @@ export async function exportAndUploadDesignImages(
   upload: (filePath: string) => Promise<string>,
 ): Promise<{ printImg1: string; printImg2: string; showImg: string }> {
   const images = await exportDesignImages(design, art, layout);
-  const [printImg1, printImg2, showImg] = await Promise.all([
-    upload(images.printImg1),
-    images.printImg2 ? upload(images.printImg2) : Promise.resolve(''),
-    upload(images.showImg),
-  ]);
+  try {
+    const [printImg1, printImg2, showImg] = await Promise.all([
+      upload(images.printImg1),
+      images.printImg2 ? upload(images.printImg2) : Promise.resolve(''),
+      upload(images.showImg),
+    ]);
 
-  return { printImg1, printImg2, showImg };
+    return { printImg1, printImg2, showImg };
+  } finally {
+    // 上传成功与否都把本地临时图删掉：失败重试会重新合成，留着只会白占用户目录
+    await removeLocalFiles([images.printImg1, images.printImg2, images.showImg]);
+  }
 }

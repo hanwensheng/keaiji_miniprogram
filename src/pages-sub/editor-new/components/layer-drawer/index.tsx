@@ -18,6 +18,13 @@ export interface LayerItem {
   id: string;
   /** 缩略图：**只有图片图层有**；文字图层不画缩略图（只显示文案） */
   thumb?: string;
+  /**
+   * 图片文件已失效（用户 2026-11-17）
+   *
+   * 缩略图和画布上的占位是对应的：文件被回收 / 被清理后，这里改画灰色的「失效」块，
+   * 而不是留一个加载不出来的空框（否则看着像图还没加载完）。
+   */
+  invalid?: boolean;
   /** 图层名：文字图层就是它的文案（超长由样式省略号截断，空则由外部给默认文案） */
   label?: string;
 }
@@ -95,7 +102,8 @@ export default function LayerDrawer({
           (item, index) =>
             item.id === layers[index].id &&
             item.label === layers[index].label &&
-            item.thumb === layers[index].thumb,
+            item.thumb === layers[index].thumb &&
+            item.invalid === layers[index].invalid,
         );
       return same ? prev : layers;
     });
@@ -238,7 +246,13 @@ export default function LayerDrawer({
                     aspectFill 会按 36×36 铺满再居中裁切，非正方形照片两侧/上下会被切掉；
                     aspectFit 等比缩到完整放进 36×36，空白处就是缩略图的白底（见 index.scss）。 */}
                 {item.thumb ? (
-                  <Image className='layer-item-thumb' src={item.thumb} mode='aspectFit' />
+                  item.invalid ? (
+                    <View className='layer-item-thumb layer-item-thumb--invalid'>
+                      <Text className='layer-item-thumb-invalid-text'>失效</Text>
+                    </View>
+                  ) : (
+                    <Image className='layer-item-thumb' src={item.thumb} mode='aspectFit' />
+                  )
                 ) : null}
 
                 {/* 图层名（文字图层就是它的文案）：占中间剩余宽度，超出显示省略号 */}

@@ -84,6 +84,17 @@ export function readDesignDrafts(): DesignDraft[] {
   return readRawDrafts().filter(belongsToCurrentUser);
 }
 
+/**
+ * **整机所有账号**的草稿（倒序，不按账号过滤）—— **只给"本地图片清理"用**
+ *
+ * 界面展示永远走 `readDesignDrafts()`（只看自己的）；但清理孤儿图片必须看到所有草稿：
+ * 退出登录不清草稿，A 的草稿仍在 storage 里，只扫当前账号会把 A 引用的图片删掉
+ * （见 `utils/local-image.ts` 的 `pruneUnreferencedImages`）。
+ */
+export function readAllDesignDrafts(): DesignDraft[] {
+  return readRawDrafts();
+}
+
 /** 按 id 读一条**本人的**草稿（编辑页 `?draftId=xxx` 恢复用） */
 export function readDesignDraft(id: string): DesignDraft | null {
   if (!id) return null;

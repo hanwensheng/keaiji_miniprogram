@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { navigateToDraftEditor } from '@/utils/editor';
 import { readDesignDrafts, removeDesignDraft } from '@/utils/design-draft';
+import { pruneUnreferencedImages } from '@/utils/local-image';
 import type { DesignDraft } from '@/utils/design-draft';
 import { buildSpecText } from '@/utils/product';
 import { confirmSpecOnShelf } from '@/utils/spec-effect';
@@ -43,7 +44,18 @@ export function useDraftLogic() {
     );
   }, []);
 
-  useDidShow(loadDrafts);
+  useDidShow(() => {
+    loadDrafts();
+    /**
+     * 顺手清理一次孤儿图片（用户 2026-11-17）
+     *
+     * 转存出来的图片只在被草稿 / 快照引用时才有价值；用户删草稿、或编辑到一半直接退出
+     * （没存草稿）都会留下文件。放在这里跑而不是编辑页：编辑页正在用的图可能还没落进草稿，
+     * 在编辑页清理会误删（`pruneUnreferencedImages` 里还有 10 分钟保护期兜底）。
+     * 幂等、失败静默，不阻塞列表渲染。
+     */
+    void pruneUnreferencedImages();
+  });
 
   /**
    * 点卡片 → 回编辑页接着改（只带 `draftId`，机型与图层都在草稿里）
@@ -75,6 +87,9 @@ export function useDraftLogic() {
     removeDesignDraft(target.id);
     const rest = drafts.filter((draft) => draft.id !== target.id);
     setDrafts(rest);
+
+    // 这条草稿可能独占一批图片 → 删完立刻回收（其余草稿 / 快照还引用的不会被删）
+    void pruneUnreferencedImages();
 
     if (rest.length === 0) {
       setTimeout(() => {

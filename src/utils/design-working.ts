@@ -94,6 +94,22 @@ export function readWorkingDesign(): WorkingDesign | null {
 }
 
 /**
+ * 原样读**任意账号**的工作快照（不做账号过滤）—— **只给"本地图片清理"用**
+ *
+ * `readWorkingDesign()` 会把别人的快照当成不存在（界面口径），但清理孤儿图片时必须算上它
+ * （快照里的图片文件同样是"被引用的"，见 `utils/local-image.ts`）。
+ */
+export function readAnyWorkingDesign(): WorkingDesign | null {
+  try {
+    const raw = Taro.getStorageSync(WORKING_STORAGE_KEY) as WorkingDesign | '';
+    if (!raw || typeof raw !== 'object' || !raw.design) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 把残留**落成草稿**（不弹窗）—— 给"打开全新设计"时兜底用
  *
  * 极端路径：冷启动直接落在编辑页（首页那次弹窗没机会出现），用户随手开始新设计 →
