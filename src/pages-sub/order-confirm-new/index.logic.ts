@@ -142,7 +142,21 @@ function resolveOrderBrand(design: DesignPreviewData): { brandId: string; brandN
 }
 
 /**
- * 组 `/v1/ordOrder/save` 的请求体（当前 **16 个字段**）
+ * 下单要传的 3D 模型文件（字段 `showModel`）
+ *
+ * 口径（用户 2026-11-17）：抽屉型号接口 `modelImgList[0].modelLink3d` —— 编辑页映射素材时
+ * 已经存进 `art.link3d`，草稿 / 快照都跟着走；老快照没有 → 按机型去抽屉缓存反查。
+ * 仍然拿不到就返回空串（不传该字段）。
+ */
+function resolveShowModel(design: DesignPreviewData): string {
+  const fromArt = design.art?.link3d;
+  if (fromArt) return fromArt;
+
+  return findCachedPhoneModel(design.modelId)?.art?.link3d ?? '';
+}
+
+/**
+ * 组 `/v1/ordOrder/save` 的请求体（当前 **17 个字段**）
  *
  * 口径：
  * - **价格字段不传** —— 后端按机型 + 磁吸自动匹配；只有 `designPrice` 必须给 0（该列 DB 非空无默认）
@@ -170,6 +184,8 @@ function buildOrderParams(
     printImg1: images.printImg1,
     printImg2: images.printImg2 || undefined,
     showImg: images.showImg,
+    // 3D 模型（型号接口 `modelImgList[0].modelLink3d`）：没有就不传
+    showModel: resolveShowModel(design) || undefined,
     isRing: design.magnet === 'magnetic' ? 1 : 0,
     orderSource: 4,
     // 价格字段都不传（后端自动匹配），唯独设计费这列 DB 非空无默认 → 必须给 0

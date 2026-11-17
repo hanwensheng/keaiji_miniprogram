@@ -17,6 +17,12 @@ export interface BizBrand {
 export interface BizModelImg {
   /** 手机壳底图 */
   modelImg: string;
+  /**
+   * 3D 模型文件（glb）—— 下单字段 `showModel` 的来源（2026-11-17 用户指定）
+   *
+   * ⚠️ 取的是 **`modelImgList[0].modelLink3d`**（不是型号上那个同名的 `modelLink3d`）。
+   */
+  modelLink3d?: string;
   /** 其它字段（壳色 / 材质之类）暂不使用，接口加字段不影响这里 */
   [key: string]: unknown;
 }

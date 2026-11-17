@@ -7,6 +7,7 @@
  * - 线稿图 = `bizModel.modelAppletDrawImg`（**小程序 2 倍图**；不是 `modelDrawImg`）
  * - 空态预览图 = `bizModel.modelImgList[0].modelImg`（手机壳底图，替换原来写死的 `icon_edit_img`）
  * - 磁环线稿 = `bizModel.modelRingImg`（**原尺寸大图**，但比例与线稿一致 → 按 `layout` 宽高铺满即可）
+ * - 3D 模型 = `bizModel.modelImgList[0].modelLink3d`（画布不用，下单时作为 `showModel` 上传）
  * - 宽高 = **接口没给、也不发请求去量**：页面用一个隐藏的 `<Image>` 加载线稿图，
  *   从 `onLoad` 的 `detail.width/height` 拿（⚠️ 不要用 `Taro.getImageInfo` —— 那个走 `downloadFile`，
  *   必须在微信后台配「downloadFile 合法域名」；`<Image>` 显示网络图不需要任何配置）
@@ -31,6 +32,13 @@ export interface ModelArt {
   src: string;
   /** 空态预览图（一个图层都没有时铺在画布里）：手机壳底图 `modelImgList[0].modelImg` */
   previewSrc: string;
+  /**
+   * 3D 模型文件（glb）：`modelImgList[0].modelLink3d`
+   *
+   * 画布不用它，是**下单字段 `showModel`** 要传的值（2026-11-17 用户指定）。
+   * 挂在素材快照里跟着 `DesignPreviewData.art` 走，草稿恢复 / 预览 / 确认订单都不用再查接口。
+   */
+  link3d?: string;
   /**
    * 磁环线稿（**仅"有磁吸"规格**、且**只在前景图场景**渲染）
    *
@@ -103,6 +111,20 @@ function readRingImg(model: BizModel): string | undefined {
 }
 
 /**
+ * 3D 模型文件：**`modelImgList` 第一个元素的 `modelLink3d`**（用户 2026-11-17 指定）
+ *
+ * ⚠️ 不是型号上那个同名 `modelLink3d`，两者不一定一致 —— 口径就在第一个元素上。
+ */
+function readLink3d(model: BizModel): string | undefined {
+  const list = model?.modelImgList;
+  if (!Array.isArray(list) || !list.length) return undefined;
+
+  const first = list[0] as BizModelImg | string | undefined;
+  const src = typeof first === 'string' ? undefined : first?.modelLink3d;
+  return typeof src === 'string' && src ? src : undefined;
+}
+
+/**
  * 接口型号 → 画布素材（**同步**；宽高留 0，由 `measureModelArt` 异步补）
  *
  * 数据由抽屉的型号接口带回来（`spec-drawer/phone-models.ts` 映射时就会调它），
@@ -119,6 +141,7 @@ export function buildModelArt(model: BizModel): ModelArt {
     src: model?.modelAppletDrawImg || '',
     previewSrc: readPreviewImg(model) || '',
     ringSrc: readRingImg(model),
+    link3d: readLink3d(model),
     // 宽高与圆角要等图片下载下来才知道（`measureModelArt` 用 `getImageInfo` 量）
     w: 0,
     h: 0,

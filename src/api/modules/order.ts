@@ -97,6 +97,13 @@ export interface OrdOrderSaveParams {
   printImg2?: string;
   /** 显示用图 = 预览图（必填） */
   showImg: string;
+  /**
+   * 3D 模型文件（glb）
+   *
+   * 来源 = 抽屉型号接口 `modelImgList[0].modelLink3d`（2026-11-17 用户指定）——
+   * 编辑页存进设计快照的 `art.link3d`，下单时带上来；拿不到就不传。
+   */
+  showModel?: string;
   /** 是否选了磁环：0 没选 / 1 选了（必填） */
   isRing: 0 | 1;
   /** 订单来源：4 = 小程序（必填） */
