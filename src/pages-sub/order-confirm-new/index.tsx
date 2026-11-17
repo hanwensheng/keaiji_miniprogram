@@ -35,6 +35,7 @@ export default function OrderConfirmNew() {
     handleAddressClick,
     handlePay,
     closePayPopup,
+    navLeftClick,
   } = useOrderConfirmNewLogic();
 
   // `submitting` = 正在合成 / 上传设计图：按钮变淡并停止响应，避免重复提交
@@ -45,7 +46,7 @@ export default function OrderConfirmNew() {
   // 设计快照丢了（理论进不来：入口只有预览页的「提交订单」）：给一句话，用户从导航栏返回
   if (!design || !item) {
     return (
-      <BasePage navTitle='确认订单'>
+      <BasePage navTitle='确认订单' onNavLeftClick={navLeftClick}>
         <View className='oc-empty'>
           <Text className='oc-empty-text'>设计数据已失效，请返回编辑页重新进入预览</Text>
         </View>
@@ -54,7 +55,7 @@ export default function OrderConfirmNew() {
   }
 
   return (
-    <BasePage navTitle='确认订单' bottomBarComponent={bottomBar}>
+    <BasePage navTitle='确认订单' bottomBarComponent={bottomBar} onNavLeftClick={navLeftClick}>
       {/* 定制商品提示条（用户 2026-10-13）：宽 100%、高 26、浅红底 `#FFEDE9` + 红字 `#FF2A00` 12px */}
       <View className='oc-notice'>
         <Text className='oc-notice-text'>定制商品无质量问题不支持退换，付款后30分钟内可退款。</Text>

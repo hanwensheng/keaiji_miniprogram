@@ -1,6 +1,13 @@
 import Taro from '@tarojs/taro';
 
 /**
+ * **登录入口** = 未登录态的「我的」页（本项目没有独立登录页，手机号授权按钮在这页 / 规格抽屉里）
+ *
+ * 登录态失效（`utils/auth-expired.ts`）和登录后回跳（`utils/login-return.ts`）都以它为准。
+ */
+export const LOGIN_PAGE_URL = '/pages/mine/index';
+
+/**
  * 跳转到指定页面（清掉除本页外的页面栈）
  *
  * 优先 `switchTab`（tabBar 页），失败兜底 `reLaunch` —— 所以**普通分包页也能传**：

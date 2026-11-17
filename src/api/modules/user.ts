@@ -37,6 +37,22 @@ export const userApi = {
     });
   },
 
+  /**
+   * **当前登录用户信息**（`GET /getUserInfo`，与 App `authApi.getUserInfo` 同一个接口）
+   *
+   * 用途：在「我的」页静默探一次，确认本地 token 是否还有效 —— 本机 token 会被 App 端登录顶掉，
+   * 只判"token 存在"会一直显示登录态，直到某个需要登录的接口才被踢（2026-11-17 用户反馈）。
+   * 失效由 `api/request.ts` 的拦截器统一处理（清登录态 + 自动进登录入口）。
+   */
+  getUserInfo() {
+    return request<Record<string, any>>({
+      url: '/getUserInfo',
+      method: 'GET',
+      showLoading: false,
+      showError: false,
+    });
+  },
+
   /** 退出登录（GET） */
   logOut() {
     return request<null>({

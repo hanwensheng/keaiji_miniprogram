@@ -1,5 +1,6 @@
 import Taro from '@tarojs/taro';
 
+import { handleAuthExpired, isAuthExpiredCode } from '@/utils/auth-expired';
 import { ApiResponse, RequestConfig, ErrorCode, HTTP_MESSAGES } from './common';
 /** API 基础地址 — 根据环境切换 */
 const BASE_URL =
@@ -15,8 +16,9 @@ const TIMEOUT = 10000;
 /**
  * **登录拦截开关**（2026-10-28 登录接口已通，恢复拦截）
  *
- * `true`：HTTP 401 / 业务码 `UNAUTHORIZED` 会 `logout()` + 弹「登录已过期」+ 跳「我的」页；
- * 无登录凭证（`3005`）会清登录态 + 提示「请先登录」+ 跳「我的」页。
+ * `true`：HTTP 401 / 业务码 `401` / `3003` / `3004` / `3005` 一律走
+ * `utils/auth-expired.ts` 的 `handleAuthExpired()` —— 清登录态 + 短提示 + **自动**进登录入口（「我的」），
+ * 不弹确认框、不需要点任何按钮（2026-11-17 起，口径同 App 的响应拦截器）。
  * （2026-10-09 ~ 10-28 因登录没通临时置 `false`，那时只 reject、不弹不跳。）
  */
 const ENABLE_LOGIN_GUARD = true;
@@ -90,21 +92,6 @@ async function ensureNetworkAvailable(): Promise<boolean> {
 
 function getToken(): string {
   return Taro.getStorageSync('token') || '';
-}
-
-/** 未登录处理 */
-function handleUnauthorized() {
-  import('@/store').then(({ useAppStore }) => {
-    const { logout } = useAppStore.getState();
-    logout();
-  });
-  Taro.showModal({
-    title: '提示',
-    content: '登录已过期，请重新登录',
-    showCancel: false,
-  }).then(() => {
-    Taro.switchTab({ url: '/pages/mine/index' });
-  });
 }
 
 /** 根据文件扩展名获取 MIME 类型 */
@@ -300,8 +287,8 @@ export async function request<T = any>(config: RequestConfig): Promise<T> {
     if (statusCode < 200 || statusCode >= 300) {
       const msg = HTTP_MESSAGES[statusCode] || `请求错误 (${statusCode})`;
       if (statusCode === 401) {
-        // 登录拦截（见 `ENABLE_LOGIN_GUARD`）
-        if (ENABLE_LOGIN_GUARD) handleUnauthorized();
+        // 登录拦截（见 `ENABLE_LOGIN_GUARD`）：清登录态 + 自动进登录入口，不需要点按钮
+        if (ENABLE_LOGIN_GUARD) handleAuthExpired();
         return Promise.reject({ code: ErrorCode.UNAUTHORIZED, message: msg });
       }
       if (needShowError) showError(msg);
@@ -311,29 +298,20 @@ export async function request<T = any>(config: RequestConfig): Promise<T> {
     // 业务层错误
     const apiRes = resData as ApiResponse<T>;
     if (!apiRes.status) {
-      if (apiRes.code === '3005') {
-        // 无登录凭证：清登录态 + 提示 + 跳「我的」页（见 `ENABLE_LOGIN_GUARD`）
+      /**
+       * 登录态失效（`401` / `3003` / `3004` / `3005`）：清登录态 + 自动进登录入口（见 `ENABLE_LOGIN_GUARD`）
+       *
+       * `3005` 是"压根没有凭证"，文案用「请先登录」；其余是 token 过期 / 被顶掉。
+       * 这类错误**不走** `showError`（`handleAuthExpired` 自己会提示）。
+       */
+      if (isAuthExpiredCode(apiRes.code)) {
         if (ENABLE_LOGIN_GUARD) {
-          import('@/store').then(({ useAppStore }) => {
-            const { logout } = useAppStore.getState();
-            logout();
-          });
-          Taro.showToast({
-            title: '请先登录',
-            icon: 'none',
-            duration: 1500,
-          });
-          setTimeout(() => {
-            Taro.switchTab({ url: '/pages/mine/index' });
-          }, 1500);
+          // 后端 code 可能给数字（3005），统一按字符串比
+          handleAuthExpired(String(apiRes.code) === '3005' ? '请先登录' : '登录已过期，请重新登录');
         }
         return Promise.reject(apiRes);
       }
-      if (apiRes.code === ErrorCode.UNAUTHORIZED) {
-        if (ENABLE_LOGIN_GUARD) handleUnauthorized();
-      } else if (needShowError) {
-        showError(apiRes.msg || '请求失败');
-      }
+      if (needShowError) showError(apiRes.msg || '请求失败');
       return Promise.reject(apiRes);
     }
 

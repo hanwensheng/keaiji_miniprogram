@@ -4,6 +4,7 @@ import Taro from '@tarojs/taro';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/store';
 import { loginByPhoneCode } from '@/utils/login';
+import { clearLoginReturn } from '@/utils/login-return';
 import CloseIcon from '@/assets/svgs/icon_popup_close.svg';
 import IconYellowRadio from '@/assets/svgs/icon_yellow_radio.svg';
 import IconRing from '@/assets/svgs/icon_ring.svg';
@@ -272,7 +273,11 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
       return;
     }
     if (!canSubmit) return;
-    if (await loginByPhoneCode(e.detail.code)) handleSubmit();
+    if (await loginByPhoneCode(e.detail.code)) {
+      // 这里是"授权后继续去制作"，不吃上次登录态失效留下的回跳记录（那个只在「我的」登录后消费）
+      clearLoginReturn();
+      handleSubmit();
+    }
   };
 
   /** 价格文案：效果详情还没回来时显示 `--`（不假装 0 元） */

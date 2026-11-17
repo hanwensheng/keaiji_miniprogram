@@ -1,11 +1,12 @@
 import { useCallback } from 'react';
-import Taro from '@tarojs/taro';
+import Taro, { useDidShow } from '@tarojs/taro';
 import { useAppStore } from '@/store';
 import { userApi } from '@/api/modules/user';
 import { useSpecDrawer } from '@/hooks/useSpecDrawer';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { navigateToEditor } from '@/utils/editor';
 import { loginByPhoneCode } from '@/utils/login';
+import { restoreAfterLogin } from '@/utils/login-return';
 
 export function useMineLogic() {
   // 规格抽屉（TabBar 下标 1 = 我的；中间 add 按钮广播后由本页打开）
@@ -29,6 +30,23 @@ export function useMineLogic() {
 
   /** 昵称下面那行 ID（用户 2026-10-28：只有 `pkId` 这一段，没有下划线后那部分） */
   const userIdText = userInfo?.pkId ? `id${userInfo.pkId}` : '';
+
+  /**
+   * 进本页静默校验一次 token 是否还有效（`GET /getUserInfo`，同 App 的 `loadAccountProfile`）
+   *
+   * 本机 token 会被 **App 端登录顶掉**：只判"token 存在"会出现"看着已登录、点订单才被踢"
+   * （2026-11-17 用户反馈）。
+   *
+   * - 失效（401 / 3003 / 3004 / 3005）→ 拦截器统一 `handleAuthExpired()`：清登录态 + 提示，
+   *   本页随即变未登录态（它本身就是登录入口，不用再跳）；
+   * - **网络异常不处理**（拦截器只认那几个码，`catch` 只是吞掉 reject，不清登录态）。
+   *
+   * ⚠️ 读 store 而不是闭包里的 `token`：`useDidShow` 的回调只注册一次，闭包会拿到首帧的值。
+   */
+  useDidShow(() => {
+    if (!useAppStore.getState().token) return;
+    userApi.getUserInfo().catch(() => {});
+  });
 
   /** 未登录拦截：返回 `true` = 放行 */
   const ensureLoggedIn = useCallback(() => {
@@ -79,7 +97,9 @@ export function useMineLogic() {
       return;
     }
 
-    await loginByPhoneCode(e.detail.code);
+    const ok = await loginByPhoneCode(e.detail.code);
+    // 登录成功且之前是「登录态失效被踢回来」的 → 回到当时那一页（如确认订单页），设计没丢
+    if (ok) restoreAfterLogin();
   }, []);
 
   /** 退出登录：二次确认 → 调 `/logOut` → 清本地登录态 → 回首页 */

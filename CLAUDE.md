@@ -246,8 +246,7 @@ src/api/
 - 基础地址通过 `NODE_ENV` 切换（生产 / 开发）。
 - Token 从 `Taro.getStorageSync('token')` 读取，自动注入 `Authorization` 头。
 - 响应格式：`{ code: string, data: T, msg: string, status: boolean }`。
-- `status === false` 且 `code === '3005'`：未登录，清除本地状态并跳转。
-- `code === '401'`：Token 过期，执行 logout 流程。
+- **登录态失效 = HTTP 401 / 业务码 `3003` / `3004` / `3005` / `401`**（与 App 同一套码）→ 统一走 `utils/auth-expired.ts` 的 `handleAuthExpired()`：**清本地登录态 + 短提示 + 自动切到「我的」（登录入口），全程不需要用户点按钮**（原来那个「登录已过期」确认 modal 已删，2026-11-17）。并发请求一起失效只处理一次（`DEDUPE_MS` 去重 + 已经在该页就不重复跳）。失效时会记下当前页面，登录成功后回到那一页（`utils/login-return.ts`，见第 24 节）。
 - 网络异常 / 超时：弹 Modal 强提示，用户确认后返回首页。
 - 请求前自动检测网络状态（`Taro.getNetworkType`），无网络时拦截。
 
@@ -286,6 +285,8 @@ const data = await silentRequest({ url: '/xxx', method: 'GET' });
 关键方法：`setUserInfo`、`setToken`、`setMerchantContext`、`logout`、`isLoggedIn`。
 
 `logout()` 会清除 token、userInfo、商户上下文，以及两个跨页缓存里的**用户数据**：`selectedAddress`（刚选的收货地址，含姓名/电话/详址）与 `designPreview`（最近一次提交的设计快照）；**草稿（`keaiji_editor_drafts`）不清**（草稿带 `userId` 按账号隔离，见第 17 节）。
+
+⚠️ **`logout({ keepUserData: true })`** 只清 token / userInfo，保留上面那两项跨页缓存与商户上下文 —— 只给**登录态被动失效**用（用户可能正停在确认订单页，登录完要回来接着提交，不能白编辑），见第 24 节「登录后回跳」。
 
 ### 7.2 使用原则
 
@@ -1128,7 +1129,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **入口相关**：`pages/mine` 就是 TabBar 第二项（`useTabBar(1)`）；「我的订单」的 3 个入口（卡片右上「全部」、状态格子、原来那个 `handleMenuClick('order')`）都指向 `pages-sub/my-orders-new/index`。
 
 - ✅ **登录拦截已全部恢复（2026-10-28，登录接口测通）**：2026-10-12 那两个临时开关（`MOCK_LOGGED_IN` / `SKIP_LOGIN_CHECK`）**已删除**，`isLoggedIn` 回到 `!!token`、昵称/ID 直接取 `userInfo`；两处入口（订单状态格子 / 功能行 + 卡片右上「全部」）仍统一走 `ensureLoggedIn()` → 未登录提示「请先登录」。
-  - 接口层 `src/api/request.ts` 的 `ENABLE_LOGIN_GUARD` 也已改回 `true`（401 / `UNAUTHORIZED` → 清登录态 + 弹「登录已过期」+ 跳「我的」；`3005` → 清登录态 + 提示「请先登录」+ 跳「我的」）。
+  - 接口层 `src/api/request.ts` 的 `ENABLE_LOGIN_GUARD` 也已改回 `true`（401 / `3003` / `3004` / `3005` → 清登录态 + 提示 + **自动**跳「我的」，无 modal、不用点，见第 24 节）。
   - 进编辑页也要登录，但**不在入口弹提示**（用户 2026-10-28："未登录打开抽屉的时候直接弹让他登录那个弹窗，然后登录完继续跳转不打断他的流程，老项目就是这么写的"）—— 见第 4 节「抽屉未登录 = 手机号授权按钮」那条。`utils/editor.ts` 的 `navigateToEditor()` **不再做登录判断**。
 
 ## 21. 联系客服页（`pages-sub/customer-service`，2026-10-12 加底部联系方式）
@@ -1175,7 +1176,7 @@ box-shadow:
 | --- | --- | --- | --- |
 | `USE_MOCK_ORDERS` | `src/mocks/orders.ts` | `true` | 订单列表 / 详情的假数据（含假物流轨迹），操作按钮也走本地假成功 |
 | `USE_MOCK_ADDRESS` | `src/mocks/address.ts` | `true` | **只短路地址列表读取**（`addressApi.findAllBySearch`）；删除 / 设为默认 / 选择仍走真实接口 |
-| `ENABLE_LOGIN_GUARD` | `src/api/request.ts` | `true` | 401 / `UNAUTHORIZED` / `3005` 是否清登录态并跳「我的」页（已恢复拦截） |
+| `ENABLE_LOGIN_GUARD` | `src/api/request.ts` | `true` | 401 / `3003` / `3004` / `3005` 是否清登录态并**自动**跳「我的」页（已恢复拦截） |
 | `SHOW_CONTACT_INFO` | `src/pages-sub/customer-service/index.tsx` | `false` | 客服页底部两行联系方式（客服热线 / 发送邮件）的显隐 |
 
 - ⚠️ 标 `boolean` 类型是为了让 TS 不把"死分支"判成 unreachable（`const X = true` 会被窄化成字面量）—— 新建同类开关照做。
@@ -1188,7 +1189,16 @@ box-shadow:
 - **入口 2｜我的页未登录态「立即登录」**（`pages/mine`）同样走 `loginByPhoneCode`。
 - **进编辑页不再单独做登录判断**：`utils/editor.ts` 的 `navigateToEditor()` 直接跳转（登录在抽屉里已经完成）。
 - **退出登录**：`pages/mine` 二次确认「确定要退出登录吗？」→ `userApi.logOut()`（**`GET /logOut`**，静默）→ `store.logout()` 清本地 → 回首页；接口失败也照常清本地。
-- **接口层**：`ENABLE_LOGIN_GUARD = true`（第 23 节），401 / `UNAUTHORIZED` → 清登录态 + 「登录已过期」+ 跳「我的」；`3005` → 清登录态 + 「请先登录」+ 跳「我的」。
+- **接口层**：`ENABLE_LOGIN_GUARD = true`（第 23 节），401 / `3003` / `3004` / `3005` → 清登录态 + 提示 + **自动**跳「我的」（见下条）。
+- ✅ **登录态失效 = 自动进登录入口（2026-11-17，照 App `api/interceptors.ts` 的口径）**：
+  - 唯一实现 `src/utils/auth-expired.ts` 的 **`handleAuthExpired(message?)`**：`rememberLoginReturn()` 记下去向 → `logout({ keepUserData: true })`（只清 token / userInfo，**保留** `designPreview` / `selectedAddress` / 商户上下文）→ 短提示（`请先登录` / `登录已过期，请重新登录`）→ `switchTab('/pages/mine/index')`。**没有确认弹窗、不需要点任何按钮**；并发请求同时失效只处理一次，已经在该页就不重复跳。
+  - 「我的」页未登录态就是本项目的**登录页**（手机号授权按钮），所以"失效回登录"= 切这页。
+  - 提示走 `setTimeout(DEFER_MS)`：`showToast` 与 `showLoading` 共用一个原生浮层，等当前请求的 `finally` 关掉 loading 再弹，否则 toast 会被 `hideLoading` 顶掉。
+  - **主动校验**：`pages/mine` 的 `useDidShow` 会（有 token 时）静默调 **`GET /getUserInfo`**（`userApi.getUserInfo()`，`showLoading/showError=false`）—— 本机 token 会被 App 端登录顶掉，只判"token 存在"会一直显示登录态、直到某个需要登录的接口才被踢。校验失败由上面的拦截器统一处理；**网络异常不算失效**（不清登录态，同 App）。
+  - ✅ **登录后回跳（`src/utils/login-return.ts`，2026-11-17，同 App 的 `returnTo`）**：失效时把**当前页路径 + 参数**记在内存（`rememberLoginReturn()`，在 `logout()` 之前记才能读到旧账号 id），「我的」页 `handleLogin` 登录成功后 `restoreAfterLogin()` 用 `navigateTo` 回到那一页 —— 典型场景：编辑完点「微信支付」时才走接口、被踢，登录完直接回确认订单页接着付，设计快照还在（所以被动失效不能清 `designPreview`）。规则：记录的是 TabBar 页 / 没有记录 → 不跳；**记录的账号与刚登录的账号不一致** → 丢掉 `designPreview` / `selectedAddress`、不回跳（防串号）；规格抽屉里的手机号授权是"继续去制作"，**不消费**这条记录（登录成功顺手 `clearLoginReturn()`）。
+    - ⚠️ **不要补栈**（2026-11-17 用户否掉了"垫回编辑页 → 预览页"的版本，连跳三层太不友好）：回跳只 `navigateTo` 一层，栈 = 我的 → 目标页。为此确认订单页回跳时带 **`?from=relogin`**（`RELOGIN_RESTORE_QUERY`），它的 `onNavLeftClick` 改成 **`switchTab` 回首页**（首页有草稿入口，能接着改设计）—— 普通流程进来的确认订单页不传这个 handler，仍是默认 `navigateBack` 回预览页。
+    - ⚠️ **回跳确认订单页之前先落一份草稿**（用户问"草稿会默认保存吗"）：用户可能还没点过「微信支付」（比如进页面拉默认地址就 3005），草稿箱是空的；`restoreAfterLogin` 里 `saveDesignDraft(design, design.fromDraftId)`（有 `fromDraftId` 就是原地更新，不会越点越多）+ 把新 id 写回 `designPreview` + `clearWorkingDesign()`（设计已进草稿箱，别让首页再弹"继续编辑"）。
+    - `restoring` 守卫（2 秒）防重复调用把页面垫出两套。
 
 ## 25. 360° 全屏 3D 预览（`pages-sub/model-3d`，2026-10-28）
 

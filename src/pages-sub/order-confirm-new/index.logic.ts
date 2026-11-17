@@ -222,6 +222,20 @@ export function useOrderConfirmNewLogic() {
   const design = useMemo(() => readDesignPreview(), []);
 
   /**
+   * 是不是「登录态失效 → 登录后回跳」回来的（`?from=relogin`，见 `utils/login-return.ts`）
+   *
+   * 这种实例下面是「我的」页（原页面栈被 `switchTab` 清了），返回没有上一页可回 →
+   * 导航栏返回改成**回首页**（用户 2026-11-17），首页有草稿入口能接着改设计。
+   */
+  const isReLoginRestore = useMemo(
+    () => Taro.getCurrentInstance().router?.params?.from === 'relogin',
+    [],
+  );
+  const handleNavLeftClick = useCallback(() => {
+    Taro.switchTab({ url: '/pages/index/index' }).catch(() => {});
+  }, []);
+
+  /**
    * 本次下单在草稿箱里对应的那条 id
    *
    * 用户 2026-11-02：**下单时不管成功失败都存一份草稿**（目的是"再来一单"—— 草稿里永远留着
@@ -590,5 +604,7 @@ export function useOrderConfirmNewLogic() {
     handleAddressClick,
     handlePay,
     closePayPopup,
+    /** 登录后回跳进来的实例：导航栏返回 = 回首页；普通流程是 `undefined`（走默认 navigateBack） */
+    navLeftClick: isReLoginRestore ? handleNavLeftClick : undefined,
   };
 }
