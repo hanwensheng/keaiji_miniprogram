@@ -59,7 +59,8 @@
   bottom: 6px;
   left: 50%;
   width: 28px;
-  height: 2px;
+  /* prettier-ignore */
+  height: 2PX;
   margin-left: -14px;
   background: #000;
   border-radius: 2px;
@@ -91,6 +92,37 @@
   border-radius: 16px;
   padding: 12px;
   margin-bottom: 10px;
+}
+
+/**
+ * App 订单标识（订单没有 `merchantId` = App 下单，用户 2026-11-16）
+ *
+ * 88×24 胶囊、底色 #E8EAEB、整体 50% 透明；手机图标 16×16、图标与文字间距 4px、
+ * 文字 11px + 字间距 0.06px；标识与下方内容（商品图那一行）间距 12px。
+ */
+.mo-card-app-tag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 24px;
+  margin-bottom: 12px;
+  border-radius: 100px;
+  background: rgba(232, 234, 235, 0.5);
+}
+
+.mo-card-app-tag-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.mo-card-app-tag-text {
+  margin-left: 4px;
+  font-size: 11px;
+  color: #000;
+  /* prettier-ignore */
+  letter-spacing: 0.06PX;
 }
 
 .mo-card-main {

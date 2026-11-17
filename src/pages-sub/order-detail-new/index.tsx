@@ -6,8 +6,9 @@ import CountdownText from '@/components/countdown-text';
 import IconLocation from '@/assets/svgs/icon_location.svg';
 import IconRight from '@/assets/svgs/icon_right2.svg';
 import IconDown from '@/assets/svgs/icon_down.svg';
+import IconPhone from '@/assets/svgs/icon_phone2.svg';
 import { OrderStatus } from '@/api/modules/order';
-import { SHOW_CONFIRM_RECEIPT_ACTION } from '@/utils/order-status';
+import { SHOW_CONFIRM_RECEIPT_ACTION, isMiniProgramOrder } from '@/utils/order-status';
 import { formatTraceTime, maskPhone, useOrderDetailNewLogic } from './index.logic';
 import './index.scss';
 
@@ -66,6 +67,14 @@ export default function OrderDetailNew() {
     status === OrderStatus.REFUNDED ||
     status === OrderStatus.CLOSED;
 
+  /**
+   * App 订单（订单没有 `merchantId`）：**底部操作按钮全部隐藏**（用户 2026-11-16）
+   *
+   * 取消 / 支付 / 退款 / 确认收货 / 删除都不给（回 App 操作）；按钮全没了，底栏也不渲染（否则只剩一条空灰条）。
+   * ⚠️ **「修改」收货地址不隐藏、不置灰**（用户 2026-11-16："改地址不需要隐藏禁用"）。
+   */
+  const isAppOrder = !isMiniProgramOrder(order);
+
   /** 价格明细最后一行 label：待付款 = 「待支付」（用户 2026-10-10）、取消类 = 「订单金额」、其余 = 「实付款」 */
   const amountLabel =
     status === OrderStatus.NOT_PAY ? '待支付' : isCanceled ? '订单金额' : '实付款';
@@ -85,6 +94,9 @@ export default function OrderDetailNew() {
 
   /** 底部栏里的按钮（按状态；取消类 / 已完成 / 退款中都只剩「删除订单」，见下面注释） */
   const bottomActions = (() => {
+    // App 订单：一个操作按钮都不给（用户 2026-11-16）
+    if (isAppOrder) return null;
+
     if (status === OrderStatus.NOT_PAY) {
       return (
         <>
@@ -103,16 +115,16 @@ export default function OrderDetailNew() {
     }
 
     if (status === OrderStatus.TO_BE_SHIPPED) {
+      // 退款倒计时过期 → **真的返回 null**（不能返回只包了 `false` 的空 Fragment，
+      // 那玩意儿是 truthy，会让底栏照画、只留一条空灰条 + 上边那条 1PX 分割线，用户 2026-11-16 报的就是这个）
+      if (!refundCountdown || refundCountdown.isExpired) return null;
+
       return (
-        <>
-          {refundCountdown && !refundCountdown.isExpired && (
-            <View className='od-btn od-btn--plain' onClick={handleRefund}>
-              <Text className='od-btn-text'>
-                申请退款 <CountdownText text={refundCountdown.text} className='od-btn-time' />
-              </Text>
-            </View>
-          )}
-        </>
+        <View className='od-btn od-btn--plain' onClick={handleRefund}>
+          <Text className='od-btn-text'>
+            申请退款 <CountdownText text={refundCountdown.text} className='od-btn-time' />
+          </Text>
+        </View>
       );
     }
 
@@ -166,10 +178,14 @@ export default function OrderDetailNew() {
   );
 
   /**
-   * 待收货的「确认收货」已隐藏（`SHOW_CONFIRM_RECEIPT_ACTION`）→ 底栏里什么都不剩，
-   * 连底栏带安全区一起不渲染，否则会留一条 108px 的空灰条。
+   * 底栏是否渲染：**有按钮才画**（`bottomActions` 为 null 就整条不渲染）
+   *
+   * 没有按钮时若还画底栏，会留一条 108px 的空灰条**加上边那条 1PX 分割线**，看着像少加载了东西。
+   * 会落到"没按钮"的情况：App 订单（按钮全隐藏）、待收货（`SHOW_CONFIRM_RECEIPT_ACTION` 关着）、
+   * **待发货且退款倒计时已过期**（用户 2026-11-16 报："待发货订单详情其实底部是没有按钮的，
+   * 但是那条分割线还在展示"）。
    */
-  const showBottomBar = status !== OrderStatus.TO_BE_RECEIVED || SHOW_CONFIRM_RECEIPT_ACTION;
+  const showBottomBar = bottomActions != null;
 
   return (
     <BasePage
@@ -178,7 +194,15 @@ export default function OrderDetailNew() {
       bottomBarComponent={showBottomBar ? bottomBar : null}
       safeAreaBackgroundColor='#F6F6F6'
     >
-      <View className='od-page'>
+      {/* App 订单顶部提示（用户 2026-11-16）：通栏条，紧贴导航栏下方 */}
+      {isAppOrder && (
+        <View className='od-app-tip'>
+          <Image className='od-app-tip-icon' src={IconPhone} />
+          <Text className='od-app-tip-text'>APP订单，请移步APP对该订单进行其他操作</Text>
+        </View>
+      )}
+
+      <View className={`od-page ${isAppOrder ? 'od-page--with-tip' : ''}`}>
         {/* 卡 1：物流（已发货才显示）+ 收货地址 */}
         <View className='od-card'>
           {hasLogistics && (

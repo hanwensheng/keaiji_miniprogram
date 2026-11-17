@@ -5,11 +5,13 @@ import BasePage from '@/components/base-page';
 import CountdownText from '@/components/countdown-text';
 import IconCar from '@/assets/svgs/icon_car_black.svg';
 import IconEmpty from '@/assets/svgs/icon_order_default.svg';
+import IconPhone from '@/assets/svgs/icon_phone1.svg';
 // 用户 2026-10-10：「查看物流」入口先注释隐藏，箭头图标一并用不上（恢复时放开）
 // import IconRight from '@/assets/svgs/icon_right2.svg';
 import { OrderStatus } from '@/api/modules/order';
 import type { OrdOrder } from '@/api/modules/order';
 import { formatShipTime } from '@/utils/format';
+import { isMiniProgramOrder } from '@/utils/order-status';
 import {
   HIGHLIGHT_STATUSES,
   SHOW_CONFIRM_RECEIPT_ACTION,
@@ -91,6 +93,9 @@ export default function MyOrdersNew() {
 
   /** 渲染操作按钮（设计图口径） */
   const renderOrderActions = (order: OrdOrder) => {
+    // App 订单（订单没有 `merchantId`）：操作按钮**全部隐藏**，只能回 App 操作（用户 2026-11-16）
+    if (!isMiniProgramOrder(order)) return null;
+
     const status = Number(order.orderStatus);
 
     if (status === OrderStatus.NOT_PAY) {
@@ -274,6 +279,13 @@ export default function MyOrdersNew() {
                     className='mo-card'
                     onClick={() => handleGoOrderDetail(order)}
                   >
+                    {/* App 订单标识（无 `merchantId` = App 下单，用户 2026-11-16） */}
+                    {!isMiniProgramOrder(order) && (
+                      <View className='mo-card-app-tag'>
+                        <Image className='mo-card-app-tag-icon' src={IconPhone} />
+                        <Text className='mo-card-app-tag-text'>APP订单</Text>
+                      </View>
+                    )}
                     <View className='mo-card-main'>
                       {/* 商品图：80×80 灰底外框（#E8EAEB）+ 完整展示（contain），口径同确认订单页的缩略图 */}
                       <View className='mo-card-thumb'>

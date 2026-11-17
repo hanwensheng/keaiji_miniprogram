@@ -1,4 +1,5 @@
 import { OrderStatus } from '@/api/modules/order';
+import type { OrdOrder } from '@/api/modules/order';
 
 /**
  * 状态码 → 展示文案（订单列表卡片 + 订单详情页导航标题共用一份）
@@ -29,6 +30,25 @@ export const STATUS_TEXT_MAP: Record<number, string> = {
  */
 export function getStatusText(status: number | string): string {
   return STATUS_TEXT_MAP[Number(status)] ?? '-';
+}
+
+/**
+ * 是否**小程序订单**（订单上的 `merchantId` 有值）
+ *
+ * 用户 2026-11-16：`merchantId` **有值 = 小程序下的单**（正常展示，什么都不用处理）；
+ * **没有值 = App 下的单** —— 订单列表卡片 / 详情页的**操作按钮全部隐藏**
+ * （取消 / 支付 / 退款 / 确认收货 / 删除都回 App 操作），列表卡片顶部另加「App订单」标识。
+ *
+ * ⚠️ 详情页的「修改」收货地址**不受影响**（用户 2026-11-16："改地址不需要隐藏禁用"）。
+ *
+ * 兜底：`undefined` / `null` / 空串 / `'0'`（后端没关联商户时可能给 0）都算"没有值"。
+ */
+export function isMiniProgramOrder(order?: Pick<OrdOrder, 'merchantId'> | null): boolean {
+  const merchantId = order?.merchantId;
+  if (merchantId === null || merchantId === undefined) return false;
+
+  const value = String(merchantId).trim();
+  return !!value && value !== '0';
 }
 
 /** 卡片上的状态文字要高亮成红色（待付款 / 待发货 / 待收货） */

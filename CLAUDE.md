@@ -1026,6 +1026,10 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 老页卡片头那行「单品 / 组合」标签**已去掉**（设计图没有）；⚠️ **新项目只有单品订单**（用户 2026-10-10："不存在组合订单了，只有一种单品订单"）→ 页面里**没有**组合分支，图片 / 规格都只取 `imgList[0]`，老页那套多图横滚不再需要。
 - **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOrdOrder`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；**已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 = 只保留「删除订单」**。
   - ⚠️ **「再买一单」「重新下单」两个按钮 2026-11-04 已删除**（用户："删除再买一单跟重新下单按钮及功能，订单详情的也是一样删除"）—— 它们原来只是回首页开一个空白规格抽屉，带不回这单的设计（订单没存图层数据 / 草稿 id），容易误导。**详情页与列表页口径一致**。
+- **App 订单（`merchantId` 没有值）只能看、不能操作**（用户 2026-11-16）：订单上的 `merchantId` **有值 = 小程序订单**（正常展示，什么都不用处理）；**没有值 = App 下的单**：
+  - ① 卡片里的**操作按钮全部隐藏**（取消 / 支付 / 退款 / 确认收货 / 删除一个都不给，回 App 操作）；
+  - ② 卡片**顶部加「APP订单」标识**（`.mo-card-app-tag`）：`icon_phone1.svg` 16×16 + 文字 `APP订单`（11px `#000`、`letter-spacing: 0.06PX`），**88×24 / 圆角 100px / 底色 `rgba(232, 234, 235, .5)`**（= 设计稿的 `#E8EAEB` + 50% 透明；**用底色半透明而不是 `opacity`**，否则文字和图标也会一起变淡），图标与文字间距 4px，标识与下方商品行间距 12px；
+  - 判据统一走 `utils/order-status.ts` 的 **`isMiniProgramOrder(order)`**（`undefined` / `null` / 空串 / `'0'` 都算"没有值"），别在页面里各写一份。
 - **空态** = `icon_order_default.svg`（60×60）+ 「暂无订单」+ 黑色胶囊「去制作」；点「去制作」/「再次下单」= **回首页并弹出首页的规格抽屉**（用户 2026-10-10 要求"跟老项目一样"），走 `hooks/useSpecDrawer` 的 **`openSpecDrawerOnTabBar(0)`** = `setStorageSync('specDrawerPendingTab', '0')` + `switchTab`，由首页 `useSpecDrawer(0)` 的 `useDidShow` 消费。
   - ⚠️ **踩过的坑（2026-10-10，用户实测"跳转到首页抽屉没打开"）**：老页那种「先 `Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, 0)` 再 `switchTab`」在**目标 TabBar 页首次加载时会丢事件** —— 它的监听器要等 React 挂载后才注册，而事件在 `switchTab` 之前就同步发出去了，只有"首页早就挂载过"的路径才碰巧能用（编译模式直接打开 `my-orders-new` / 冷启动直达子包页必现）。storage 标记这条路两种入口都稳（已挂载的 TabBar 页 `switchTab` 同样会触发 `onShow`）。老页 `my-orders` 仍是老写法，**没改**（第 12 节口径：老页不为它写代码）。
 - ✅ **本地假数据已下线（2026-11-04）**：`src/mocks/orders.ts` 的 `USE_MOCK_ORDERS` 改成 `false` 且**两个页面都不再引用它**（列表走 `ordOrder/findPageBySearch`、详情走 `ordOrder/findById`、轨迹走 `getOrderTrace`）。文件先留着（断网看样式时能临时恢复），确认不再需要可以整份删掉。
@@ -1070,6 +1074,11 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **按钮内容**（按状态）：待付款 = 取消订单 + 去支付（倒计时）；待发货 = 申请退款（倒计时）；待收货 = 确认收货；**已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 = 只有「删除订单」**。
   - ⚠️ 「再买一单」「重新下单」**2026-11-04 用户要求删除**（连同功能）—— 详见 16 节按钮口径那条；**详情页与列表页一致**。
   - ⚠️ 「待制作（`TO_BE_UPLOAD = 8`）」**新接口没有这个状态**（用户 2026-11-04 确认），新页不再按它判断按钮；`OrderStatus` 里的枚举和老页文案保留（老接口用过）。
+  - **App 订单（`merchantId` 没有值）= 底部操作按钮全部隐藏**（用户 2026-11-16，判据 `isMiniProgramOrder(order)`，口径见第 18 节）：`bottomActions` 直接返回 `null`。⚠️ 地址卡右侧的「修改」**不隐藏、不置灰**（用户 2026-11-16 明确："改地址不需要隐藏禁用"）。
+  - ⚠️ **底栏"有按钮才画"**：`showBottomBar = bottomActions != null`（2026-11-16 改）—— 没有按钮时若还渲染底栏，会留一条 108px 空灰条 + **上边那条 1PX 分割线**，看着像少加载了东西（用户报的就是"待发货订单详情底部没有按钮、但分割线还在"）。
+    - **真正的坑：`bottomActions` 每个分支"没按钮"时必须返回真正的 `null`，不能返回只包了一个 `false` 的空 Fragment `<>…</>`** —— Fragment 对象本身是 truthy，`!= null` 判断照样通过，底栏和分割线还在（待发货的「申请退款」在退款倒计时过期后就是这种情况，2026-11-16 就是这么漏的）。现在待发货改成 `if (!refundCountdown || refundCountdown.isExpired) return null;` 再返回单个按钮。
+    - 会落进"没按钮"的情况：App 订单 / 待收货（`SHOW_CONFIRM_RECEIPT_ACTION` 关着）/ 待发货且退款倒计时已过期。
+  - **App 订单顶部提示条 `.od-app-tip`**（用户 2026-11-16）：放在 `BasePage` 内容的**第一个子节点**（所以是紧贴导航栏下方的通栏条，不走 `.od-page` 的左右 20px 内边距）—— `icon_phone2.svg` 16×16 + 文案「**APP订单，请移步APP对该订单进行其他操作**」，**宽 100% / 高 26px / 底色 `#FFEDB1`**、水平垂直居中、文字 **12px `#735900`**、图标与文字间距 4px；与导航栏间距 **4px**（`margin-top`）、与下方卡片间距 **10px**（`margin-bottom`）。⚠️ 有提示条时 `.od-page` 加 `--with-tip` 修饰类把 `padding-top` 置 0，否则 10 + 14 会叠成 24px。
 - **数据（mock）**：按 `pkId` 从 `@/mocks/orders.ts` 取那条假订单（**与列表页共用同一份**，所以点进来数据对得上）；轨迹走 `getMockOrderTrace()`。操作按钮同样是**本地假成功**（取消 → 交易取消、支付 → 待发货、退款 → 退款中、确认收货 → 已完成、删除 → 回列表），接口通了去掉 mock 开关即可（`orderApi.findById` / `getOrderTrace` / 各操作接口那条路都在）。
 - **本轮顺手抽的公共件（列表页 + 详情页共用，改口径只改一处）**：
   - `src/mocks/orders.ts` —— 订单假数据 + 假物流轨迹 + `USE_MOCK_ORDERS`（原先在 `my-orders-new/mock-orders.ts`，已挪走）
