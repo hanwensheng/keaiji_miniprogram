@@ -198,6 +198,24 @@ function buildOrderParams(
   };
 }
 
+/**
+ * 从接口 / 运行时错误里取可展示的文案
+ *
+ * `request` 的 reject 形态并不统一（见 `api/request.ts`）：
+ * - 业务错误：后端原样 `{ code, data, msg, status }` → 文案在 **`msg`**
+ * - HTTP / 网络错误：`{ code, message }` → 文案在 `message`
+ * - 本地抛的 `Error`：`message`
+ *
+ * ⚠️ 别只判 `err instanceof Error`（2026-11-18 踩过）：接口错误是普通对象，会被判成
+ * "没有文案"，掉到「支付失败」这种兜底提示，把后端真实原因（如 8007 商户不存在）盖掉。
+ */
+function readErrorText(err: unknown): string {
+  const error = (err ?? {}) as { msg?: unknown; message?: unknown };
+  if (typeof error.msg === 'string' && error.msg.trim()) return error.msg.trim();
+  if (typeof error.message === 'string' && error.message.trim()) return error.message.trim();
+  return '';
+}
+
 export function useOrderConfirmNewLogic() {
   /**
    * 收货地址：进页面取默认地址（`findDefault`），从地址页回来时按 storage 的选中地址
@@ -499,6 +517,13 @@ export function useOrderConfirmNewLogic() {
 
       /** 订单 id：拿到就说明**订单已落库**（待支付），后面无论支付成功 / 取消都去我的订单 */
       let orderId = '';
+      /**
+       * 当前进行到哪一步（只用来决定出错时的兜底文案）
+       *
+       * 三步是串行的：出图 → **建单** → 支付。建单失败根本不会走到支付（`saveOnline` reject
+       * 直接跳 catch），所以文案要按阶段说，别一律「支付失败」（2026-11-18 用户报）。
+       */
+      let stage: 'design' | 'save' | 'pay' = 'design';
 
       try {
         // ① 合成 + 上传三张设计图（`printImg2` 没前景时是空串，不上传）
@@ -512,6 +537,7 @@ export function useOrderConfirmNewLogic() {
         );
 
         // ② 创建**待支付**订单（`printEffectId` = 当前商户实际的效果 id，不再写死）
+        stage = 'save';
         Taro.showLoading({ title: '提交订单…', mask: true });
         const created = await orderApi.saveOnline(
           buildOrderParams(design, address, images, merchantId, brand, String(currentEffect.pkId)),
@@ -524,6 +550,7 @@ export function useOrderConfirmNewLogic() {
 
         // ③ 发起微信支付（`POST /v1/ordOrder/pay/{id}` → `payParams`）
         //    接口是两步的（建单不返回支付参数），所以这里直接调 pay
+        stage = 'pay';
         Taro.showLoading({ title: '发起支付…', mask: true });
         const payParams = readPayParams(await orderApi.payOnline(orderId));
         /**
@@ -609,12 +636,28 @@ export function useOrderConfirmNewLogic() {
          * 非支付类错误（合成 / 上传 / 接口）没有 `errMsg`，仍走下面原来的 `message`。
          */
         const wxReason = errMsg.replace(/^requestPayment:fail\s*/i, '').trim();
-        // 合成阶段的错误（`缺少背景图` / `画布尺寸未就绪`）比笼统的"下单失败"更好排查；
-        // 接口错误 `request` 那边已经 toast 过一次，这里最多重复一句短提示
-        const message = canceled
-          ? '支付已取消'
-          : wxReason || (err instanceof Error && err.message) || '支付失败';
-        Taro.showToast({ title: message.slice(0, 20), icon: 'none', duration: 1000 });
+        /**
+         * 接口错误的真实文案（后端 `msg`，如「商户不存在」）
+         *
+         * ⚠️ 2026-11-18 用户报：建单接口 8007 失败时提示的是「支付失败」。`request` reject 的是
+         * 普通对象（`{ code, data, msg, status }`），旧代码只认 `err instanceof Error` → 拿不到
+         * 文案 → 掉到兜底「支付失败」，而后端那句原因被这条 toast 盖掉了。
+         */
+        const apiMessage = readErrorText(err);
+        // 合成阶段的错误（`缺少背景图` / `画布尺寸未就绪`）比笼统的"下单失败"更好排查
+        const fallback =
+          stage === 'save'
+            ? '下单失败，请重试'
+            : stage === 'design'
+              ? '设计图生成失败，请重试'
+              : '支付失败';
+        const message = canceled ? '支付已取消' : wxReason || apiMessage || fallback;
+        // 订单没建出来时不会跳转，多留一会儿（接口的 msg 可能就是唯一线索）
+        Taro.showToast({
+          title: message.slice(0, 20),
+          icon: 'none',
+          duration: orderId ? 1000 : 2000,
+        });
 
         // **订单已生成**（只是没付）→ 1.1s 后进「我的订单 - 待付款」（等 toast 显示完，同老项目）
         if (orderId) {
