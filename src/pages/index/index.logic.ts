@@ -161,15 +161,28 @@ export function useIndexLogic() {
    *
    * ⚠️ **不带商户 id**（用户 2026-11-05）：分享是通用入口，对方点开走**兜底商户**
    * （`utils/merchant.ts` 的 `DEFAULT_MERCHANT_ID`），不继承分享者的扫码商户。
-   * 分享生效还需要页面配置开 `enableShareAppMessage` / `enableShareTimeline`（见 `index.config.ts`）。
+   *
+   * ⚠️ **`path` / `query` 必须显式给「空」**（2026-11-18 用户报"分享没带参数，对方下单还是我的商户"）：
+   * 不写 `path` 时微信默认用**当前页面路径 + 当前页面的参数** —— 分享者若是扫码进来的
+   * （`pages/index/index?scene=<商户id>`），卡片里就带着 `scene`，对方点开 `useLoad` 又跑
+   * `applySceneMerchant(scene)` 把这个商户写进本地（用户当天实测：转发卡片复制出来的链接是明文、
+   * 确实带参数）。
+   *
+   * ⚠️ **朋友圈没有 `path` 字段**（微信限制：只能分享当前页，只给 `title` / `query` / `imageUrl`），
+   * 所以只能清 `query`。`query: ''` **实测有效**（2026-11-18 用户真机验证：朋友圈链接不再带 `scene`），
+   * 别再改成 `from=timeline` 那套线上清理逻辑。
    */
   useShareAppMessage(() => ({
-    title: '小小设计‘大大快乐’',
+    title: '用自己照片diy手机壳',
     imageUrl: ShareBg,
+    // 裸路径：不带 scene / merchantId
+    path: '/pages/index/index',
   }));
 
   useShareTimeline(() => ({
-    title: '刻爱记 · 小小设计‘大大快乐’',
+    title: '刻爱记 · 用自己照片diy手机壳',
+    // 清掉当前页面参数（否则朋友圈卡片会继承首页的 ?scene=xxx）
+    query: '',
   }));
 
   /** 轮播切换：同步指示器 */
