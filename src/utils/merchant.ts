@@ -7,7 +7,7 @@ import { useAppStore } from '@/store';
  * 等用户给正式固定值后**只改这一处** —— 效果查询、下单、图片上传都用 `resolveMerchantId()`，
  * 保证三处商户 id 一致（否则会出现\"效果按 A 商户查、订单按 B 商户建\"）。
  */
-export const DEFAULT_MERCHANT_ID = '370006145334046722';
+export const DEFAULT_MERCHANT_ID = '375483418330173442';
 
 /**
  * 当前生效的商户 id
