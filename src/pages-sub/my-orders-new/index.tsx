@@ -4,7 +4,7 @@ import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
 import CountdownText from '@/components/countdown-text';
 import IconCar from '@/assets/svgs/icon_car_black.svg';
-import IconEmpty from '@/assets/svgs/icon_order_default.svg';
+import IconEmpty from '@/assets/images/icon_order_default.png';
 import IconPhone from '@/assets/svgs/icon_phone1.svg';
 // 用户 2026-10-10：「查看物流」入口先注释隐藏，箭头图标一并用不上（恢复时放开）
 // import IconRight from '@/assets/svgs/icon_right2.svg';
