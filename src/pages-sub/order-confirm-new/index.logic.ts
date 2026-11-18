@@ -200,7 +200,8 @@ function buildOrderParams(
 
 export function useOrderConfirmNewLogic() {
   /**
-   * 收货地址：进页面取默认地址（`findDefault`），从地址页回来时读 storage（见 `useDidShow`）
+   * 收货地址：进页面取默认地址（`findDefault`），从地址页回来时按 storage 的选中地址
+   * 到最新列表里核对（见 `syncPickedAddress`）
    *
    * ⚠️ 2026-11-02 去掉了"调试用假地址"（用户要求先把地址链路调通）——
    * 没有地址就是「＋ 添加地址」空态，点它进地址页选/新增。
@@ -216,6 +217,13 @@ export function useOrderConfirmNewLogic() {
   /** 下单中（生成 / 上传设计图 + 提交订单，防重复点击） */
   const [submitting, setSubmitting] = useState(false);
   const mounted = useRef(false);
+  /**
+   * 是否刚从地址页返回（`handleAddressClick` 置位）
+   *
+   * 只有从地址页回来才需要重新核对地址；其它时机的 `useDidShow`（如从后台切回前台）
+   * 不该白拉一次地址列表。
+   */
+  const addressPageOpenedRef = useRef(false);
   const merchantId = useAppStore((s) => s.merchantId);
 
   /** 设计快照（编辑页点 ✓ 时写的）；读不到就是空态（理论进不来） */
@@ -338,6 +346,44 @@ export function useOrderConfirmNewLogic() {
     goBackOrTab();
   }, []);
 
+  /**
+   * 从地址页返回后核对收货地址（用户 2026-11-18）
+   *
+   * 旧实现是「storage 里有选中地址就 setAddress、没有就什么都不做」，导致
+   * **在地址页把当前这条地址删掉后，确认订单页仍然显示它**：
+   * - 选过这条 → storage 里还是它 → 被原样塞回来；
+   * - 没选过（首屏取的是默认地址）→ storage 是空的 → 连 set 都不 set。
+   *
+   * 现在按 App 的口径（`keaiji_app/components/screens/order/order-confirm-screen.tsx` 的
+   * `activeAddress`）重新拉一次列表核对：
+   * - 选中的那条还在 → 用它（顺带拿到编辑后的最新数据）
+   * - 已被删除 → 回落默认地址（`isDefault` 那条，没有就第一条）；一条都不剩 → 空态
+   *
+   * ⚠️ 静默请求：失败时**保持现有地址不动**，不能因为一次网络失败就让用户重选地址。
+   */
+  const syncPickedAddress = useCallback(() => {
+    let stored: AddressItem | null = null;
+    try {
+      stored = (Taro.getStorageSync(SELECTED_ADDRESS_KEY) as AddressItem) || null;
+    } catch {}
+    const storedId = stored?.pkId;
+
+    addressApi
+      .findAllBySearch(false, false)
+      .then((list) => {
+        const all = list || [];
+        const picked = storedId ? all.find((one) => one.pkId === storedId) : undefined;
+        if (picked) {
+          setAddress(picked);
+          return;
+        }
+        // 选中的那条已被删除（或压根没选过）：清掉残留的选择，回落默认地址
+        if (storedId) Taro.removeStorageSync(SELECTED_ADDRESS_KEY);
+        setAddress(all.find((one) => one.isDefault === '1') ?? all[0] ?? null);
+      })
+      .catch(() => {});
+  }, []);
+
   useDidShow(() => {
     if (!mounted.current) {
       mounted.current = true;
@@ -353,11 +399,10 @@ export function useOrderConfirmNewLogic() {
       return;
     }
 
-    // 从地址页返回：读它写下的选中地址
-    try {
-      const stored = Taro.getStorageSync(SELECTED_ADDRESS_KEY);
-      if (stored) setAddress(stored as AddressItem);
-    } catch {}
+    // 从地址页返回：核对当前地址还在不在（见 syncPickedAddress）
+    if (!addressPageOpenedRef.current) return;
+    addressPageOpenedRef.current = false;
+    syncPickedAddress();
   });
 
   useUnload(() => {
@@ -365,6 +410,7 @@ export function useOrderConfirmNewLogic() {
   });
 
   const handleAddressClick = useCallback(() => {
+    addressPageOpenedRef.current = true;
     Taro.navigateTo({ url: ADDRESS_PAGE_URL });
   }, []);
 

@@ -51,12 +51,13 @@ export const addressApi = {
     });
   },
 
-  findAllBySearch(showLoading = true) {
+  findAllBySearch(showLoading = true, showError = true) {
     return request<AddressItem[]>({
       url: '/v1/appUserAddress/findAllBySearch',
       method: 'POST',
       data: {},
       showLoading,
+      showError,
     });
   },
 
