@@ -84,6 +84,35 @@ $draft-size: 46px;
   height: 472px;
 }
 
+/* 网络慢时的加载遮罩（接口未回 / 首图未下载完）：铺满轮播区、中间一个转圈 */
+.home-preview__loading {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-preview__spinner {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(0, 0, 0, 0.15);
+  border-top-color: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  animation: home-spin 0.8s linear infinite;
+}
+
+@keyframes home-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* 商品下架空态（用户 2026-10-30：页面内提示、不弹窗） */
 .home-preview__empty {
   position: absolute;

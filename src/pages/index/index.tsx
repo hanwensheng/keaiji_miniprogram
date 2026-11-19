@@ -21,8 +21,10 @@ export default function Index() {
     popupVisible,
     previewIndex,
     previewImages,
+    previewLoading,
     offShelf,
     handlePreviewChange,
+    handlePreviewImageReady,
     handleDraftClick,
     handle360Click,
     handlePopupClose,
@@ -51,9 +53,16 @@ export default function Index() {
         <View className='home-preview'>
           {previewImages.length > 0 ? (
             <Swiper className='home-preview__swiper' circular onChange={handlePreviewChange}>
-              {previewImages.map((img) => (
+              {previewImages.map((img, index) => (
                 <SwiperItem key={img} className='home-preview__item'>
-                  <Image className='home-preview__img' src={img} mode='aspectFit' />
+                  <Image
+                    className='home-preview__img'
+                    src={img}
+                    mode='aspectFit'
+                    // 只有首图需要：它出来了就说明轮播区能看了（loading 期间遮挡着，用户也划不走）
+                    onLoad={index === 0 ? handlePreviewImageReady : undefined}
+                    onError={index === 0 ? handlePreviewImageReady : undefined}
+                  />
                 </SwiperItem>
               ))}
             </Swiper>
@@ -64,6 +73,13 @@ export default function Index() {
                 <Text className='home-preview__empty-text'>商品已下架，敬请期待</Text>
               </View>
             )
+          )}
+
+          {/* 网络慢时的空档（接口未回 / 首图未下载完）：盖一层转圈，别让轮播区整块空白 */}
+          {previewLoading && (
+            <View className='home-preview__loading'>
+              <View className='home-preview__spinner' />
+            </View>
           )}
         </View>
 

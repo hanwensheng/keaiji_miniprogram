@@ -28,6 +28,13 @@ export function useIndexLogic() {
   const previewImagesRef = useRef<string[]>([]);
   /** 商品（效果）是否已下架：下架时轮播区给一句空态文案（用户 2026-10-30 选"页面内状态、不弹窗"） */
   const [offShelf, setOffShelf] = useState(false);
+  /**
+   * 轮播区是否在加载（数据没回来 / 首图还没下载完）→ 盖一层转圈，别再整块空白干等（用户 2026-11-19）
+   *
+   * 覆盖两段空档：① 接口 `findAllBySearch` 在路上；② 图片链接已到手但图本身还在下载
+   * （OSS 大图在弱网下也明显空白）。首图 `onLoad` 到了才收。
+   */
+  const [previewLoading, setPreviewLoading] = useState(true);
   /** 「意外退出」待处理的那份设计（非空 = 弹弹窗） */
   const [resumeDesign, setResumeDesign] = useState<DesignPreviewData | null>(null);
 
@@ -75,6 +82,8 @@ export function useIndexLogic() {
     void loadSpecEffect().then((detail) => {
       if (!detail) {
         console.error('[首页轮播] 没有拿到效果详情');
+        // 拿不到就不空转：收掉 loading，保持原来的"无图"表现（下次 onShow 会重试）
+        setPreviewLoading(false);
         return;
       }
 
@@ -87,10 +96,19 @@ export function useIndexLogic() {
       const sameLinks =
         links.length === previewImagesRef.current.length &&
         links.every((link, index) => link === previewImagesRef.current[index]);
-      if (sameLinks) return;
+      if (sameLinks) {
+        // 图没变 = 首图早就在了（或本来就是下架 / 空的），没有等待中的 loader
+        setPreviewLoading(false);
+        return;
+      }
+
+      // 首图没换（列表变短、第一张还在）→ 图早就显示着了，不用等 `onLoad`（它也不会再触发）
+      const firstUnchanged = links[0] === previewImagesRef.current[0];
 
       previewImagesRef.current = links;
       setPreviewImages(links);
+      // 换了图：有图就等首图 `onLoad` 再收 loading（图片下载本身也可能慢）；没图直接收（空态文案接管）
+      setPreviewLoading(links.length > 0 && !firstUnchanged);
       // ⚠️ **不要 setPreviewIndex(0)**：Swiper 没受控（不传 `current`，见首页约定），
       // 图片位置由用户手势决定，强制改下标只会让指示器与图片错位；
       // 只有新列表比当前位置短（越界）时才回到第一张，其余交给 `onChange` 同步。
@@ -190,6 +208,11 @@ export function useIndexLogic() {
     setPreviewIndex(e.detail.current);
   };
 
+  /** 首图渲染完成（`onLoad` / `onError` 都算）→ 收掉轮播区 loading（加载失败也别一直转） */
+  const handlePreviewImageReady = () => {
+    setPreviewLoading(false);
+  };
+
   /**
    * 打开草稿箱
    *
@@ -227,9 +250,12 @@ export function useIndexLogic() {
     popupVisible: specDrawerVisible,
     previewIndex,
     previewImages,
+    /** 轮播区加载中（数据未回 / 首图未下载完）→ 显示转圈 */
+    previewLoading,
     /** 商品已下架 → 轮播区显示空态文案 */
     offShelf,
     handlePreviewChange,
+    handlePreviewImageReady,
     handleDraftClick,
     handle360Click,
     handlePopupClose: closeSpecDrawer,
