@@ -1225,11 +1225,12 @@ box-shadow:
   - ⚠️ **`<xr-model-viewer>` 在 TSX 里要 `@ts-ignore`**（它不是 Taro 组件，是小程序原生自定义组件）。
   - ⚠️ **微信开发者工具对 xr-frame 支持有限，以真机为准**。
 - **模型地址**：`/v1/bizPrintEffect/findAllBySearch` → `data[0].modelLinks[1]`（常量 `MODEL_LINK_INDEX = 1`，别再循环）；取不到 → 页面中间提示「暂无可预览的 3D 模型」。
-- **模型缩放**：`MODEL_SCALE = '55 55 55'`（老项目实测值，后台导出的 glb 单位一致），真机看大小只改这一个常量。
+- **模型缩放**（2026-11-19 修正，原 `MODEL_SCALE = '55 55 55'` 已废弃）：模型大小**只由 `TARGET_SIZE`（`model-3d/index.logic.ts`）决定**，最终换算成 `xr-gltf` 的 `scale` 三个数字（越大模型越大）。要调大小只改它，别再写死 scale。
 - ⚠️ **按模型自动算包围盒，且旋转要转外层 pivot**（2026-10-29 定的终版，别再写死 scale/position）：
-  - `pages-sub/model-3d/glb-bounds.ts`：`Taro.request` 带 `Range: bytes=0-524287` 只取 glb 头部（JSON chunk 通常几 KB），解析 `nodes/meshes/accessors` 按 TRS 矩阵级联算出**世界包围盒** → `center` / `size`；页面据此 `scale = TARGET_SIZE(8) / 最长边`、`position = −center × scale`。读不到才退回兜底 `55` / `0 0 1.68`。控制台打 `[3D] 包围盒 ... → scale ...` 便于换模型核对。
+  - `pages-sub/model-3d/glb-bounds.ts`：`Taro.request` 带 `Range: bytes=0-524287` 只取 glb 头部（JSON chunk 通常几 KB），解析 `nodes/meshes/accessors` 按 TRS 矩阵级联算出**世界包围盒** → `center` / `size`；页面据此 `scale = TARGET_SIZE(9.4) / 最长边`、`position = −center × scale`。控制台打 `[3D] 实测/兜底包围盒 ... → scale ...` 便于换模型核对。
+  - ⚠️ **读不到包围盒时用「实测包围盒常量」兜底，不再写死 scale 字符串**：`FALLBACK_SIZE` / `FALLBACK_CENTER`（线上模型 `1794971051959_1111111.glb` 2026-11-19 实测：`size ≈ [0.0749, 0.1511, 0.0141]`、`center ≈ [0, 0.00004, -0.0305]`）。原因：原来是 `scale='55 55 55' / position='0 0 1.68'`，**真机若读不到包围盒（域名白名单/网络），`TARGET_SIZE` 怎么改都毫无反应** —— 2026-11-19 用户报"改大小没变化"就是这个坑。现在两条路都走同一套算法，所以改 `TARGET_SIZE` **一定生效**。
   - **必须是两层节点**：`<xr-node id="model-pivot" rotation="{{rotation}}">` 包里层 `<xr-gltf scale position>`。原因：节点变换是 **T·R·S（位移最后加）**，把 `rotation` 和 `position` 放同一个节点时 `position` 不参与旋转 → 中心照样被甩开（2026-10-29 踩了很久）。内层先把包围盒中心挪到 pivot 原点，外层再转 = 真正的绕模型中心。
-  - 相机固定 `position="0 0 11.5"`、`target="model-pivot"`，模型归一化成最长边 8 → **任何模型构图一致**（等价 web 端 `<model-viewer>` 默认行为）。要调大小只动 `TARGET_SIZE` 或相机 z。
+  - 相机固定 `position="0 0 11.5"`、`target="model-pivot"`，模型归一化成最长边 `TARGET_SIZE = 9.4` → **任何模型构图一致**（等价 web 端 `<model-viewer>` 默认行为）。要调大小只动 `TARGET_SIZE` 或相机 z；⚠️ 该距离下可见高度 ≈ `2 × 11.5 × tan22.5° ≈ 9.53`，`TARGET_SIZE` 上限就在 9.5 附近，再大模型上下边会被裁切。（2026-11-19 用户「模型整体变大一些」，由 8 → 9.2 → 9.4。）
   - **抗锯齿**：`xr-camera` 的 `post-process` 填的是**后处理资源的 asset-id**，必须先声明资源：`<xr-asset-post-process asset-id="fxaa" type="fxaa" />`，否则只写 `post-process="fxaa"` 会**静默不生效**（2026-10-29 踩过）。若该基础库没有 `fxaa` 类型，控制台会报未知类型。
   - **清晰度（2026-11-05 修正口径）**：xr-frame 按**组件宿主的 CSS 尺寸**渲染、没有 DPR 设置 → 真机偏糊。做法：**外层 View 按 `stageSize × 2` 显式 px 铺开 + `transform: scale(0.5)` 缩回**，`xr-model-viewer` 的 style 也传**显式 px**（`index.tsx` 的 `SUPERSAMPLE`，真机 2 / 工具 1）。⚠️ **开发者工具不认原生组件的 transform**（会按 2 倍直接铺开、"模型特别大"）→ `platform === 'devtools'` 自动降 1 倍，**清晰度只能真机看**。真机掉帧就把 `SUPERSAMPLE` 降到 1.5。
     - ⚠️ **别再用 `xr-scene` 的 `width`/`height` 提分辨率**：老注释说"被忽略"**已经不成立**，新基础库下它会真的生效 → 画布按物理像素铺开、溢出容器被裁切（2026-11-05 模型压成一条就是这个）。

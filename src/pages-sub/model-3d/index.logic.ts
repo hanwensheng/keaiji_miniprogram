@@ -15,8 +15,16 @@ import { readGlbBounds } from './glb-bounds';
  */
 const MODEL_LINK_INDEX = 1;
 
-/** 归一化后模型最长边的世界尺寸（配合组件里固定的相机距离 11.5，任何模型构图都一致） */
-const TARGET_SIZE = 8;
+/**
+ * 归一化后模型最长边的世界尺寸（配合组件里固定的相机距离 11.5，任何模型构图都一致）
+ *
+ * **模型大小就由这一个数决定**，它最终换算成 `xr-gltf` 的 `scale`（三个数字，越大模型越大）。
+ *
+ * 2026-11-19 用户「模型整体变大一些」：8 → 9.4。
+ * 相机距离 11.5、默认 fov 45° → 可见高度 ≈ 2 × 11.5 × tan22.5° ≈ 9.53，
+ * 所以 `TARGET_SIZE` 到 9.5 就已经顶满上下边，**再大就会被裁切**。
+ */
+const TARGET_SIZE = 9.4;
 
 /**
  * 渲染分辨率的设备像素比上限（用户 2026-10-29："边缘糊糊的马赛克感觉严重"）
@@ -27,9 +35,17 @@ const TARGET_SIZE = 8;
  */
 const RENDER_DPR_LIMIT = 3;
 
-/** 读不到包围盒时的兜底参数（老项目那套，只对某个特定模型凑巧对） */
-const FALLBACK_SCALE = '55 55 55';
-const FALLBACK_POSITION = '0 0 1.68';
+/**
+ * 读不到包围盒时的兜底包围盒：**线上模型实测值**（2026-11-19 用 Range 取 glb 头部 512KB 算出来的）
+ *
+ * ⚠️ 这里以前是写死的 `scale='55 55 55'` / `position='0 0 1.68'`（老项目那台模型凑巧对），
+ * 于是**只要包围盒没读到（真机上 `Taro.request` 可能被域名白名单拦掉），`TARGET_SIZE` 怎么改都没反应**
+ * —— 2026-11-19 用户报"大小没变化"就是这个原因。
+ * 现在兜底也走同一个 `TARGET_SIZE / 最长边`，所以无论读没读到，改 `TARGET_SIZE` 一定生效。
+ * 换模型后如果控制台一直打「兜底」，把下面两个数字更新成新模型的实测值。
+ */
+const FALLBACK_SIZE: [number, number, number] = [0.07495, 0.15113, 0.0141];
+const FALLBACK_CENTER: [number, number, number] = [0, 0.00004, -0.03049];
 
 export interface ModelTransform {
   /** xr-frame 的 `scale` */
@@ -102,21 +118,27 @@ export function useModel3dLogic() {
         return;
       }
 
-      const bounds = await readGlbBounds(src);
+      // 读不到包围盒也**必须**按 TARGET_SIZE 算 scale，否则改大小对这个模型无效
+      const measured = await readGlbBounds(src);
       if (cancelled) return;
+      const bounds = measured ?? { center: FALLBACK_CENTER, size: FALLBACK_SIZE };
 
-      if (bounds) {
-        const maxDim = Math.max(bounds.size[0], bounds.size[1], bounds.size[2]) || 1;
-        const scale = TARGET_SIZE / maxDim;
-        setTransform({
-          scale: `${round(scale)} ${round(scale)} ${round(scale)}`,
-          position: `${round(-bounds.center[0] * scale)} ${round(-bounds.center[1] * scale)} ${round(
-            -bounds.center[2] * scale,
-          )}`,
-        });
-      } else {
-        setTransform({ scale: FALLBACK_SCALE, position: FALLBACK_POSITION });
-      }
+      const maxDim = Math.max(bounds.size[0], bounds.size[1], bounds.size[2]) || 1;
+      const scale = TARGET_SIZE / maxDim;
+      const position = `${round(-bounds.center[0] * scale)} ${round(
+        -bounds.center[1] * scale,
+      )} ${round(-bounds.center[2] * scale)}`;
+      // 换模型 / 调大小时核对用：看这行就知道用的是实测包围盒还是兜底
+      console.log(
+        `[3D] ${measured ? '实测' : '兜底'}包围盒`,
+        bounds.size,
+        '→ scale',
+        scale.toFixed(2),
+        'position',
+        position,
+      );
+
+      setTransform({ scale: `${round(scale)} ${round(scale)} ${round(scale)}`, position });
       setModelSrc(src);
     };
 
