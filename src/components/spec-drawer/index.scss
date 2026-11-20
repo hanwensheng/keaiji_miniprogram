@@ -4,8 +4,12 @@
 
 .spec-drawer {
   height: 714px;
+  /* ⚠️ 高度上限（`max-height`）不在这里：它要按**导航胶囊的实际位置**算，写在 index.tsx 的
+     `DRAWER_STYLE.maxHeight`（= 100vh − 胶囊底部 − 16px 留白），否则矮屏上抽屉会顶到导航栏。
+     压缩出来的部分由型号区块内部滚动吸收（见 `.spec-section-model` 的 flex-shrink）。
+     宽度方向的等比放大已由构建层统一封顶（`config/rpx-cap.ts`）。 */
   padding: 0;
-  /* 内容超出 714 时可滚动 */
+  /* 极端情况（连"胶囊下方"都放不下内容）兜底可滚动 */
   overflow: auto;
   border-radius: 24px 24px 0 0 !important;
 
@@ -66,6 +70,9 @@
   flex-direction: column;
   gap: 16px;
   padding: 0 20px;
+  /* 给绝对定位的底部按钮留位：38（距底）+ 56（按钮高）。不预留的话抽屉被高度上限压矮后，
+     按钮会盖住型号列表最后几行 */
+  padding-bottom: 94px;
 }
 
 /* 区块外壳：灰底 + 圆角，内部白面板 */
@@ -76,10 +83,14 @@
   overflow: hidden;
 }
 
-/* 型号区块：固定 370 高，机型列表超出时内部滚动 */
+/* 型号区块：设计稿 370 高，机型列表超出时内部滚动。
+   ⚠️ `flex: 0 1 auto` + `min-height: 0` 是"抽屉被高度上限（胶囊下方）压矮"时的收缩口：
+   标题行 / 磁吸区块都是 `flex: none`，只有这里能缩（缩下去由内部 ScrollView 消化），
+   否则整块内容会溢出到抽屉外 */
 .spec-section-model {
-  flex: none;
+  flex: 0 1 auto;
   height: 370px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }

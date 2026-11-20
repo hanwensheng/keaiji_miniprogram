@@ -33,6 +33,36 @@ interface SpecDrawerProps {
   onConfirm?: (selection: SpecSelection) => void;
 }
 
+/** 抽屉顶边与导航胶囊之间的留白（px）—— 嫌贴太近/太空就调这一个值 */
+const SHEET_TOP_GAP = 16;
+
+/**
+ * 抽屉的最大高度：`100vh` 减去"胶囊底部 + 留白"
+ *
+ * 为什么不写固定 vh：抽屉设计稿 714 在 375×812 上正好占满到胶囊下方，但矮屏（440×707、iPhone SE）
+ * 上 92vh 已经顶到导航栏、和胶囊几乎贴住（用户 2026-11-19）。这里按**胶囊实际位置**算，
+ * 顶边永远落在胶囊下面 `SHEET_TOP_GAP`，任何机型都不会压到导航。
+ * 压缩出来的部分由型号区块内部滚动吸收（`.spec-section-model` 可 shrink）。
+ */
+function resolveSheetMaxHeight(): string {
+  const { statusBarHeight = 0 } = Taro.getWindowInfo();
+  // 兜底：拿不到胶囊信息时按"状态栏 + 胶囊 32 + 上下间距各 4"估算
+  let capsuleBottom = statusBarHeight + 40;
+  try {
+    const menu = Taro.getMenuButtonBoundingClientRect();
+    if (menu?.height) capsuleBottom = menu.top + menu.height;
+  } catch (e) {
+    // 非小程序环境没有胶囊，用上面的兜底值
+  }
+  return `calc(100vh - ${capsuleBottom + SHEET_TOP_GAP}px)`;
+}
+
+/** 抽屉外壳样式：底色 + 高度上限（模块级算一次，不随渲染变） */
+const DRAWER_STYLE = {
+  backgroundColor: '#F2F2F2',
+  maxHeight: resolveSheetMaxHeight(),
+};
+
 /**
  * 首页规格抽屉：选择磁吸 + 机型
  *
@@ -315,7 +345,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
         overlay={false}
         closeIcon={<Image src={CloseIcon} className='w-[16PX] h-[16PX]' />}
         className={`spec-drawer${visible ? ' spec-drawer-visible' : ''}${magnetEnabled ? '' : ' spec-drawer-no-magnet'}`}
-        style={{ backgroundColor: '#F2F2F2' }}
+        style={DRAWER_STYLE}
         zIndex={1002}
         /* ⚠️ 关掉 NutUI 自带的滑入动画（它在 `-enter-active` 的 keyframes 上，小程序里会先渲染一帧终态
            → 抽屉"闪一下、瞬间收起又展开"）；滑入动画由 .spec-drawer-visible 提供，见 index.scss */
