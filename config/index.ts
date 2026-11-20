@@ -3,6 +3,7 @@ import TsconfigPathsPlugin from 'tsconfig-paths-webpack-plugin';
 import * as path from 'path';
 import devConfig from './dev';
 import prodConfig from './prod';
+import { WeappRpxCapPlugin } from './rpx-cap';
 
 const { UnifiedWebpackPluginV5 } = require('weapp-tailwindcss/webpack');
 
@@ -69,6 +70,9 @@ export default defineConfig<'webpack5'>(async (merge) => {
       webpackChain(chain) {
         chain.resolve.plugin('tsconfig-paths').use(TsconfigPathsPlugin);
         chain.plugin('weapp-tailwindcss').use(UnifiedWebpackPluginV5, [{ rem2rpx: true }]);
+        // 尺寸大屏封顶：产物里每条 rpx 追加一条 `min(Nrpx, N×系数 px)`，宽屏（折叠屏 / 平板）不再无限放大。
+        // ⚠️ 必须晚于 weapp-tailwindcss（见 config/rpx-cap.ts 的注释），别调换顺序
+        chain.plugin('weapp-rpx-cap').use(WeappRpxCapPlugin);
         // 修复 NutUI Swipe 等组件 export var 被 webpack5 usedExports 优化剥离的问题
         chain.optimization.usedExports(false);
         chain.module

@@ -3,6 +3,7 @@ import Taro, { ENV_TYPE } from '@tarojs/taro';
 import { ReactNode, useMemo } from 'react';
 import defaultBackIcon from '@/assets/svgs/icon_back.svg';
 import { goBackOrTab } from '@/utils/navigation';
+import { UI_SCALE } from '@/utils/ui-scale';
 import './index.scss';
 
 /**
@@ -90,6 +91,14 @@ export default function BaseNavBar({
 }: BaseNavBarProps) {
   const windowInfo = Taro.getWindowInfo();
   const statusBarHeight = windowInfo.statusBarHeight || 0;
+
+  /**
+   * 标题字号：`titleSize` 是设计稿 rpx（`/2` = 设计稿 px），再乘设备缩放比换成 CSS px
+   *
+   * 这里原本是全项目唯一一处**写在 JS 里的 rpx**，缩放口径（min(宽/375, 430/375, 屏高/812)）现在
+   * 统一收在 `utils/ui-scale.ts`（与构建层 `config/rpx-cap.ts` 同口径），别再在这里手写一份。
+   */
+  const titleFontSize = (titleSize / 2) * UI_SCALE;
 
   /**
    * 获取胶囊按钮位置信息
@@ -190,7 +199,7 @@ export default function BaseNavBar({
           style={{
             color: textColor,
             fontWeight: titleBold ? 600 : 400,
-            fontSize: `${titleSize}rpx`,
+            fontSize: `${titleFontSize}px`,
           }}
         >
           {titleIcon && <Image className='base-nav-bar__title-icon' src={titleIcon} />}
