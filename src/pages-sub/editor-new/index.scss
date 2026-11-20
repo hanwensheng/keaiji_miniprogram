@@ -15,6 +15,8 @@
 
 .edit-segment {
   display: flex;
+  /* 不参与收缩：空间不够时只压缩下面的 `.edit-stage`（工作区），分段控件保持 36 高 */
+  flex: none;
   align-items: center;
   justify-content: center;
   margin: 6px auto 0;
@@ -70,15 +72,32 @@
 
 /* ---------------- 工作区（图层 + 线稿图 + 选中框） ---------------- */
 
+/* 工作区舞台：盒子高度 = 画布高度（`430 × UI_SCALE`）
+   ⚠️ 画布**跟着整页缩放比一起缩**（`UI_SCALE`，见 `index.logic.ts`），外层布局盒也是缩放后的尺寸，
+   所以这里不需要 flex 收缩、也不需要运行时测量 —— 不再有"量完跳一下"。
+   ⚠️ `margin: auto 0` = 在 `.edit-content`（纵向 flex）里**垂直居中**，剩余空间由上下 auto 均分
+   （用户 2026-11-20：和预览页一致，超长屏上不再"画布贴着分段控件、下面一片空"）。
+   ⚠️ 居中基准天然是**有刻度尺**的高度：`bottomBarHeight` 始终按 161 预留（见 `RULER_BAR_HEIGHT`），
+   所以刻度尺显隐不会让画布位置/大小变化。
+   ⚠️ 别再给上下 `margin` / `padding`：盒子比画布大之后 auto 只均分盒子之外的空白，会变成单边偏移。 */
 .edit-stage {
   position: relative;
   display: flex;
+  flex: none;
+  align-items: flex-start;
   justify-content: center;
-  margin: 24px auto;
+  margin: auto 0;
 }
 
+/* 外层 = 布局盒，尺寸由逻辑按「设计尺寸 × 整页缩放比」内联给出（和视觉一致，不会有溢出） */
 .edit-workspace {
   position: relative;
+}
+
+/* 内层 = 430 的画布坐标系，整块 `transform: scale()` 到布局盒大小 */
+.edit-workspace-inner {
+  position: relative;
+  transform-origin: 0 0;
 }
 
 /* 前景图场景左侧的「背景透明」滑块：贴屏幕左边 20px、垂直居中

@@ -12,11 +12,13 @@ import IconEditX from '@/assets/edit/icon_edit_x.svg';
 import IconEditY from '@/assets/edit/icon_edit_y.svg';
 import ConfirmDialog from '@/components/confirm-dialog';
 import DesignStage, { DesignTextLayer, layerTransform } from '@/components/design-stage';
+import { toDevicePx } from '@/utils/ui-scale';
 import {
   BACKDROP_TRACK_ID,
   EDIT_TOOLS,
   getImageOutlineWidth,
   MARK_COUNT,
+  RULER_BAR_HEIGHT,
   RULER_STRIP_HALF_WIDTH,
   STROKE_DEFAULT_COLOR,
   TEXT_DEFAULT_FONT_SIZE,
@@ -44,6 +46,7 @@ export default function EditorNew() {
   const {
     art,
     layout,
+    stageScale,
     renderLayers,
     handleStylePreview,
     activeLayer,
@@ -163,7 +166,8 @@ export default function EditorNew() {
    *
    * 它拖的是当前工具的数值（缩放 / 旋转角度），文字、描边两个工具没有可调数值 → 隐藏。
    * ⚠️ 底部栏的占位高度也按它算（`bottomBarHeight`）：不跟着缩会把省下的空间留成一条空白。
-   * 画布位置不受影响 —— `.edit-stage` 是顶部锚定的（`margin: 24px auto`），不吃剩余高度。
+   * ⚠️ 它**不再影响画布尺寸/位置**：底栏始终按"有刻度尺"那一档预留（见下面的 `bottomBarHeight`），
+   * 画布按整页缩放比 `UI_SCALE` 恒定尺寸，刻度尺显隐只是底栏内容变高。
    */
   const rulerVisible = focused && (tool === 'zoom' || tool === 'rotate');
 
@@ -288,7 +292,12 @@ export default function EditorNew() {
     <BasePage
       navTitle='设计区'
       paddingBottomSafe={false}
-      bottomBarHeight={rulerVisible ? 161 : 107}
+      /* ⚠️ 底栏高度**始终按"有刻度尺"那一档（161）预留**（用户 2026-11-20）：
+         之前按 107/161 切换，导致一选中图层（刻度尺冒出来）画布就缩一下、取消又放大回来，
+         来回缩放体验很差 → 固定按 161 预留，画布尺寸全程不变（刻度尺收起时底栏上方会多一条
+         空白，用户已确认接受）。
+         ⚠️ 底栏内部尺寸是 scss 设计稿 px（会被整体缩放），这个参数是内联 px → 必须过 `toDevicePx`。 */
+      bottomBarHeight={toDevicePx(RULER_BAR_HEIGHT)}
       bottomBarComponent={bottomBar}
       // 返回拦截：有图层先弹「保存草稿并退出 / 直接退出 / 取消」（见 index.logic 的 handleNavLeftClick）
       onNavLeftClick={handleNavLeftClick}
@@ -322,200 +331,220 @@ export default function EditorNew() {
           </View>
         </View>
 
-        {/* 工作区（点空白失焦：隐藏虚线框、操作图标、壳外半透明部分） */}
+        {/* 工作区（点空白失焦：隐藏虚线框、操作图标、壳外半透明部分）
+            ⚠️ 画布跟着**整页缩放比**（`UI_SCALE`，设备常量）等比缩，和 rpx 尺寸同步，
+            所以不需要任何运行时测量、也不会有"量完跳一下"；内部坐标仍是 430 的设计坐标，
+            手势位移在 logic 里除以同一个系数。
+            外层 `.edit-workspace` 负责**布局盒**（= 缩放后的尺寸），内层 `.edit-workspace-inner`
+            才是 430 的画布坐标 + `transform: scale()`，两者尺寸一致就不会溢出到导航/底栏。 */}
         <View className='edit-stage'>
-          <View className='edit-workspace'>
-            {/* 选中图层超出壳面的部分：不裁剪 + 30% 透明度显示（同裁剪页的 overflow 层）
+          <View
+            className='edit-workspace'
+            style={{
+              width: `${layout.width * stageScale}px`,
+              height: `${layout.height * stageScale}px`,
+            }}
+          >
+            <View
+              className='edit-workspace-inner'
+              style={{
+                width: `${layout.width}px`,
+                height: `${layout.height}px`,
+                transform: `scale(${stageScale})`,
+              }}
+            >
+              {/* 选中图层超出壳面的部分：不裁剪 + 30% 透明度显示（同裁剪页的 overflow 层）
                 形状与壳内那两层完全一致（现在都是直角，唯一区别就是这里的 30% 透明） */}
-            {activeLayer?.type === 'image' && activeLayer.src && activeLayer.base.w > 0 && (
-              <Fragment>
-                {/* 图片文件失效时同样画占位（壳外这层是页面自己写的，不在 `DesignStage` 里，
+              {activeLayer?.type === 'image' && activeLayer.src && activeLayer.base.w > 0 && (
+                <Fragment>
+                  {/* 图片文件失效时同样画占位（壳外这层是页面自己写的，不在 `DesignStage` 里，
                     所以要和画布里的 `.edit-photo--invalid` 各改一份） */}
-                {invalidSrcs.includes(activeLayer.src) ? (
-                  <View
-                    className='edit-photo-overflow edit-photo--invalid'
-                    style={{
-                      width: `${activeLayer.base.w}px`,
-                      height: `${activeLayer.base.h}px`,
-                      transform: layerTransform(activeLayer),
-                    }}
-                    data-role='layer'
-                    data-layer-id={activeLayer.id}
-                    onTouchStart={onTouchStart}
-                    onTouchMove={onTouchMove}
-                    onTouchEnd={onTouchEnd}
-                    onClick={() => handleReplaceImage(activeLayer.id)}
-                  >
-                    {/* 里层文字同样带 data-role：点在文字上时 target 是它，否则会被判成"点空白"而失焦 */}
-                    <Text
-                      className='edit-photo-invalid-text'
+                  {invalidSrcs.includes(activeLayer.src) ? (
+                    <View
+                      className='edit-photo-overflow edit-photo--invalid'
+                      style={{
+                        width: `${activeLayer.base.w}px`,
+                        height: `${activeLayer.base.h}px`,
+                        transform: layerTransform(activeLayer),
+                      }}
                       data-role='layer'
                       data-layer-id={activeLayer.id}
+                      onTouchStart={onTouchStart}
+                      onTouchMove={onTouchMove}
+                      onTouchEnd={onTouchEnd}
+                      onClick={() => handleReplaceImage(activeLayer.id)}
                     >
-                      图片已失效
-                    </Text>
-                  </View>
-                ) : (
-                  <Image
-                    className='edit-photo-overflow'
-                    src={activeLayer.src}
-                    mode='aspectFill'
-                    style={{
-                      width: `${activeLayer.base.w}px`,
-                      height: `${activeLayer.base.h}px`,
-                      transform: layerTransform(activeLayer),
-                    }}
-                    // 壳外那半不在画布容器里 → 收不到画布上的手势，只能自己挂一套（同一批 handler，
-                    // 位移全靠 clientX/Y 增量算，所以和壳内拖动完全等价）。
-                    // 带 data-role / data-layer-id：点它等价于点这个图层，不会被判成「点空白」而失焦
-                    data-role='layer'
-                    data-layer-id={activeLayer.id}
-                    onTouchStart={onTouchStart}
-                    onTouchMove={onTouchMove}
-                    onTouchEnd={onTouchEnd}
-                  />
-                )}
-                {/* 壳外这层**也要显示描边**（用户 2026-09-30 要求：30% 半透明区也要有描边），
+                      {/* 里层文字同样带 data-role：点在文字上时 target 是它，否则会被判成"点空白"而失焦 */}
+                      <Text
+                        className='edit-photo-invalid-text'
+                        data-role='layer'
+                        data-layer-id={activeLayer.id}
+                      >
+                        图片已失效
+                      </Text>
+                    </View>
+                  ) : (
+                    <Image
+                      className='edit-photo-overflow'
+                      src={activeLayer.src}
+                      mode='aspectFill'
+                      style={{
+                        width: `${activeLayer.base.w}px`,
+                        height: `${activeLayer.base.h}px`,
+                        transform: layerTransform(activeLayer),
+                      }}
+                      // 壳外那半不在画布容器里 → 收不到画布上的手势，只能自己挂一套（同一批 handler，
+                      // 位移全靠 clientX/Y 增量算，所以和壳内拖动完全等价）。
+                      // 带 data-role / data-layer-id：点它等价于点这个图层，不会被判成「点空白」而失焦
+                      data-role='layer'
+                      data-layer-id={activeLayer.id}
+                      onTouchStart={onTouchStart}
+                      onTouchMove={onTouchMove}
+                      onTouchEnd={onTouchEnd}
+                    />
+                  )}
+                  {/* 壳外这层**也要显示描边**（用户 2026-09-30 要求：30% 半透明区也要有描边），
                     宽度与壳内那条同一个口径（`activeImageOutline`），同样直角。
                     变换用 `layerTransform`（和壳内那层同一个函数）—— 两层必须逐字一致才会重合。 */}
-                {activeImageOutline > 0 && (
-                  <View
-                    className='edit-photo-overflow-outline'
-                    style={{
-                      width: `${activeLayer.base.w}px`,
-                      height: `${activeLayer.base.h}px`,
-                      transform: layerTransform(activeLayer),
-                      border: `${activeImageOutline}px solid ${
-                        activeLayer.outlineColor ?? STROKE_DEFAULT_COLOR
-                      }`,
-                    }}
-                  />
-                )}
-              </Fragment>
-            )}
+                  {activeImageOutline > 0 && (
+                    <View
+                      className='edit-photo-overflow-outline'
+                      style={{
+                        width: `${activeLayer.base.w}px`,
+                        height: `${activeLayer.base.h}px`,
+                        transform: layerTransform(activeLayer),
+                        border: `${activeImageOutline}px solid ${
+                          activeLayer.outlineColor ?? STROKE_DEFAULT_COLOR
+                        }`,
+                      }}
+                    />
+                  )}
+                </Fragment>
+              )}
 
-            {/* 文字图层同理：选中时壳外那部分也是**不裁剪 + 30% 透明**（用户 2026-11-10：文字和图片
+              {/* 文字图层同理：选中时壳外那部分也是**不裁剪 + 30% 透明**（用户 2026-11-10：文字和图片
                 要一致，不能超出壳面就直接看不见）。直接复用画布里那套渲染（`DesignTextLayer`），
                 只多挂一个 `edit-text-overflow` → 位置/字号/描边/折行天然与壳内那层完全重合。
                 ⚠️ `layout.width > 0` 的护栏：宽高没量到前外壳宽度是 0，文字会按 0 宽逐字折行 */}
-            {activeTextLayer && layout.width > 0 && (
-              <DesignTextLayer
-                layer={activeTextLayer}
-                wrapWidth={layout.width}
-                ghost
-                onTouchStart={onTouchStart}
-                onTouchMove={onTouchMove}
-                onTouchEnd={onTouchEnd}
-              />
-            )}
+              {activeTextLayer && layout.width > 0 && (
+                <DesignTextLayer
+                  layer={activeTextLayer}
+                  wrapWidth={layout.width}
+                  ghost
+                  onTouchStart={onTouchStart}
+                  onTouchMove={onTouchMove}
+                  onTouchEnd={onTouchEnd}
+                />
+              )}
 
-            {/* 壳面 + 图层 + 磁环 + 线稿图：**共用组件**（预览页也渲染它，口径只留一份）。
+              {/* 壳面 + 图层 + 磁环 + 线稿图：**共用组件**（预览页也渲染它，口径只留一份）。
                 分组从下到上：
                   ① 背景参照层（只有前景图场景有）—— 淡化到 `backdropOpacity`（左侧滑块可调）、只读
                   ② 当前场景图层 —— 可点选（带 data-role / data-layer-id）
                 有磁吸时磁环夹在两组之间（组件内部按"第 1、2 组之间"处理）；线稿图组件也一起画。 */}
-            {art.w > 0 ? (
-              <DesignStage
-                artSrc={art.src}
-                layout={layout}
-                groups={[
-                  { layers: backdropLayers, opacity: backdropOpacity, readonly: true },
-                  // ⚠️ 用 `renderLayers`（当前选中图层套了弹层实时预览），不是原始 `layers`
-                  { layers: renderLayers, interactive: true },
-                ]}
-                // 图片失效（2026-11-17）：预检结果 + `onError` 补充 → 画占位；点占位重新选图
-                invalidSrcs={invalidSrcs}
-                onImageError={markImageInvalid}
-                onInvalidImageClick={handleReplaceImage}
-                ringSrc={ringSrc}
-                empty={!hasCanvasContent}
-                onTouchStart={onTouchStart}
-                onTouchMove={onTouchMove}
-                onTouchEnd={onTouchEnd}
-              >
-                {/* 空态（当前场景没图层、也没有背景参照层）：显示该机型的手机壳底图
+              {art.w > 0 ? (
+                <DesignStage
+                  artSrc={art.src}
+                  layout={layout}
+                  groups={[
+                    { layers: backdropLayers, opacity: backdropOpacity, readonly: true },
+                    // ⚠️ 用 `renderLayers`（当前选中图层套了弹层实时预览），不是原始 `layers`
+                    { layers: renderLayers, interactive: true },
+                  ]}
+                  // 图片失效（2026-11-17）：预检结果 + `onError` 补充 → 画占位；点占位重新选图
+                  invalidSrcs={invalidSrcs}
+                  onImageError={markImageInvalid}
+                  onInvalidImageClick={handleReplaceImage}
+                  ringSrc={ringSrc}
+                  empty={!hasCanvasContent}
+                  onTouchStart={onTouchStart}
+                  onTouchMove={onTouchMove}
+                  onTouchEnd={onTouchEnd}
+                >
+                  {/* 空态（当前场景没图层、也没有背景参照层）：显示该机型的手机壳底图
                     （`modelImgList[0].modelImg`，用户 2026-10-30），不显示线稿图 */}
-                {!hasCanvasContent && (
-                  <Image
-                    className='edit-preview-img'
-                    src={art.previewSrc}
-                    mode='aspectFit'
-                    style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
-                  />
-                )}
-              </DesignStage>
-            ) : null}
+                  {!hasCanvasContent && (
+                    <Image
+                      className='edit-preview-img'
+                      src={art.previewSrc}
+                      mode='aspectFit'
+                      style={{ width: `${layout.width}px`, height: `${layout.height}px` }}
+                    />
+                  )}
+                </DesignStage>
+              ) : null}
 
-            {/* 文字量尺：与画布上的文字**同样的宽度约束 + 同样的折行规则**，但不带任何变换，
+              {/* 文字量尺：与画布上的文字**同样的宽度约束 + 同样的折行规则**，但不带任何变换，
                 用来量真实宽高（直接量画布里那个会被缩放/旋转污染，量出来是斜框；
                 放 canvas 外也不受壳型裁剪影响） */}
-            {activeTextLayer && (
-              <View className='edit-text-measure-wrap' style={{ width: `${layout.width}px` }}>
-                <Text
-                  className='edit-text-measure'
-                  id={TEXT_MEASURE_ID}
+              {activeTextLayer && (
+                <View className='edit-text-measure-wrap' style={{ width: `${layout.width}px` }}>
+                  <Text
+                    className='edit-text-measure'
+                    id={TEXT_MEASURE_ID}
+                    style={{
+                      fontSize: `${activeTextLayer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`,
+                      // ⚠️ 量尺节点必须和画布上的文字**同一字体 / 同一字重**，否则量出来的宽高不对、
+                      // 虚线框和手柄会偏（字体接口接上后才有的坑）
+                      fontFamily: activeTextLayer.fontFamily || undefined,
+                      fontWeight: activeTextLayer.fontWeight ?? 400,
+                    }}
+                  >
+                    {activeTextLayer.text || TEXT_PLACEHOLDER}
+                  </Text>
+                </View>
+              )}
+
+              {/* 虚线框 + 手柄：**跟随当前选中的那个图层**（放 canvas 外，才不会被壳型裁掉）；
+                没选中就整体隐藏；尺寸还没量出来时也先不画（否则 0×0 的框会让手柄挤成一团再撑开） */}
+              {focused && frameReady && (
+                <View
+                  className='edit-frame-group'
                   style={{
-                    fontSize: `${activeTextLayer.fontSize ?? TEXT_DEFAULT_FONT_SIZE}px`,
-                    // ⚠️ 量尺节点必须和画布上的文字**同一字体 / 同一字重**，否则量出来的宽高不对、
-                    // 虚线框和手柄会偏（字体接口接上后才有的坑）
-                    fontFamily: activeTextLayer.fontFamily || undefined,
-                    fontWeight: activeTextLayer.fontWeight ?? 400,
+                    width: `${frameSize.w}px`,
+                    height: `${frameSize.h}px`,
+                    transform: `translate(calc(-50% + ${transform.x}px), calc(-50% + ${transform.y}px)) rotate(${transform.rotate}deg)`,
                   }}
                 >
-                  {activeTextLayer.text || TEXT_PLACEHOLDER}
-                </Text>
-              </View>
-            )}
+                  <View className='edit-frame' />
 
-            {/* 虚线框 + 手柄：**跟随当前选中的那个图层**（放 canvas 外，才不会被壳型裁掉）；
-                没选中就整体隐藏；尺寸还没量出来时也先不画（否则 0×0 的框会让手柄挤成一团再撑开） */}
-            {focused && frameReady && (
-              <View
-                className='edit-frame-group'
-                style={{
-                  width: `${frameSize.w}px`,
-                  height: `${frameSize.h}px`,
-                  transform: `translate(calc(-50% + ${transform.x}px), calc(-50% + ${transform.y}px)) rotate(${transform.rotate}deg)`,
-                }}
-              >
-                <View className='edit-frame' />
+                  {/* 左上：删除 */}
+                  <View
+                    className='edit-handle edit-handle--tl'
+                    catchMove
+                    data-role='handle'
+                    onClick={() => handleDeleteLayer()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                  >
+                    <Image className='edit-handle-icon' src={IconOperateX} />
+                  </View>
 
-                {/* 左上：删除 */}
-                <View
-                  className='edit-handle edit-handle--tl'
-                  catchMove
-                  data-role='handle'
-                  onClick={() => handleDeleteLayer()}
-                  onTouchStart={(e) => e.stopPropagation()}
-                >
-                  <Image className='edit-handle-icon' src={IconOperateX} />
+                  {/* 右上：放大 / 缩小 */}
+                  <View
+                    className='edit-handle edit-handle--tr'
+                    catchMove
+                    data-role='handle'
+                    onClick={(e) => e.stopPropagation()}
+                    onTouchStart={onScaleHandleStart}
+                    onTouchMove={onScaleHandleMove}
+                  >
+                    <Image className='edit-handle-icon' src={IconOperateZoom} />
+                  </View>
+
+                  {/* 右下：旋转 */}
+                  <View
+                    className='edit-handle edit-handle--br'
+                    catchMove
+                    data-role='handle'
+                    onClick={(e) => e.stopPropagation()}
+                    onTouchStart={onRotateHandleStart}
+                    onTouchMove={onRotateHandleMove}
+                  >
+                    <Image className='edit-handle-icon' src={IconOperateSpin} />
+                  </View>
                 </View>
-
-                {/* 右上：放大 / 缩小 */}
-                <View
-                  className='edit-handle edit-handle--tr'
-                  catchMove
-                  data-role='handle'
-                  onClick={(e) => e.stopPropagation()}
-                  onTouchStart={onScaleHandleStart}
-                  onTouchMove={onScaleHandleMove}
-                >
-                  <Image className='edit-handle-icon' src={IconOperateZoom} />
-                </View>
-
-                {/* 右下：旋转 */}
-                <View
-                  className='edit-handle edit-handle--br'
-                  catchMove
-                  data-role='handle'
-                  onClick={(e) => e.stopPropagation()}
-                  onTouchStart={onRotateHandleStart}
-                  onTouchMove={onRotateHandleMove}
-                >
-                  <Image className='edit-handle-icon' src={IconOperateSpin} />
-                </View>
-              </View>
-            )}
+              )}
+            </View>
           </View>
         </View>
 

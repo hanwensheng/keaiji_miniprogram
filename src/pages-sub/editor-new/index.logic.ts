@@ -43,6 +43,7 @@ import { persistImage, validateDesignImages } from '@/utils/local-image';
 import { PREVIEW_PAGE_URL, saveDesignPreview } from '@/utils/design-preview';
 import type { DesignPreviewData } from '@/utils/design-preview';
 import { confirmSpecOnShelf } from '@/utils/spec-effect';
+import { UI_SCALE } from '@/utils/ui-scale';
 
 // 图层模型（`EditorLayer` / `Transform`）与渲染口径（描边/文字的常量 + `getImageOutlineWidth`）
 // 2026-10-09 搬到共享组件 `components/design-stage/layer.ts` —— 预览页也要渲染同一套图层，
@@ -162,6 +163,14 @@ const SNAP = 6;
  * 又永远留一条能被点到的边。
  */
 const MIN_VISIBLE_EDGE = 24;
+
+/**
+ * 底栏高度（设计稿 px，**带刻度尺**那一档）
+ *
+ * 用户 2026-11-20：画布尺寸不能随刻度尺显隐来回跳（选中图层 → 刻度尺出现 → 底栏 107→161）
+ * → 页面**始终按 161 预留**，画布缩放全程不变。刻度尺收起时底栏上方会多一条空白，用户已确认接受。
+ */
+export const RULER_BAR_HEIGHT = 161;
 
 /**
  * 夹住位移：保证图层**至少还有 `MIN_VISIBLE_EDGE` 留在壳面内**
@@ -1281,6 +1290,8 @@ export function useEditorNewLogic() {
     startAngle: 0,
     center: null as { x: number; y: number } | null,
     pinching: false,
+    /** 画布的显示缩放（见 `stageScale`）：手指位移要除以它才能换算成画布坐标 */
+    stageScale: UI_SCALE,
   });
 
   /** 工作区在屏幕上的位置（旋转轴心用），进页面量一次 */
@@ -1293,6 +1304,22 @@ export function useEditorNewLogic() {
       })
       .exec();
   }, []);
+
+  /**
+   * 画布显示缩放 = **整页缩放比**（`UI_SCALE`，设备常量）
+   *
+   * 第一性原理：画布的内部坐标是固定的 430 设计 px，而页面其它元素（导航、底栏、间距）都按 rpx 缩放
+   * = `UI_SCALE`。以前画布不跟着缩，就只能靠**运行时测量**去凑剩余空间 → 必然"先按设计尺寸渲染、
+   * 量完再跳一下"（用户 2026-11-20 连报多次）。让画布用同一个系数后：
+   * - 首帧就是最终尺寸，**零测量、零跳变**；
+   * - 画布与页面严格同比例，整页布局 = `(430 + 其它设计 px) × UI_SCALE`，而 `UI_SCALE` 已经含
+   *   `屏高/812` 的封顶 → **任何机型都装得下**，不需要再算可用高度；
+   * - 刻度尺显隐只是底栏变高（预留固定按 161，见 `RULER_BAR_HEIGHT`），画布纹丝不动。
+   *
+   * 画布本身仍按 430 的设计坐标排版（图层变换 / 字号 / 描边），只 `transform: scale()` 缩视觉，
+   * 所以**手势位移要除以它**（见 `onTouchMove` / `onScaleHandleMove`）。
+   */
+  const stageScale = UI_SCALE;
 
   useReady(() => {
     measureWorkspace();
@@ -1328,8 +1355,10 @@ export function useEditorNewLogic() {
       gestureEndAtRef.current = Date.now();
       const touches = e.touches;
       if (touches.length === 1 && !g.current.pinching) {
-        let nx = g.current.baseX + ((touches[0].clientX || touches[0].x) - g.current.startX);
-        let ny = g.current.baseY + ((touches[0].clientY || touches[0].y) - g.current.startY);
+        // ⚠️ 手指位移是**屏幕 px**，画布可能被整体缩小显示（`stageScale`）→ 除以它才是画布坐标
+        const k = g.current.stageScale || 1;
+        let nx = g.current.baseX + ((touches[0].clientX || touches[0].x) - g.current.startX) / k;
+        let ny = g.current.baseY + ((touches[0].clientY || touches[0].y) - g.current.startY) / k;
         // 吸附回中（图层居中）
         if (Math.abs(nx) < SNAP) nx = 0;
         if (Math.abs(ny) < SNAP) ny = 0;
@@ -1474,7 +1503,8 @@ export function useEditorNewLogic() {
       const sin = Math.sin(rad);
       const localDx = dx * cos + dy * sin;
       const localDy = -dx * sin + dy * cos;
-      const delta = localDx - localDy;
+      // ⚠️ 同样是屏幕 px → 画布坐标：除以画布显示缩放（见 `stageScale`）
+      const delta = (localDx - localDy) / (g.current.stageScale || 1);
       const scale = clamp(g.current.baseScale * (1 + delta * 0.005), MIN_SCALE, MAX_SCALE);
       setTransform((prev) => ({ ...prev, scale }));
     },
@@ -1968,6 +1998,8 @@ export function useEditorNewLogic() {
     selection,
     art,
     layout,
+    /** 画布显示缩放（= 整页缩放比 `UI_SCALE`；见上面那段说明） */
+    stageScale,
     /** 原始图层（禁用态 / 图层面板等用） */
     layers,
     /** 画布渲染用（当前选中图层套了弹层预览值） */

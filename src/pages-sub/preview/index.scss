@@ -1,21 +1,23 @@
 /* 预览页（2026-10-09，2026-10-30 画布高改成 520）：把编辑区的画布（高 430）整体等比放大到 520 显示
    + 底部固定「提交订单」 */
 
-/* 展示区：显示高 520、上边距 24（都按用户给的规格，内联样式给具体数值，这里只管排布）
-   ⚠️ 里面那层是「编辑区原尺寸（430）」再 `transform: scale(520/430)`：缩放只改**视觉**尺寸，
-   布局盒仍是 430 高，所以这里用 flex 把布局盒居中 —— 缩放绕自身中心，视觉上正好填满 520 高。
-   ⚠️ `flex: none`：内容区是纵向 flex，小屏放不下时默认会被 shrink 压扁 ——
-   内层缩放比是写死的，压扁就会把画布裁掉，所以这一块不参与收缩（宁可溢出）。 */
+/* 展示区：**盒子高度就等于画布高度**（`520 × UI_SCALE`，内联给），再靠 `margin: auto 0`
+   在 `.base-page-content`（纵向 flex）里垂直居中 → 上下的剩余空间由 auto margin **均分**，
+   所以画布上下留白永远相等（用户 2026-11-20 定）。
+   ⚠️ 别在这里再加 `padding-top` / 让内联高度带上额外间距：盒子比画布大之后，auto 只均分
+   "盒子之外"的空白，多出来的那部分就变成单边偏移，上下看着就不对称了。
+   ⚠️ 也不再用 `flex: 1` + 运行时测量可用高度（那样必有"量完跳一下"，用户连报多次）：
+   画布和页面同比例缩放，高度按设计稿给就够，任何机型都装得下（剩下的就是中缝留白）。 */
 .preview-stage {
   display: flex;
-  flex: none;
-  align-items: center;
+  margin: auto 0;
+  align-items: flex-start;
   justify-content: center;
 }
 
-/* 等比缩放层：缩放比由内联样式给（`PREVIEW_HEIGHT / layout.height`） */
+/* 等比缩放层：尺寸与缩放比由内联样式给（430 的画布坐标系 → 缩放后的布局盒） */
 .preview-stage-scale {
-  transform-origin: center center;
+  transform-origin: 0 0;
 }
 
 /* 底部固定区的容器（`BasePage` 的 bottomBarComponent）：版权提示 + 24px + 提交按钮，整体纵向居中
