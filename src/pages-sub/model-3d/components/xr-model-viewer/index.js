@@ -75,16 +75,6 @@ Component({
       type: String,
       value: '0 0 0',
     },
-    /** 物理渲染宽度（CSS px × 设备像素比）—— 给 `xr-scene` 的 width，决定实际像素量 */
-    renderWidth: {
-      type: Number,
-      value: 0,
-    },
-    /** 物理渲染高度 */
-    renderHeight: {
-      type: Number,
-      value: 0,
-    },
   },
 
   data: {
@@ -129,6 +119,7 @@ Component({
       const scene = e.detail && e.detail.value;
       if (!scene) return;
       this.scene = scene;
+      console.log('[3D] scene ready:', scene.width, 'x', scene.height);
       // 手势走 xr-frame 自己的事件系统（wxml 上的 bindtouch* 在 xr-scene 上收不到）
       this.bindSceneEvents(true);
       if (this.data.modelSrc) {

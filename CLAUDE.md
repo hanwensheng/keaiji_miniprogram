@@ -1258,10 +1258,13 @@ box-shadow:
 
 - **入口**：首页「效果预览图 · 双层精透」那行右侧的 360 图标 → `Taro.navigateTo('/pages-sub/model-3d/index')`（原来是 Toast 占位）。
 - **渲染 = 小程序原生 `xr-frame`**（微信没有别的 3D 方案）：页面 json 用 `usingComponents` 注册 `./components/xr-model-viewer/index`，组件 json 声明 `{"component": true, "renderer": "xr-frame"}`；组件内是 `<xr-scene>` + `xr-env` + 两盏 `xr-light` + `xr-gltf` + `xr-camera`。**这套是从老项目 `product-details/components/xr-model-viewer` 搬来的**（老页已于 2026-11-05 连同 `getGoodsShow` 一起删除，它那份结构是**已知正确的参照**）。
-  - ⚠️ **`xr-scene` 的三条硬规矩（2026-11-05 真机踩到「模型又窄又糊」，就是这三条一起犯的）**：
-    1. **必须直接作为组件根节点**，不要再包一层 `view` —— 根节点会被微信撑满组件宿主，宽高比与宿主一致；包一层再靠 `class` 的 `100%` 继承高度时，xr-frame 的渲染宽高比会和宿主对不上 → **模型被横向压扁**（截图宽高比 0.08，正常 0.5）。
-    2. **不要传 `width` / `height` 属性**（那是渲染分辨率）：传 `CSS尺寸 × dpr`（如 1206×2622）到 402×874 的容器里会**溢出裁切**，只看到中间一条。**注意：老注释写的"`xr-scene` 的 width/height 被忽略"已经不成立**，新基础库下它会真的生效。
-    3. **不要给它写 `width/height:100%` 的 CSS**（老组件那份一个样式都没有，所以它一直正常）。
+  - ⚠️ **`xr-frame` 尺寸与结构的硬规矩（2026-11-23 终版定案，修完 11-05 遗留隐患）**：
+    1. **组件内部 `<xr-scene>` 必须直接作为组件根节点**，不包 `view`、不给 `<xr-scene>` 传 `width`/`height` 属性、也不给 `<xr-scene>` 写 CSS 尺寸。
+    2. **调用层宿主标签 `<xr-model-viewer>` 必须同时传 `width`/`height` 属性 + `style` 显式 px**（微信 `xr-frame` 官方双通道规范）：
+       - `width={renderSize.width}` / `height={renderSize.height}`（物理像素 = `stageSize × dpr`，`RENDER_DPR_LIMIT = 3` 且单边上限 `MAX_RENDER_EDGE = 4096`）→ 决定底层 WebGL 画布分辨率；
+       - `style="width:${stageSize.width}px;height:${stageSize.height}px;display:block;"` → 决定页面 CSS 显示大小，与 `width/height` 严格同比例；
+       - **历史教训**：11-05 那版只传了自定义属性 `renderWidth`/`renderHeight`（组件内未用）而漏传宿主 `width`/`height`，并用外层 `SUPERSAMPLE=2 + transform: scale(0.5)` 凑清晰度；新基础库（如 3.17.6）不再隐式用宿主 CSS 撑满未指定宽高的 canvas，直接退化回默认 `300×150`（2:1），硬拉进竖屏容器表现为「又窄又糊」。且 `width`/`height` **不能**加到组件内部的 `<xr-scene>` 上，必须加在页面层的 `<xr-model-viewer>` 宿主标签上（并确保 `dist/weapp/base.wxml` 的 `tmpl_*_xr-model-viewer` 包含 `width="{{i.width}}" height="{{i.height}}"`）。
+    3. **不再使用外层 `SUPERSAMPLE` + `transform: scale(0.5)`**：改用官方 `width/height` 物理分辨率后，模拟器与真机均直接按 DPR 清晰渲染且不变形。
   - ⚠️ **组件里不要放非 `xr-` 前缀的元素**（`view` 做 loading / 报错层会触发 `[xr-frame] Only support element with prefix 'xr-'` 警告）。loading 圈和错误文案一律放**页面层**（`pages/model-3d/index.tsx` 已有）。
   - `xr-scene` 的相机 `clear-color` 是 **`0 0 0 1`**（黑底，用户要求全屏黑背景），相机**固定**在 `0 0 10`。
   - ⚠️ **不要用 `camera-orbit-control`**（2026-10-29 用户反馈"旋转不是基于中心点、转过来被拉近特别大"）：它绕的是**场景原点**，而模型视觉中心相对原点偏了 ≈1.68（glb 根节点 translation −0.0305 × `MODEL_SCALE` 55），相机绕一圈距离 8.3~11.7 变化 → 转到近侧就顶满屏。现在改成**转台**：手势直接改 pivot 节点的 `rotation`（欧拉角、度），相机距离恒定。**旋转限位**（用户 2026-10-29）：左右 `YAW_LIMIT = 90°`（只能从正面转到侧面，看不到背面）、上下 `TILT_LIMIT = 45°`，拖到边界就不动，惯性撞限位会把该轴速度清零。模型的位移沿 Z、正落在 Y 轴上，所以水平旋转不会甩动。⚠️ **手势只能走 xr-frame 自己的事件系统**：`scene.event.add('touchstart' | 'touchmove' | 'touchend' | 'touchcancel', fn)`（`handleSceneReady` 里注册、`detached` 里 `remove`），事件对象取 `e.touches[0].pageX/pageY`。**wxml 上的 `bindtouch*` 无论绑在外层 `view` 还是 `xr-scene` 上，一律收不到**（2026-10-29 连试两次都拖不动；`xr-scene` 是原生画布）。进场还有 2s 的左右轻摆（`startAutoSwing`，衰减 sin、最大 20°，用户一碰就停）。要缩放就改 `xr-gltf` 的 `scale`，别再退回 orbit control。
@@ -1283,8 +1286,7 @@ box-shadow:
   - **必须是两层节点**：`<xr-node id="model-pivot" rotation="{{rotation}}">` 包里层 `<xr-gltf scale position>`。原因：节点变换是 **T·R·S（位移最后加）**，把 `rotation` 和 `position` 放同一个节点时 `position` 不参与旋转 → 中心照样被甩开（2026-10-29 踩了很久）。内层先把包围盒中心挪到 pivot 原点，外层再转 = 真正的绕模型中心。
   - 相机固定 `position="0 0 11.5"`、`target="model-pivot"`，模型归一化成最长边 `TARGET_SIZE = 9.4` → **任何模型构图一致**（等价 web 端 `<model-viewer>` 默认行为）。要调大小只动 `TARGET_SIZE` 或相机 z；⚠️ 该距离下可见高度 ≈ `2 × 11.5 × tan22.5° ≈ 9.53`，`TARGET_SIZE` 上限就在 9.5 附近，再大模型上下边会被裁切。（2026-11-19 用户「模型整体变大一些」，由 8 → 9.2 → 9.4。）
   - **抗锯齿**：`xr-camera` 的 `post-process` 填的是**后处理资源的 asset-id**，必须先声明资源：`<xr-asset-post-process asset-id="fxaa" type="fxaa" />`，否则只写 `post-process="fxaa"` 会**静默不生效**（2026-10-29 踩过）。若该基础库没有 `fxaa` 类型，控制台会报未知类型。
-  - **清晰度（2026-11-05 修正口径）**：xr-frame 按**组件宿主的 CSS 尺寸**渲染、没有 DPR 设置 → 真机偏糊。做法：**外层 View 按 `stageSize × 2` 显式 px 铺开 + `transform: scale(0.5)` 缩回**，`xr-model-viewer` 的 style 也传**显式 px**（`index.tsx` 的 `SUPERSAMPLE`，真机 2 / 工具 1）。⚠️ **开发者工具不认原生组件的 transform**（会按 2 倍直接铺开、"模型特别大"）→ `platform === 'devtools'` 自动降 1 倍，**清晰度只能真机看**。真机掉帧就把 `SUPERSAMPLE` 降到 1.5。
-    - ⚠️ **别再用 `xr-scene` 的 `width`/`height` 提分辨率**：老注释说"被忽略"**已经不成立**，新基础库下它会真的生效 → 画布按物理像素铺开、溢出容器被裁切（2026-11-05 模型压成一条就是这个）。
+  - **清晰度（2026-11-23 终版）**：走微信 `xr-frame` 官方方案——`<xr-model-viewer>` 宿主标签直接传 `width={renderSize.width}` / `height={renderSize.height}`（物理像素 = `stageSize × dpr`，`RENDER_DPR_LIMIT = 3` 且单边上限 `4096`）+ `style` 传逻辑 `stageSize` 显式 px，去掉原先的 `SUPERSAMPLE=2 + transform: scale(0.5)` 外壳。真机与开发者工具均按 DPR 清晰渲染且比例一致。
   - **Android 端 FXAA 是否生效由 xr-frame / GPU 决定，小程序侧没有可控接口**；已核实模型贴图够清（1036×2192、4096×4096）。再提升只能走内容侧或产品上接受（以 Web/App 为准）。
   - **画质/灯光**：⚠️ 两条都试过并被否，别再走：①「`xr-scene` 布局 200% + `scale(0.5)` 做超采样」**无效**（渲染分辨率不跟元素 CSS 尺寸走）；②「三点布光」**太亮，把材质纹理冲掉了**（用户 2026-10-29）→ 灯光保持最小一套：**环境光 `2` + 一盏方向光 `40 70 0` / `1.2`**（2026-10-29 从 3/2 调暗，用户两次反馈偏亮），别再往上加灯（xr-frame 的光是叠加的，很容易过曝），要调只改这两个 `intensity`。⚠️ xr-frame **不认 glTF 的 `KHR_materials_clearcoat / transmission / specular`**（该模型三个都有）→ 通透感比 web 弱，这是框架上限，前端补不了。
 - ⚠️ **模型文件必须没有 `normalized` accessor**：xr-frame 的 glTF 解析器不支持，会整份解析失败（控制台 `Normalized accessors are not supported`，页面纯黑）。2026-10-28 踩到：`modelLinks[1]` 那个 glb 的**顶点色 `COLOR_0`/`COLOR_1` 是 normalized 整数**（50 个）→ 让美术/后端重新导出（Blender 导出时**不导顶点色**），或 `npx @gltf-transform/cli@4 dequantize 原.glb 新.glb` 转成 float。**前端不要试图运行时修补**。

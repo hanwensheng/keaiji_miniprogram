@@ -15,13 +15,6 @@
   background-color: #000000;
 }
 
-/* 超采样外壳：自己按 2 倍尺寸铺开，再被内联 transform 缩回 1 倍，等于给 3D 场景更高的渲染分辨率 */
-.model-3d-supersample {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-
 /* 加载中：屏幕中央一个小白圈（模型就绪前的空档） */
 .model-3d-loading {
   position: absolute;

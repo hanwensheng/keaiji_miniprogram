@@ -35,6 +35,9 @@ const TARGET_SIZE = 9.4;
  */
 const RENDER_DPR_LIMIT = 3;
 
+/** WebGL 单边渲染缓冲区上限，避免极高分屏 / 平板超限导致画布异常 */
+const MAX_RENDER_EDGE = 4096;
+
 /**
  * 读不到包围盒时的兜底包围盒：**线上模型实测值**（2026-11-19 用 Range 取 glb 头部 512KB 算出来的）
  *
@@ -90,8 +93,15 @@ export function useModel3dLogic() {
         } catch {
           rawDpr = RENDER_DPR_LIMIT;
         }
-        const dpr = Math.min(rawDpr, RENDER_DPR_LIMIT);
-        setRenderSize({ width: Math.round(width * dpr), height: Math.round(height * dpr) });
+        const baseDpr = Math.min(rawDpr, RENDER_DPR_LIMIT);
+        const maxEdge = Math.max(width, height);
+        const dpr = maxEdge * baseDpr > MAX_RENDER_EDGE ? MAX_RENDER_EDGE / maxEdge : baseDpr;
+        const renderWidth = Math.round(width * dpr);
+        const renderHeight = Math.round(height * dpr);
+        console.log(
+          `[3D] 尺寸 stage=${width}x${height} dpr=${dpr.toFixed(2)} render=${renderWidth}x${renderHeight}`,
+        );
+        setRenderSize({ width: renderWidth, height: renderHeight });
       })
       .exec();
   });
