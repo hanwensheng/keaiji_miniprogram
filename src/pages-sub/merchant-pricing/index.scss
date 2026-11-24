@@ -1,0 +1,234 @@
+/* 定价管理静态页（Figma node 8132:27654，设计稿基准 375px） */
+
+.mp-page {
+  box-sizing: border-box;
+  padding: 18px 20px 24px;
+}
+
+/* ===== 顶部提示条 ===== */
+
+.mp-tip {
+  box-sizing: border-box;
+  display: flex;
+  padding: 10px 16px;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 12px;
+  background: #fdf6e3;
+  /* prettier-ignore */
+  border: 1PX solid rgba(254, 201, 25, 0.3);
+}
+
+.mp-tip-icon {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: none;
+}
+
+.mp-tip-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 21px;
+  color: rgba(0, 0, 0, 0.52);
+}
+
+/* ===== 商品定价卡片 ===== */
+
+.mp-card {
+  box-sizing: border-box;
+  margin-top: 16px;
+  padding: 10px 10px 16px;
+  border-radius: 16px;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid rgba(228, 228, 231, 0.99);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.mp-card-top {
+  display: flex;
+  gap: 10px;
+}
+
+.mp-thumb {
+  box-sizing: border-box;
+  display: flex;
+  width: 128px;
+  height: 128px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fafafa;
+  /* prettier-ignore */
+  border: 1PX solid #f4f4f5;
+}
+
+.mp-thumb-img {
+  width: 55px;
+  height: 108px;
+}
+
+.mp-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding-top: 10px;
+  flex-direction: column;
+}
+
+.mp-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #000;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-spec {
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #000;
+}
+
+.mp-costs {
+  display: flex;
+  margin-top: 20px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-cost-row {
+  display: flex;
+  align-items: baseline;
+}
+
+.mp-cost-label {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.mp-cost-value {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #18181b;
+}
+
+/* ===== 售价输入区 ===== */
+
+.mp-price-label {
+  display: block;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #71717a;
+}
+
+.mp-price-input-box {
+  box-sizing: border-box;
+  display: flex;
+  height: 56px;
+  margin-top: 10px;
+  padding: 0 16px;
+  align-items: center;
+  border-radius: 12px;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid #e4e4e7;
+}
+
+.mp-price-symbol {
+  margin-right: 6px;
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #09090b;
+}
+
+.mp-price-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 24px;
+  font-weight: 700;
+  color: #09090b;
+}
+
+.mp-price-placeholder {
+  font-size: 16px;
+  font-weight: 400;
+  color: #a1a1aa;
+}
+
+.mp-price-edit-icon {
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  flex: none;
+}
+
+.mp-suggest-row {
+  display: flex;
+  margin-top: 11px;
+  align-items: center;
+  gap: 4px;
+}
+
+.mp-suggest-label {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #71717a;
+}
+
+.mp-suggest-value {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #18181b;
+}
+
+.mp-suggest-sep {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  color: #d4d4d8;
+}
+
+/* ===== 底部悬浮保存按钮 ===== */
+
+.mp-bottom-bar {
+  padding: 8px 20px 10px;
+}
+
+.mp-save-btn {
+  display: flex;
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 100px;
+  background: #262629;
+  box-shadow:
+    0 8px 10px -6px rgba(0, 0, 0, 0.1),
+    0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+.mp-save-btn-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #fff;
+}
