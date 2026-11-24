@@ -4,6 +4,7 @@ import SpecDrawer from '@/components/spec-drawer';
 import { useTabBar } from '@/hooks/useTabBar';
 import AddressIcon from '@/assets/svgs/icon_addres.svg';
 import ServiceIcon from '@/assets/svgs/icon_customer_service.svg';
+import MerchantIcon from '@/assets/svgs/icon_shanghu.svg';
 import AvatarIcon from '@/assets/svgs/icon_avatar.svg';
 import MoreRightIcon from '@/assets/svgs/icon_more_right.svg';
 import PayIcon from '@/assets/svgs/icon_daizhif.svg';
@@ -38,16 +39,20 @@ const ORDER_ENTRIES = [
   { key: 'completed', label: '已完成', icon: DoneIcon },
 ];
 
-/** 功能卡片两行 */
+/** 功能卡片常驻项 */
 const FN_ENTRIES = [
   { key: 'address', label: '地址管理', icon: AddressIcon },
   { key: 'service', label: '联系客服', icon: ServiceIcon },
 ];
 
+/** 仅推广商户可见（由 `/isPromoter` 接口判定） */
+const MERCHANT_ENTRY = { key: 'merchant', label: '商户中心', icon: MerchantIcon };
+
 export default function MinePage() {
   useTabBar(1);
   const {
     isLoggedIn,
+    isPromoter,
     displayName,
     userIdText,
     handleMenuClick,
@@ -58,6 +63,8 @@ export default function MinePage() {
     closeSpecDrawer,
     handleSpecConfirm,
   } = useMineLogic();
+
+  const fnEntries = isLoggedIn && isPromoter ? [...FN_ENTRIES, MERCHANT_ENTRY] : FN_ENTRIES;
 
   return (
     <BasePage navTitle='我的' navShowBack={false}>
@@ -107,7 +114,7 @@ export default function MinePage() {
 
       {/* 功能卡片（行之间的分割线由 scss 的 `+` 伪元素画，左侧缩进与文字对齐） */}
       <View className='mine-card mine-fn-card'>
-        {FN_ENTRIES.map((item) => (
+        {fnEntries.map((item) => (
           <View key={item.key} className='mine-fn-row' onClick={() => handleMenuClick(item.key)}>
             <View className='mine-fn-icon-wrap'>
               <Image className='mine-fn-icon' src={item.icon} mode='aspectFit' />

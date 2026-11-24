@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { useAppStore } from '@/store';
 import { userApi } from '@/api/modules/user';
@@ -25,6 +25,47 @@ export function useMineLogic() {
   const token = useAppStore((s) => s.token);
   const userInfo = useAppStore((s) => s.userInfo);
   const isLoggedIn = !!token;
+  const [isPromoter, setIsPromoter] = useState(false);
+  const checkingPromoterRef = useRef(false);
+
+  /**
+   * 静默查询推广商户权限（`POST /isPromoter`），同时兼作登录态探活：
+   * - 返回 `true` 才展示「商户中心」入口；
+   * - 该接口走后端 token 鉴权，若本机 token 被 App 端登录顶掉（401 / 3003 / 3004 / 3005），
+   *   `api/request.ts` 拦截器会统一触发 `handleAuthExpired()` 清登录态并切回未登录 UI
+   *   （替代原 `GET /getUserInfo` 探活，避免进页并发发两个接口）；
+   * - 网络异常不处理（仅吞掉 reject，不清登录态也不闪掉已有入口状态）。
+   */
+  const fetchPromoterStatus = useCallback(() => {
+    const reqToken = useAppStore.getState().token;
+    if (!reqToken) {
+      setIsPromoter(false);
+      return;
+    }
+    if (checkingPromoterRef.current) return;
+    checkingPromoterRef.current = true;
+    userApi
+      .isPromoter()
+      .then((res) => {
+        if (useAppStore.getState().token !== reqToken) return;
+        setIsPromoter(!!res);
+      })
+      .catch(() => {
+        // token 失效由拦截器清 token → 上方 effect 自动重置 isPromoter；纯网络异常保持原态不误隐藏
+      })
+      .finally(() => {
+        checkingPromoterRef.current = false;
+      });
+  }, []);
+
+  /** 登录态变化（如在本页完成登录/退出登录）立即同步商户中心权限 */
+  useEffect(() => {
+    if (!token) {
+      setIsPromoter(false);
+      return;
+    }
+    fetchPromoterStatus();
+  }, [token, fetchPromoterStatus]);
 
   const displayName = userInfo?.userName || '游客';
 
@@ -32,20 +73,16 @@ export function useMineLogic() {
   const userIdText = userInfo?.pkId ? `id${userInfo.pkId}` : '';
 
   /**
-   * 进本页静默校验一次 token 是否还有效（`GET /getUserInfo`，同 App 的 `loadAccountProfile`）
-   *
-   * 本机 token 会被 **App 端登录顶掉**：只判"token 存在"会出现"看着已登录、点订单才被踢"
-   * （2026-11-17 用户反馈）。
-   *
-   * - 失效（401 / 3003 / 3004 / 3005）→ 拦截器统一 `handleAuthExpired()`：清登录态 + 提示，
-   *   本页随即变未登录态（它本身就是登录入口，不用再跳）；
-   * - **网络异常不处理**（拦截器只认那几个码，`catch` 只是吞掉 reject，不清登录态）。
-   *
+   * 每次回到本页静默调一次 `/isPromoter`（已通过 `checkingPromoterRef` 防首次挂载并发重复）：
+   * 实时感知商户权限变化 + 检测本机 token 是否被 App 端顶掉。
    * ⚠️ 读 store 而不是闭包里的 `token`：`useDidShow` 的回调只注册一次，闭包会拿到首帧的值。
    */
   useDidShow(() => {
-    if (!useAppStore.getState().token) return;
-    userApi.getUserInfo().catch(() => {});
+    if (!useAppStore.getState().token) {
+      setIsPromoter(false);
+      return;
+    }
+    fetchPromoterStatus();
   });
 
   /** 未登录拦截：返回 `true` = 放行 */
@@ -74,6 +111,9 @@ export function useMineLogic() {
         break;
       case 'service':
         Taro.navigateTo({ url: '/pages-sub/customer-service/index' });
+        break;
+      case 'merchant':
+        Taro.navigateTo({ url: '/pages-sub/merchant-center/index' });
         break;
     }
   }, []);
@@ -121,6 +161,7 @@ export function useMineLogic() {
 
   return {
     isLoggedIn,
+    isPromoter,
     displayName,
     userIdText,
     handleMenuClick,

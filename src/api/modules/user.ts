@@ -74,11 +74,13 @@ export const userApi = {
     });
   },
 
-  /** 是否为推广员 */
+  /** 是否为推广商户（是否有商户中心权限） */
   isPromoter() {
     return request<boolean>({
       url: '/isPromoter',
       method: 'POST',
+      showLoading: false,
+      showError: false,
     });
   },
 };
