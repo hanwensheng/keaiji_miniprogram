@@ -1,0 +1,168 @@
+/* 收益明细静态页（Figma node 7848:25786，设计稿基准 375px） */
+
+.mi-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.mi-scroll {
+  width: 100%;
+}
+
+.mi-list-wrap {
+  box-sizing: border-box;
+  padding: 18px 12px 0;
+}
+
+.mi-card {
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.mi-item {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100px;
+  padding: 18px 20px 16px;
+  flex-direction: column;
+  justify-content: space-between;
+  /* prettier-ignore */
+  border-bottom: 1PX solid rgba(0, 0, 0, 0.1);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.mi-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mi-order-no {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #000;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mi-amount {
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+  color: #000;
+  text-align: right;
+}
+
+.mi-amount--pending {
+  color: #f2330d;
+}
+
+.mi-item-bottom {
+  display: flex;
+  margin-top: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mi-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.mi-meta-text {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.mi-badge {
+  display: flex;
+  height: 18px;
+  padding: 2px 4px;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #f4f4f5;
+}
+
+.mi-badge--pending {
+  background: #fdd85d;
+}
+
+.mi-badge-text {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  color: #000;
+}
+
+/* 空状态 */
+.mi-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 160px;
+}
+
+.mi-empty-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.5);
+  line-height: 20px;
+  letter-spacing: 2px;
+}
+
+/* 列表底部：加载更多 / 到底提示（口径同我的订单页） */
+.mi-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+}
+
+.mi-more-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.mi-spinner {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(0, 0, 0, 0.15);
+  border-top-color: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  animation: mi-spin 0.8s linear infinite;
+}
+
+.mi-spinner--lg {
+  width: 16px;
+  height: 16px;
+  margin-bottom: 8px;
+  border-width: 2px;
+}
+
+@keyframes mi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mi-safe-bottom {
+  height: calc(20px + env(safe-area-inset-bottom));
+}
