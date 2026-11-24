@@ -1,0 +1,345 @@
+/* 商户中心静态页（Figma node 8132:27290，设计稿基准 375px） */
+
+.merchant-page {
+  padding: 18px 20px 32px;
+  box-sizing: border-box;
+}
+
+/* ===== 商户头部信息 ===== */
+
+.merchant-header {
+  display: flex;
+  align-items: center;
+}
+
+.merchant-avatar {
+  box-sizing: border-box;
+  display: flex;
+  width: 70px;
+  height: 70px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid rgba(228, 228, 231, 0.8);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.merchant-avatar__inner {
+  display: flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(254, 201, 25, 0.1);
+}
+
+.merchant-avatar__icon {
+  width: 26px;
+  height: 26px;
+}
+
+.merchant-info {
+  display: flex;
+  margin-left: 20px;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.merchant-name {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  color: #18181b;
+}
+
+.merchant-code-row {
+  display: flex;
+  margin-top: 8px;
+  align-items: center;
+  gap: 6px;
+}
+
+.merchant-code-label {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: #a1a1aa;
+}
+
+.merchant-code-value {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #71717a;
+}
+
+/* ===== 本月收益卡片 ===== */
+
+.merchant-commission-card {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  margin-top: 20px;
+  padding: 20px;
+  border-radius: 16px;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid rgba(254, 201, 25, 0.8);
+  box-shadow: 0 4px 16px -4px rgba(245, 158, 11, 0.08);
+}
+
+.merchant-commission-glow {
+  position: absolute;
+  top: -40px;
+  right: -39px;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: rgba(254, 201, 25, 0.14);
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.merchant-commission-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: 22px;
+  align-items: center;
+  gap: 6px;
+}
+
+.merchant-commission-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #fec919;
+}
+
+.merchant-commission-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #71717a;
+}
+
+.merchant-commission-amount {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  margin-top: 14px;
+  align-items: baseline;
+  gap: 4px;
+  font-weight: 700;
+  color: #18181b;
+}
+
+.merchant-commission-currency {
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.merchant-commission-value {
+  font-size: 34px;
+  line-height: 36px;
+}
+
+.merchant-commission-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  margin-top: 18px;
+  padding-top: 14px;
+  align-items: center;
+  justify-content: space-between;
+  /* prettier-ignore */
+  border-top: 1PX solid #f4f4f5;
+}
+
+.merchant-commission-sub-label {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 15px;
+  color: #a1a1aa;
+}
+
+.merchant-commission-sub-value {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 14px;
+  color: #3f3f46;
+}
+
+.merchant-commission-sub-value--pending {
+  color: #fec919;
+}
+
+.merchant-commission-divider {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 15px;
+  color: #d4d4d8;
+}
+
+/* ===== 累计收益 / 成交订单 ===== */
+
+.merchant-stats-row {
+  display: flex;
+  margin-top: 20px;
+  gap: 15px;
+}
+
+.merchant-stat-card {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100px;
+  padding: 16px;
+  flex-direction: column;
+  justify-content: space-between;
+  border-radius: 16px;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid rgba(228, 228, 231, 0.99);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.merchant-stat-head {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.merchant-stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: #71717a;
+}
+
+.merchant-stat-badge {
+  display: flex;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+.merchant-stat-badge--income {
+  background: #fffbeb;
+}
+
+.merchant-stat-badge--order {
+  background: #f4f4f5;
+}
+
+.merchant-stat-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.merchant-stat-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.merchant-stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+  color: #18181b;
+}
+
+.merchant-stat-unit {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #a1a1aa;
+}
+
+/* ===== 商户功能 ===== */
+
+.merchant-action-card {
+  box-sizing: border-box;
+  margin-top: 20px;
+  padding: 17px 16px 18px;
+  border-radius: 16px;
+  background: #fff;
+  /* prettier-ignore */
+  border: 1PX solid rgba(228, 228, 231, 0.99);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.merchant-action-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #18181b;
+}
+
+.merchant-action-grid {
+  display: flex;
+  margin-top: 16px;
+  gap: 13px;
+}
+
+.merchant-action-item {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0 11px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #fafafa;
+  /* prettier-ignore */
+  border: 1PX solid #f4f4f5;
+}
+
+.merchant-action-icon-wrap {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(254, 201, 25, 0.7);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+.merchant-action-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.merchant-action-label {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #27272a;
+}
+
+.merchant-action-sub {
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 13px;
+  color: #a1a1aa;
+}
