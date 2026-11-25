@@ -1,4 +1,5 @@
 import { request } from '../request';
+import type { BizPrintEffect } from './product';
 
 /** 佣金流水状态：0 未结算 / 1 已结算 */
 export const CommissionFlowStatus = {
@@ -18,6 +19,17 @@ export interface CommissionCountResult {
   merchantName?: string | null;
   /** 商户手机号 */
   merchantPhone?: string | null;
+  /** 商户 ID */
+  merchantId?: string | number | null;
+  /** 建议售价最低值 */
+  minCount?: string | number | null;
+}
+
+/** 保存商户工艺定价参数（`POST /v1/bizMerchantPrintEffect/save`，不传 pkId） */
+export interface SaveMerchantPrintEffectParams {
+  merchantId: string;
+  printEffectId: string;
+  printEffectPrice: string;
 }
 
 /** 收益明细单条流水（`POST /v1/ordCommissionFlow/findPageBySearch`） */
@@ -127,6 +139,27 @@ export const merchantApi = {
       data,
       // 列表页自己管理首屏/下拉/上拉 loading 状态，避免全局 loading 遮罩闪动
       showLoading: false,
+    });
+  },
+
+  /** 商户定价管理：查询商户工艺列表（取下标 0） */
+  findMerchantPrintEffects() {
+    return request<BizPrintEffect[] | null>({
+      url: '/v1/bizPrintEffect/findMerchantAllBySearch',
+      method: 'POST',
+      data: {},
+      showLoading: false,
+    });
+  },
+
+  /** 保存商户工艺售价（不传 pkId） */
+  saveMerchantPrintEffect(data: SaveMerchantPrintEffectParams) {
+    return request({
+      url: '/v1/bizMerchantPrintEffect/save',
+      method: 'POST',
+      data,
+      showLoading: false,
+      showError: false,
     });
   },
 };

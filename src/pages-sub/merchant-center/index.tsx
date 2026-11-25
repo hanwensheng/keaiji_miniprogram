@@ -27,8 +27,27 @@ const ACTION_ENTRIES = [
 ];
 
 export default function MerchantCenterPage() {
-  const { merchantName, merchantPhone, monthIncomeText, totalIncomeText, orderCountText } =
-    useMerchantCenterLogic();
+  const {
+    merchantName,
+    merchantPhone,
+    merchantId,
+    minCount,
+    monthIncomeText,
+    totalIncomeText,
+    orderCountText,
+  } = useMerchantCenterLogic();
+
+  const handleEntryClick = (item: (typeof ACTION_ENTRIES)[number]) => {
+    if (item.key === 'pricing') {
+      const query: string[] = [];
+      if (merchantId) query.push(`merchantId=${encodeURIComponent(merchantId)}`);
+      if (minCount) query.push(`minCount=${encodeURIComponent(minCount)}`);
+      const url = query.length > 0 ? `${item.url}?${query.join('&')}` : item.url;
+      Taro.navigateTo({ url });
+      return;
+    }
+    Taro.navigateTo({ url: item.url });
+  };
 
   return (
     <BasePage navTitle='商户中心' backgroundColor='#F7F8FA' navBackgroundColor='#F7F8FA'>
@@ -97,7 +116,7 @@ export default function MerchantCenterPage() {
               <View
                 key={item.key}
                 className='merchant-action-item'
-                onClick={() => Taro.navigateTo({ url: item.url })}
+                onClick={() => handleEntryClick(item)}
               >
                 <View className='merchant-action-icon-wrap'>
                   <Image className='merchant-action-icon' src={item.icon} mode='aspectFit' />

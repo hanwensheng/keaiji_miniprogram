@@ -1,75 +1,25 @@
-import { useState } from 'react';
 import { Image, Input, Text, View } from '@tarojs/components';
-import Taro from '@tarojs/taro';
 import BasePage from '@/components/base-page';
 import HintIcon from '@/assets/svgs/icon_sh_hint.svg';
 import PencilIcon from '@/assets/svgs/icon_sh_qb.svg';
-// 商品占位图（后续接入定价接口后替换为真实商品图 URL）
-import PlaceholderProductImg from '@/assets/images/share_bg.jpg';
+import { useMerchantPricingLogic } from './index.logic';
 import './index.scss';
 
-interface PricingProduct {
-  id: string;
-  name: string;
-  image: string;
-  supportMagSafe: boolean;
-  caseCost: string;
-  ringCost: string;
-  suggestedMin: string;
-  suggestedMax: string;
-  price: string;
-}
-
-const INITIAL_PRODUCTS: PricingProduct[] = [
-  {
-    id: 'product-1',
-    name: '双层精透·DIY手机壳',
-    image: PlaceholderProductImg,
-    supportMagSafe: true,
-    caseCost: '25',
-    ringCost: '15',
-    suggestedMin: '69',
-    suggestedMax: '129',
-    price: '69',
-  },
-  {
-    id: 'product-2',
-    name: '双层精透·DIY手机壳',
-    image: PlaceholderProductImg,
-    supportMagSafe: true,
-    caseCost: '25',
-    ringCost: '15',
-    suggestedMin: '89',
-    suggestedMax: '129',
-    price: '190.10',
-  },
-];
-
-/** 定价管理（静态页，Figma node 8132:27654） */
+/** 定价管理（Figma node 8132:27654） */
 export default function MerchantPricingPage() {
-  const [products, setProducts] = useState<PricingProduct[]>(INITIAL_PRODUCTS);
+  const { product, price, minCountText, loading, saving, handlePriceChange, handleSave } =
+    useMerchantPricingLogic();
 
-  const handlePriceChange = (id: string, value: string) => {
-    // 仅允许数字与至多两位小数
-    const cleaned = value.replace(/[^\d.]/g, '').replace(/^(\d*\.?\d{0,2}).*$/, '$1');
-    setProducts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, price: cleaned } : item)),
-    );
-    return cleaned;
-  };
-
-  const handleSave = () => {
-    const invalid = products.some((item) => !(Number(item.price) > 0));
-    if (invalid) {
-      Taro.showToast({ title: '请输入有效的商品售价', icon: 'none' });
-      return;
-    }
-    Taro.showToast({ title: '保存成功', icon: 'success' });
-  };
+  const saveDisabled = loading || saving || !product;
 
   const bottomBar = (
     <View className='mp-bottom-bar'>
-      <View className='mp-save-btn' onClick={handleSave}>
+      <View
+        className={`mp-save-btn ${saveDisabled ? 'mp-save-btn--disabled' : ''}`}
+        onClick={() => {
+          void handleSave();
+        }}
+      >
         <Text className='mp-save-btn-text'>保 存</Text>
       </View>
     </View>
@@ -92,24 +42,33 @@ export default function MerchantPricingPage() {
           </Text>
         </View>
 
-        {/* 商品定价卡片列表 */}
-        {products.map((item) => (
-          <View key={item.id} className='mp-card'>
+        {loading ? (
+          <View className='mp-empty'>
+            <Text className='mp-empty-text'>加载中...</Text>
+          </View>
+        ) : !product ? (
+          <View className='mp-empty'>
+            <Text className='mp-empty-text'>暂无可定价商品</Text>
+          </View>
+        ) : (
+          <View className='mp-card'>
             <View className='mp-card-top'>
               <View className='mp-thumb'>
-                <Image className='mp-thumb-img' src={item.image} mode='aspectFit' />
+                {!!product.image && (
+                  <Image className='mp-thumb-img' src={product.image} mode='aspectFit' />
+                )}
               </View>
               <View className='mp-info'>
-                <Text className='mp-name'>{item.name}</Text>
-                <Text className='mp-spec'>支持磁吸：{item.supportMagSafe ? '是' : '否'}</Text>
+                <Text className='mp-name'>{product.name}</Text>
+                <Text className='mp-spec'>支持磁吸：{product.supportMagSafe ? '是' : '否'}</Text>
                 <View className='mp-costs'>
                   <View className='mp-cost-row'>
                     <Text className='mp-cost-label'>裸壳成本价：</Text>
-                    <Text className='mp-cost-value'>¥{item.caseCost}</Text>
+                    <Text className='mp-cost-value'>¥{product.caseCost}</Text>
                   </View>
                   <View className='mp-cost-row'>
                     <Text className='mp-cost-label'>磁环成本价：</Text>
-                    <Text className='mp-cost-value'>¥{item.ringCost}</Text>
+                    <Text className='mp-cost-value'>¥{product.ringCost}</Text>
                   </View>
                 </View>
               </View>
@@ -121,22 +80,22 @@ export default function MerchantPricingPage() {
               <Input
                 className='mp-price-input'
                 type='digit'
-                value={item.price}
+                value={price}
                 placeholder='请输入售价'
                 placeholderClass='mp-price-placeholder'
-                onInput={(e) => handlePriceChange(item.id, e.detail.value)}
+                onInput={(e) => handlePriceChange(e.detail.value)}
               />
               <Image className='mp-price-edit-icon' src={PencilIcon} mode='aspectFit' />
             </View>
 
-            <View className='mp-suggest-row'>
-              <Text className='mp-suggest-label'>建议售价：</Text>
-              <Text className='mp-suggest-value'>¥{item.suggestedMin}</Text>
-              <Text className='mp-suggest-sep'>–</Text>
-              <Text className='mp-suggest-value'>¥{item.suggestedMax}</Text>
-            </View>
+            {!!minCountText && (
+              <View className='mp-suggest-row'>
+                <Text className='mp-suggest-label'>建议售价不低于：</Text>
+                <Text className='mp-suggest-value'>¥{minCountText}</Text>
+              </View>
+            )}
           </View>
-        ))}
+        )}
       </View>
     </BasePage>
   );

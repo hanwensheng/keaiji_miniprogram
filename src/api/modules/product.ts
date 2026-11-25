@@ -101,6 +101,10 @@ export interface BizPrintEffect {
   goodsGuidePrice: number;
   /** 磁环指导价（完整磁环价 = 它 + `ringCostPrice`） */
   ringGuidePrice: number;
+  /** 裸壳成本价组成字段（商户定价管理页：goodsCostPrice + goodsPlatformPrice + shareAmount） */
+  goodsCostPrice?: number;
+  goodsPlatformPrice?: number;
+  shareAmount?: number;
   /**
    * 磁环成本价（2026-11-16 起与 `ringGuidePrice` 相加才是完整磁环价）
    *

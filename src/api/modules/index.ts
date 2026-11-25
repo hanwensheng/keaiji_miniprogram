@@ -12,4 +12,5 @@ export type {
   FindCommissionPageParams,
   OrdCommissionFlow,
   OrdCommissionFlowPage,
+  SaveMerchantPrintEffectParams,
 } from './merchant';

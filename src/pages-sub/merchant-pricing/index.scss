@@ -1,4 +1,4 @@
-/* 定价管理静态页（Figma node 8132:27654，设计稿基准 375px） */
+/* 定价管理（Figma node 8132:27654，设计稿基准 375px） */
 
 .mp-page {
   box-sizing: border-box;
@@ -226,9 +226,25 @@
     0 20px 25px -5px rgba(0, 0, 0, 0.1);
 }
 
+.mp-save-btn--disabled {
+  opacity: 0.45;
+}
+
 .mp-save-btn-text {
   font-size: 16px;
   font-weight: 700;
   line-height: 18px;
   color: #fff;
+}
+
+.mp-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 120px;
+}
+
+.mp-empty-text {
+  font-size: 13px;
+  color: #a1a1aa;
 }
