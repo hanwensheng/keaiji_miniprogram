@@ -3,10 +3,17 @@ import { ScrollView, Text, View } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
 import BasePage from '@/components/base-page';
 import { useMerchantIncomeLogic } from './index.logic';
+import type { IncomeStatus } from './index.logic';
 import './index.scss';
 
+const STATUS_LABEL_MAP: Record<IncomeStatus, string> = {
+  pending: '待结算',
+  settled: '已结算',
+  voided: '已作废',
+};
+
 /**
- * 收益明细（静态页，Figma node 7848:25786）
+ * 收益明细（Figma node 7848:25786）
  *
  * 下拉刷新与上拉加载分页口径同「我的订单」页 `pages-sub/my-orders-new`：
  * 使用显式高度的 `ScrollView`（`windowHeight - navBarHeight`），确保小程序上拉触底事件稳定触发。
@@ -78,21 +85,37 @@ export default function MerchantIncomePage() {
               <View className='mi-card'>
                 {records.map((item) => {
                   const isPending = item.status === 'pending';
+                  const isVoided = item.status === 'voided';
+                  const amountClass = isPending
+                    ? 'mi-amount mi-amount--pending'
+                    : isVoided
+                      ? 'mi-amount mi-amount--voided'
+                      : 'mi-amount';
+                  const badgeClass = isPending
+                    ? 'mi-badge mi-badge--pending'
+                    : isVoided
+                      ? 'mi-badge mi-badge--voided'
+                      : 'mi-badge';
+                  const badgeTextClass = isVoided
+                    ? 'mi-badge-text mi-badge-text--voided'
+                    : 'mi-badge-text';
                   return (
                     <View key={item.id} className='mi-item'>
                       <View className='mi-item-top'>
                         <Text className='mi-order-no'>订单：{item.orderNo}</Text>
-                        <Text className={`mi-amount ${isPending ? 'mi-amount--pending' : ''}`}>
-                          +¥{item.amount}
+                        <Text className={amountClass}>
+                          {isVoided ? `¥${item.amount}` : `+¥${item.amount}`}
                         </Text>
                       </View>
                       <View className='mi-item-bottom'>
                         <View className='mi-meta'>
                           <Text className='mi-meta-text'>来源：{item.sourcePhone}</Text>
-                          <Text className='mi-meta-text'>{item.createdAt}</Text>
+                          {!!item.createdAt && (
+                            <Text className='mi-meta-text'>{item.createdAt}</Text>
+                          )}
                         </View>
-                        <View className={`mi-badge ${isPending ? 'mi-badge--pending' : ''}`}>
-                          <Text className='mi-badge-text'>{isPending ? '待结算' : '已结算'}</Text>
+                        <View className={badgeClass}>
+                          <Text className={badgeTextClass}>{STATUS_LABEL_MAP[item.status]}</Text>
                         </View>
                       </View>
                     </View>

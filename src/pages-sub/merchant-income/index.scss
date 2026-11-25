@@ -68,6 +68,10 @@
   color: #f2330d;
 }
 
+.mi-amount--voided {
+  color: #a1a1aa;
+}
+
 .mi-item-bottom {
   display: flex;
   margin-top: 8px;
@@ -104,11 +108,19 @@
   background: #fdd85d;
 }
 
+.mi-badge--voided {
+  background: #f4f4f5;
+}
+
 .mi-badge-text {
   font-size: 10px;
   font-weight: 600;
   line-height: 14px;
   color: #000;
+}
+
+.mi-badge-text--voided {
+  color: #a1a1aa;
 }
 
 /* 空状态 */

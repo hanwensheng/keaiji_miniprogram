@@ -1,5 +1,9 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
+import { CommissionFlowStatus, merchantApi, pickCommissionPage } from '@/api/modules/merchant';
+import type { OrdCommissionFlow } from '@/api/modules/merchant';
+
+export type IncomeStatus = 'pending' | 'settled' | 'voided';
 
 export interface IncomeRecord {
   id: string;
@@ -7,69 +11,80 @@ export interface IncomeRecord {
   sourcePhone: string;
   createdAt: string;
   amount: string;
-  status: 'pending' | 'settled';
+  status: IncomeStatus;
 }
 
 /** 每页条数（上拉加载用，与我的订单页同口径） */
 const PAGE_SIZE = 10;
 const PAGE_START = 1;
 
-/** 静态调试数据（共 25 条 / 3 页，后续接入真实接口时直接替换 fetchPage 即可） */
-const MOCK_TOTAL = 25;
-const MOCK_RECORDS: IncomeRecord[] = Array.from({ length: MOCK_TOTAL }, (_, idx) => {
-  const isFirst = idx === 0;
-  return {
-    id: `income-${idx + 1}`,
-    orderNo: `20260816${String(idx + 1).padStart(4, '0')}`,
-    sourcePhone: '186****8783',
-    createdAt: isFirst ? '2026-08-16 10:00:00' : '2026-08-15 10:00:00',
-    amount: '3.00',
-    status: isFirst ? 'pending' : 'settled',
-  };
-});
+/** 手机号脱敏：11 位纯数字隐藏中间 4 位；已脱敏或非标准格式原样展示 */
+function maskPhone(phone?: string | null): string {
+  const raw = String(phone ?? '').trim();
+  if (!raw) return '--';
+  if (/^\d{11}$/.test(raw)) {
+    return `${raw.slice(0, 3)}****${raw.slice(-4)}`;
+  }
+  return raw;
+}
 
-/** 模拟分页查询（接接口时替换为真实 API 调用） */
-function queryMockPage(
-  pageNum: number,
-  pageSize: number,
-): Promise<{ list: IncomeRecord[]; total: number }> {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      const start = (pageNum - 1) * pageSize;
-      resolve({
-        list: MOCK_RECORDS.slice(start, start + pageSize),
-        total: MOCK_RECORDS.length,
-      });
-    }, 300);
-  });
+/** 金额格式化：固定两位小数 */
+function formatAmount(value?: string | number | null): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0.00';
+  return num.toFixed(2);
+}
+
+/** 流水状态映射：0 未结算 → 待结算；1 已结算 → 已结算；2 已作废 → 已作废 */
+function mapFlowStatus(flowType?: number | string): IncomeStatus {
+  const code = Number(flowType);
+  if (code === CommissionFlowStatus.UNSETTLED) return 'pending';
+  if (code === CommissionFlowStatus.VOIDED) return 'voided';
+  return 'settled';
+}
+
+function mapFlowToRecord(item: OrdCommissionFlow, pageNum: number, idx: number): IncomeRecord {
+  return {
+    id: String(item.pkId ?? item.orderId ?? `${pageNum}-${idx}`),
+    orderNo: item.orderNo || '--',
+    sourcePhone: maskPhone(item.userPhone),
+    createdAt: item.gmtCreate || item.settlementDate || item.gmtModified || '',
+    amount: formatAmount(item.merchantDividePrice),
+    status: mapFlowStatus(item.flowType),
+  };
 }
 
 export function useMerchantIncomeLogic() {
-  const [records, setRecords] = useState<IncomeRecord[]>(() => MOCK_RECORDS.slice(0, PAGE_SIZE));
-  /** 首屏整页 loading（接真实接口后置初始 loading 为 true 即可） */
-  const [loading, setLoading] = useState(false);
+  const [records, setRecords] = useState<IncomeRecord[]>([]);
+  /** 首屏整页 loading */
+  const [loading, setLoading] = useState(true);
   /** 下拉刷新中（列表保留旧数据，由 ScrollView 的 refresherTriggered 受控） */
   const [refreshing, setRefreshing] = useState(false);
   /** 上拉加载下一页中 */
   const [loadingMore, setLoadingMore] = useState(false);
   /** 是否还有下一页 */
-  const [hasMore, setHasMore] = useState(MOCK_RECORDS.length > PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(true);
 
   /** 当前已加载到的页码 */
   const pageRef = useRef(PAGE_START);
   /** 已加载条数（避免把 records 放进依赖导致重复重建回调） */
-  const loadedCountRef = useRef(Math.min(PAGE_SIZE, MOCK_RECORDS.length));
+  const loadedCountRef = useRef(0);
   /** 防同一帧重复触发 onScrollToLower */
   const loadingMoreRef = useRef(false);
 
   /**
-   * 拉取指定页
+   * 拉取指定页（`POST /v1/ordCommissionFlow/findPageBySearch`）
    *
    * @param pageNum 页码
    * @param append true = 上拉追加，false = 刷新覆盖
    */
   const fetchPage = useCallback(async (pageNum: number, append: boolean) => {
-    const { list, total } = await queryMockPage(pageNum, PAGE_SIZE);
+    const result = await merchantApi.findCommissionPage({
+      pageNum,
+      pageSize: PAGE_SIZE,
+    });
+    const { list: rawList, total } = pickCommissionPage(result);
+    const list = rawList.map((item, idx) => mapFlowToRecord(item, pageNum, idx));
 
     setRecords((prev) => (append ? [...prev, ...list] : list));
     pageRef.current = pageNum;
@@ -103,6 +118,11 @@ export function useMerchantIncomeLogic() {
     },
     [fetchPage],
   );
+
+  /** 首屏自动加载第一页 */
+  useEffect(() => {
+    void refresh('init');
+  }, [refresh]);
 
   /** 上拉加载下一页（ScrollView 的 onScrollToLower 调用） */
   const loadMore = useCallback(async () => {

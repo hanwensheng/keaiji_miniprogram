@@ -6,6 +6,7 @@ import IncomeIcon from '@/assets/svgs/icon_sh_sy.svg';
 import OrderIcon from '@/assets/svgs/icon_sh_dd.svg';
 import DetailIcon from '@/assets/svgs/icon_sh_mx.svg';
 import PricingIcon from '@/assets/svgs/icon_sh_dj.svg';
+import { useMerchantCenterLogic } from './index.logic';
 import './index.scss';
 
 const ACTION_ENTRIES = [
@@ -26,10 +27,13 @@ const ACTION_ENTRIES = [
 ];
 
 export default function MerchantCenterPage() {
+  const { merchantName, merchantPhone, monthIncomeText, totalIncomeText, orderCountText } =
+    useMerchantCenterLogic();
+
   return (
     <BasePage navTitle='商户中心' backgroundColor='#F7F8FA' navBackgroundColor='#F7F8FA'>
       <View className='merchant-page'>
-        {/* 商户头部信息 */}
+        {/* 商户头部信息（名称 / 手机号来自统计接口） */}
         <View className='merchant-header'>
           <View className='merchant-avatar'>
             <View className='merchant-avatar__inner'>
@@ -37,10 +41,9 @@ export default function MerchantCenterPage() {
             </View>
           </View>
           <View className='merchant-info'>
-            <Text className='merchant-name'>星光文创店</Text>
+            <Text className='merchant-name'>{merchantName}</Text>
             <View className='merchant-code-row'>
-              <Text className='merchant-code-label'>商户编号</Text>
-              <Text className='merchant-code-value'>S1008849</Text>
+              <Text className='merchant-code-value'>{merchantPhone}</Text>
             </View>
           </View>
         </View>
@@ -54,16 +57,7 @@ export default function MerchantCenterPage() {
           </View>
           <View className='merchant-commission-amount'>
             <Text className='merchant-commission-currency'>¥</Text>
-            <Text className='merchant-commission-value'>390.10</Text>
-          </View>
-          <View className='merchant-commission-footer'>
-            <Text className='merchant-commission-sub-label'>已结算</Text>
-            <Text className='merchant-commission-sub-value'>¥346.90</Text>
-            <Text className='merchant-commission-divider'>|</Text>
-            <Text className='merchant-commission-sub-label'>待结算</Text>
-            <Text className='merchant-commission-sub-value merchant-commission-sub-value--pending'>
-              ¥43.20
-            </Text>
+            <Text className='merchant-commission-value'>{monthIncomeText}</Text>
           </View>
         </View>
 
@@ -77,7 +71,7 @@ export default function MerchantCenterPage() {
               </View>
             </View>
             <View className='merchant-stat-value-row'>
-              <Text className='merchant-stat-value'>¥2,486.30</Text>
+              <Text className='merchant-stat-value'>{totalIncomeText}</Text>
             </View>
           </View>
 
@@ -89,7 +83,7 @@ export default function MerchantCenterPage() {
               </View>
             </View>
             <View className='merchant-stat-value-row'>
-              <Text className='merchant-stat-value'>128</Text>
+              <Text className='merchant-stat-value'>{orderCountText}</Text>
               <Text className='merchant-stat-unit'>单</Text>
             </View>
           </View>
