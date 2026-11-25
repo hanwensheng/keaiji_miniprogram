@@ -3,12 +3,11 @@ import Taro from '@tarojs/taro';
 import { CommissionFlowStatus, merchantApi, pickCommissionPage } from '@/api/modules/merchant';
 import type { OrdCommissionFlow } from '@/api/modules/merchant';
 
-export type IncomeStatus = 'pending' | 'settled' | 'voided';
+export type IncomeStatus = 'pending' | 'settled';
 
 export interface IncomeRecord {
   id: string;
   orderNo: string;
-  sourcePhone: string;
   createdAt: string;
   amount: string;
   status: IncomeStatus;
@@ -18,16 +17,6 @@ export interface IncomeRecord {
 const PAGE_SIZE = 10;
 const PAGE_START = 1;
 
-/** 手机号脱敏：11 位纯数字隐藏中间 4 位；已脱敏或非标准格式原样展示 */
-function maskPhone(phone?: string | null): string {
-  const raw = String(phone ?? '').trim();
-  if (!raw) return '--';
-  if (/^\d{11}$/.test(raw)) {
-    return `${raw.slice(0, 3)}****${raw.slice(-4)}`;
-  }
-  return raw;
-}
-
 /** 金额格式化：固定两位小数 */
 function formatAmount(value?: string | number | null): string {
   const num = Number(value);
@@ -35,19 +24,15 @@ function formatAmount(value?: string | number | null): string {
   return num.toFixed(2);
 }
 
-/** 流水状态映射：0 未结算 → 待结算；1 已结算 → 已结算；2 已作废 → 已作废 */
+/** 流水状态映射：0 未结算 → 待结算；其余（1）→ 已结算 */
 function mapFlowStatus(flowType?: number | string): IncomeStatus {
-  const code = Number(flowType);
-  if (code === CommissionFlowStatus.UNSETTLED) return 'pending';
-  if (code === CommissionFlowStatus.VOIDED) return 'voided';
-  return 'settled';
+  return Number(flowType) === CommissionFlowStatus.UNSETTLED ? 'pending' : 'settled';
 }
 
 function mapFlowToRecord(item: OrdCommissionFlow, pageNum: number, idx: number): IncomeRecord {
   return {
     id: String(item.pkId ?? item.orderId ?? `${pageNum}-${idx}`),
     orderNo: item.orderNo || '--',
-    sourcePhone: maskPhone(item.userPhone),
     createdAt: item.gmtCreate || item.settlementDate || item.gmtModified || '',
     amount: formatAmount(item.merchantDividePrice),
     status: mapFlowStatus(item.flowType),

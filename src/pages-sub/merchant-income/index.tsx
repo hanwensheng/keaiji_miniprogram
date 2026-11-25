@@ -9,7 +9,6 @@ import './index.scss';
 const STATUS_LABEL_MAP: Record<IncomeStatus, string> = {
   pending: '待结算',
   settled: '已结算',
-  voided: '已作废',
 };
 
 /**
@@ -85,37 +84,18 @@ export default function MerchantIncomePage() {
               <View className='mi-card'>
                 {records.map((item) => {
                   const isPending = item.status === 'pending';
-                  const isVoided = item.status === 'voided';
-                  const amountClass = isPending
-                    ? 'mi-amount mi-amount--pending'
-                    : isVoided
-                      ? 'mi-amount mi-amount--voided'
-                      : 'mi-amount';
-                  const badgeClass = isPending
-                    ? 'mi-badge mi-badge--pending'
-                    : isVoided
-                      ? 'mi-badge mi-badge--voided'
-                      : 'mi-badge';
-                  const badgeTextClass = isVoided
-                    ? 'mi-badge-text mi-badge-text--voided'
-                    : 'mi-badge-text';
                   return (
                     <View key={item.id} className='mi-item'>
                       <View className='mi-item-top'>
                         <Text className='mi-order-no'>订单：{item.orderNo}</Text>
-                        <Text className={amountClass}>
-                          {isVoided ? `¥${item.amount}` : `+¥${item.amount}`}
+                        <Text className={`mi-amount ${isPending ? 'mi-amount--pending' : ''}`}>
+                          +¥{item.amount}
                         </Text>
                       </View>
                       <View className='mi-item-bottom'>
-                        <View className='mi-meta'>
-                          <Text className='mi-meta-text'>来源：{item.sourcePhone}</Text>
-                          {!!item.createdAt && (
-                            <Text className='mi-meta-text'>{item.createdAt}</Text>
-                          )}
-                        </View>
-                        <View className={badgeClass}>
-                          <Text className={badgeTextClass}>{STATUS_LABEL_MAP[item.status]}</Text>
+                        <Text className='mi-meta-text'>{item.createdAt}</Text>
+                        <View className={`mi-badge ${isPending ? 'mi-badge--pending' : ''}`}>
+                          <Text className='mi-badge-text'>{STATUS_LABEL_MAP[item.status]}</Text>
                         </View>
                       </View>
                     </View>

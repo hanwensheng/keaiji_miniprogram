@@ -1,10 +1,9 @@
 import { request } from '../request';
 
-/** 佣金流水状态：0 未结算 / 1 已结算 / 2 已作废 */
+/** 佣金流水状态：0 未结算 / 1 已结算 */
 export const CommissionFlowStatus = {
   UNSETTLED: 0,
   SETTLED: 1,
-  VOIDED: 2,
 } as const;
 
 /** 商户中心首页统计返回（`POST /v1/ordCommissionFlow/findCountBySearch`） */
@@ -25,7 +24,7 @@ export interface CommissionCountResult {
 export interface OrdCommissionFlow {
   /** 主键 ID（雪花 ID，可能为字符串或数字） */
   pkId?: string | number;
-  /** 流水状态：0 未结算 / 1 已结算 / 2 已作废 */
+  /** 流水状态：0 未结算 / 1 已结算 */
   flowType?: number | string;
   /** 创建时间 */
   gmtCreate?: string;

@@ -24,10 +24,8 @@
 .mi-item {
   box-sizing: border-box;
   display: flex;
-  min-height: 100px;
   padding: 18px 20px 16px;
   flex-direction: column;
-  justify-content: space-between;
   /* prettier-ignore */
   border-bottom: 1PX solid rgba(0, 0, 0, 0.1);
 
@@ -68,21 +66,12 @@
   color: #f2330d;
 }
 
-.mi-amount--voided {
-  color: #a1a1aa;
-}
-
 .mi-item-bottom {
   display: flex;
-  margin-top: 8px;
+  margin-top: 12px;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
-
-.mi-meta {
-  display: flex;
-  flex-direction: column;
 }
 
 .mi-meta-text {
@@ -108,19 +97,11 @@
   background: #fdd85d;
 }
 
-.mi-badge--voided {
-  background: #f4f4f5;
-}
-
 .mi-badge-text {
   font-size: 10px;
   font-weight: 600;
   line-height: 14px;
   color: #000;
-}
-
-.mi-badge-text--voided {
-  color: #a1a1aa;
 }
 
 /* 空状态 */
