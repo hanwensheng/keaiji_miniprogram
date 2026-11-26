@@ -1,4 +1,4 @@
-import { View, Text } from '@tarojs/components';
+import { View, Text, WebView } from '@tarojs/components';
 import { useModel3dLogic } from './index.logic';
 import './index.scss';
 
@@ -22,7 +22,13 @@ import './index.scss';
  * 所以**不用 `BasePage`** —— 它内置的是全站那套自定义导航 + 状态栏占位，套上会多出一截 padding。
  */
 export default function Model3dPage() {
-  const { modelSrc, tip, stageSize, renderSize, transform } = useModel3dLogic();
+  const { isHarmonyOS, webviewUrl, modelSrc, tip, stageSize, renderSize, transform } =
+    useModel3dLogic();
+
+  if (isHarmonyOS) {
+    return <WebView src={webviewUrl} />;
+  }
+
   const ready =
     !!modelSrc &&
     !!transform &&

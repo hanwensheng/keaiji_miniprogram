@@ -16,6 +16,26 @@ import { readGlbBounds } from './glb-bounds';
 const MODEL_LINK_INDEX = 1;
 
 /**
+ * 纯血鸿蒙（HarmonyOS NEXT）兜底 H5 3D 预览页
+ * 微信官方 xr-frame 在 HarmonyOS 平台（platform === 'ohos' / 'ohos_pc'）暂不支持，
+ * 因此仅鸿蒙端改走 `<WebView>`，iOS / Android 等端继续走原生 xr-frame。
+ */
+const HARMONY_WEBVIEW_URL = 'https://test.zhonghantong.vip/model-viewer.html';
+
+/** 临时联调开关：true = 全端都走 WebView 方便预览；测完改回 false 恢复仅纯血鸿蒙走 WebView */
+const FORCE_WEBVIEW_PREVIEW = true;
+
+function isHarmonyOSPlatform(): boolean {
+  if (FORCE_WEBVIEW_PREVIEW) return true;
+  try {
+    const platform = (Taro.getDeviceInfo?.().platform || '').toLowerCase();
+    return platform === 'ohos' || platform === 'ohos_pc';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * 归一化后模型最长边的世界尺寸（配合组件里固定的相机距离 11.5，任何模型构图都一致）
  *
  * **模型大小就由这一个数决定**，它最终换算成 `xr-gltf` 的 `scale`（三个数字，越大模型越大）。
@@ -67,6 +87,7 @@ const round = (value: number) => Number(value.toFixed(4));
  * 换任何模型都不用再手调常量（之前写死 scale/position 就是一路歪的根源）。
  */
 export function useModel3dLogic() {
+  const [isHarmonyOS] = useState(isHarmonyOSPlatform);
   const [modelSrc, setModelSrc] = useState('');
   /** 空字符串 = 不显示提示 */
   const [tip, setTip] = useState('');
@@ -78,6 +99,8 @@ export function useModel3dLogic() {
   const [renderSize, setRenderSize] = useState({ width: 0, height: 0 });
 
   useReady(() => {
+    if (isHarmonyOS) return;
+
     Taro.createSelectorQuery()
       .select('#model-3d-stage')
       .boundingClientRect((rect: any) => {
@@ -107,6 +130,8 @@ export function useModel3dLogic() {
   });
 
   useEffect(() => {
+    if (isHarmonyOS) return;
+
     let cancelled = false;
 
     const load = async () => {
@@ -156,7 +181,15 @@ export function useModel3dLogic() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isHarmonyOS]);
 
-  return { modelSrc, tip, stageSize, renderSize, transform };
+  return {
+    isHarmonyOS,
+    webviewUrl: HARMONY_WEBVIEW_URL,
+    modelSrc,
+    tip,
+    stageSize,
+    renderSize,
+    transform,
+  };
 }
