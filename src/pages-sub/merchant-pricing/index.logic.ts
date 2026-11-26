@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Taro from '@tarojs/taro';
 import { merchantApi } from '@/api/modules/merchant';
 import type { BizPrintEffect } from '@/api/modules/product';
@@ -11,9 +11,14 @@ export interface PricingProduct {
   supportMagSafe: boolean;
   caseCost: string;
   ringCost: string;
+  /** 建议最低售价数值（裸壳成本价 + 10） */
+  minSuggestedPrice: number;
+  /** 建议最低售价展示文本 */
+  minSuggestedPriceText: string;
 }
 
 const MAX_PRICE = 999999.99;
+const MIN_PRICE_MARKUP = 10;
 
 /**
  * 清洗售价输入：仅允许数字与小数点，最多 2 位小数，整数部分最多 6 位（对应 0–999,999.99）
@@ -66,13 +71,18 @@ function mapEffectToProduct(effect: BizPrintEffect): PricingProduct {
     effect.goodsPlatformPrice,
     effect.shareAmount,
   );
+  const ringCostTotal = sumDecimals(effect.ringCostPrice, effect.ringGuidePrice);
+  const minSuggestedPrice = sumDecimals(caseCostTotal, MIN_PRICE_MARKUP);
+
   return {
     printEffectId: String(effect.pkId ?? ''),
     name: effect.effectName || '',
     image: effect.imgLinks?.[0] || '',
     supportMagSafe: String(effect.isRing) === '1',
     caseCost: formatDisplayNumber(caseCostTotal),
-    ringCost: formatDisplayNumber(effect.ringCostPrice),
+    ringCost: formatDisplayNumber(ringCostTotal),
+    minSuggestedPrice,
+    minSuggestedPriceText: formatDisplayNumber(minSuggestedPrice),
   };
 }
 
@@ -87,24 +97,11 @@ function readRouterParam(key: string): string {
 
 export function useMerchantPricingLogic() {
   const [merchantId, setMerchantId] = useState(() => readRouterParam('merchantId'));
-  const [minCountRaw, setMinCountRaw] = useState(() => readRouterParam('minCount'));
   const [product, setProduct] = useState<PricingProduct | null>(null);
   const [price, setPrice] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-
-  /** 解析后的建议最低售价数值（无效时为 null） */
-  const minCountNum = useMemo(() => {
-    if (!minCountRaw.trim()) return null;
-    const num = Number(minCountRaw);
-    return Number.isFinite(num) ? num : null;
-  }, [minCountRaw]);
-
-  const minCountText = useMemo(
-    () => (minCountNum !== null ? formatDisplayNumber(minCountNum) : ''),
-    [minCountNum],
-  );
 
   useEffect(() => {
     let active = true;
@@ -112,21 +109,15 @@ export function useMerchantPricingLogic() {
     const load = async () => {
       setLoading(true);
       try {
-        const needFallbackStats = !merchantId || !minCountRaw;
         const [effects, stats] = await Promise.all([
           merchantApi.findMerchantPrintEffects(),
-          needFallbackStats ? merchantApi.findCommissionCount().catch(() => null) : null,
+          !merchantId ? merchantApi.findCommissionCount().catch(() => null) : null,
         ]);
 
         if (!active) return;
 
-        if (stats) {
-          if (!merchantId && stats.merchantId != null) {
-            setMerchantId(String(stats.merchantId));
-          }
-          if (!minCountRaw && stats.minCount != null) {
-            setMinCountRaw(String(stats.minCount));
-          }
+        if (!merchantId && stats?.merchantId != null) {
+          setMerchantId(String(stats.merchantId));
         }
 
         const first = Array.isArray(effects) ? effects[0] : null;
@@ -151,7 +142,7 @@ export function useMerchantPricingLogic() {
     return () => {
       active = false;
     };
-    // 仅首屏加载一次，merchantId / minCountRaw 的初始值来自路由参数
+    // 仅首屏加载一次，merchantId 初始值来自路由参数
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -176,8 +167,8 @@ export function useMerchantPricingLogic() {
       return;
     }
 
-    if (minCountNum !== null && num < minCountNum) {
-      Taro.showToast({ title: `售价不能低于 ¥${minCountText}`, icon: 'none' });
+    if (num < product.minSuggestedPrice) {
+      Taro.showToast({ title: `售价不能低于 ¥${product.minSuggestedPriceText}`, icon: 'none' });
       return;
     }
 
@@ -203,12 +194,11 @@ export function useMerchantPricingLogic() {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [loading, merchantId, minCountNum, minCountText, price, product]);
+  }, [loading, merchantId, price, product]);
 
   return {
     product,
     price,
-    minCountText,
     loading,
     saving,
     handlePriceChange,

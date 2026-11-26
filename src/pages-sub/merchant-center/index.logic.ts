@@ -50,14 +50,12 @@ export function useMerchantCenterLogic() {
   const merchantName = stats?.merchantName || '';
   const merchantPhone = stats?.merchantPhone || '';
   const merchantId = stats?.merchantId != null ? String(stats.merchantId) : '';
-  const minCount = stats?.minCount != null ? String(stats.minCount) : '';
 
   return {
     loaded,
     merchantName,
     merchantPhone,
     merchantId,
-    minCount,
     monthIncomeText,
     totalIncomeText,
     orderCountText,

@@ -7,7 +7,7 @@ import './index.scss';
 
 /** 定价管理（Figma node 8132:27654） */
 export default function MerchantPricingPage() {
-  const { product, price, minCountText, loading, saving, handlePriceChange, handleSave } =
+  const { product, price, loading, saving, handlePriceChange, handleSave } =
     useMerchantPricingLogic();
 
   const saveDisabled = loading || saving || !product;
@@ -88,12 +88,10 @@ export default function MerchantPricingPage() {
               <Image className='mp-price-edit-icon' src={PencilIcon} mode='aspectFit' />
             </View>
 
-            {!!minCountText && (
-              <View className='mp-suggest-row'>
-                <Text className='mp-suggest-label'>建议售价不低于：</Text>
-                <Text className='mp-suggest-value'>¥{minCountText}</Text>
-              </View>
-            )}
+            <View className='mp-suggest-row'>
+              <Text className='mp-suggest-label'>售价不低于：</Text>
+              <Text className='mp-suggest-value'>¥{product.minSuggestedPriceText}</Text>
+            </View>
           </View>
         )}
       </View>

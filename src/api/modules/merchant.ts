@@ -21,8 +21,6 @@ export interface CommissionCountResult {
   merchantPhone?: string | null;
   /** 商户 ID */
   merchantId?: string | number | null;
-  /** 建议售价最低值 */
-  minCount?: string | number | null;
 }
 
 /** 保存商户工艺定价参数（`POST /v1/bizMerchantPrintEffect/save`，不传 pkId） */
