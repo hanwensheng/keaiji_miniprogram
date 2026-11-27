@@ -44,6 +44,8 @@ export function useMerchantCenterLogic() {
   });
 
   const monthIncomeText = loaded ? formatMoney(stats?.dividePriceMonth) : '--';
+  const monthSettledText = loaded ? `¥${formatMoney(stats?.dividePriceMonthSettled)}` : '--';
+  const monthUnsettledText = loaded ? `¥${formatMoney(stats?.dividePriceMonthUnsettled)}` : '--';
   const totalIncomeText = loaded ? `¥${formatMoney(stats?.dividePriceSum)}` : '--';
   const orderCountText = loaded ? formatOrderCount(stats?.orderNum) : '--';
 
@@ -57,6 +59,8 @@ export function useMerchantCenterLogic() {
     merchantPhone,
     merchantId,
     monthIncomeText,
+    monthSettledText,
+    monthUnsettledText,
     totalIncomeText,
     orderCountText,
     refreshStats: fetchStats,

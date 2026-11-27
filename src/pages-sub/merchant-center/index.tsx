@@ -32,6 +32,8 @@ export default function MerchantCenterPage() {
     merchantPhone,
     merchantId,
     monthIncomeText,
+    monthSettledText,
+    monthUnsettledText,
     totalIncomeText,
     orderCountText,
   } = useMerchantCenterLogic();
@@ -72,6 +74,15 @@ export default function MerchantCenterPage() {
           <View className='merchant-commission-amount'>
             <Text className='merchant-commission-currency'>¥</Text>
             <Text className='merchant-commission-value'>{monthIncomeText}</Text>
+          </View>
+          <View className='merchant-commission-footer'>
+            <Text className='merchant-commission-sub-label'>已结算</Text>
+            <Text className='merchant-commission-sub-value'>{monthSettledText}</Text>
+            <Text className='merchant-commission-divider'>|</Text>
+            <Text className='merchant-commission-sub-label'>待结算</Text>
+            <Text className='merchant-commission-sub-value merchant-commission-sub-value--pending'>
+              {monthUnsettledText}
+            </Text>
           </View>
         </View>
 

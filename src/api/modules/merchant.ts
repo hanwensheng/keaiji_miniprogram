@@ -11,6 +11,10 @@ export const CommissionFlowStatus = {
 export interface CommissionCountResult {
   /** 当月佣金 */
   dividePriceMonth?: string | number | null;
+  /** 当月已结算佣金 */
+  dividePriceMonthSettled?: string | number | null;
+  /** 当月待结算（未结算）佣金 */
+  dividePriceMonthUnsettled?: string | number | null;
   /** 累计佣金 */
   dividePriceSum?: string | number | null;
   /** 订单数量 */
