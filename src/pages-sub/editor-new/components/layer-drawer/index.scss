@@ -137,7 +137,7 @@
   margin-right: 12px;
   overflow: hidden;
   font-size: 14px;
-  line-height: 1;
+  line-height: 22px; /* 不能是 1：overflow:hidden 会裁掉 g/y/j 下伸部分（鸿蒙更明显） */
   color: #1c1c1e;
   white-space: nowrap;
   text-overflow: ellipsis;
