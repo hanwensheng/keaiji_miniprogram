@@ -461,3 +461,19 @@
   flex: 1;
   min-width: 0;
 }
+
+/* 隐藏横向滚动条（enhanced+showScrollbar 在部分端不生效，再用样式兜底） */
+.text-sheet-fonts,
+.text-sheet-colors-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.text-sheet-fonts::-webkit-scrollbar,
+.text-sheet-colors-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+  background: transparent;
+}
