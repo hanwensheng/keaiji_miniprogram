@@ -25,6 +25,8 @@ export interface CommissionCountResult {
   merchantPhone?: string | null;
   /** 商户 ID */
   merchantId?: string | number | null;
+  /** 最低加价（与裸壳成本价相加得出最低售价） */
+  minCount?: string | number | null;
 }
 
 /** 保存商户工艺定价参数（`POST /v1/bizMerchantPrintEffect/save`，不传 pkId） */

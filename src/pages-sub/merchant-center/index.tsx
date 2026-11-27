@@ -31,6 +31,7 @@ export default function MerchantCenterPage() {
     merchantName,
     merchantPhone,
     merchantId,
+    minCount,
     monthIncomeText,
     monthSettledText,
     monthUnsettledText,
@@ -39,8 +40,12 @@ export default function MerchantCenterPage() {
   } = useMerchantCenterLogic();
 
   const handleEntryClick = (item: (typeof ACTION_ENTRIES)[number]) => {
-    if (item.key === 'pricing' && merchantId) {
-      Taro.navigateTo({ url: `${item.url}?merchantId=${encodeURIComponent(merchantId)}` });
+    if (item.key === 'pricing') {
+      const query: string[] = [];
+      if (merchantId) query.push(`merchantId=${encodeURIComponent(merchantId)}`);
+      if (minCount !== '') query.push(`minCount=${encodeURIComponent(minCount)}`);
+      const url = query.length > 0 ? `${item.url}?${query.join('&')}` : item.url;
+      Taro.navigateTo({ url });
       return;
     }
     Taro.navigateTo({ url: item.url });

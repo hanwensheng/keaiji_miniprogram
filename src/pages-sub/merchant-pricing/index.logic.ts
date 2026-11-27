@@ -11,14 +11,13 @@ export interface PricingProduct {
   supportMagSafe: boolean;
   caseCost: string;
   ringCost: string;
-  /** 建议最低售价数值（裸壳成本价 + 10） */
+  /** 建议最低售价数值（裸壳成本价 + minCount） */
   minSuggestedPrice: number;
   /** 建议最低售价展示文本 */
   minSuggestedPriceText: string;
 }
 
 const MAX_PRICE = 999999.99;
-const MIN_PRICE_MARKUP = 10;
 
 /**
  * 清洗售价输入：仅允许数字与小数点，最多 2 位小数，整数部分最多 6 位（对应 0–999,999.99）
@@ -65,14 +64,17 @@ function formatDisplayNumber(value?: string | number | null): string {
   return String(num);
 }
 
-function mapEffectToProduct(effect: BizPrintEffect): PricingProduct {
+function mapEffectToProduct(
+  effect: BizPrintEffect,
+  minCount?: string | number | null,
+): PricingProduct {
   const caseCostTotal = sumDecimals(
     effect.goodsCostPrice,
     effect.goodsPlatformPrice,
     effect.shareAmount,
   );
   const ringCostTotal = sumDecimals(effect.ringCostPrice, effect.ringGuidePrice);
-  const minSuggestedPrice = sumDecimals(caseCostTotal, MIN_PRICE_MARKUP);
+  const minSuggestedPrice = sumDecimals(caseCostTotal, minCount);
 
   return {
     printEffectId: String(effect.pkId ?? ''),
@@ -109,9 +111,11 @@ export function useMerchantPricingLogic() {
     const load = async () => {
       setLoading(true);
       try {
+        const routerMinCount = readRouterParam('minCount');
+        const needFallbackStats = !merchantId || routerMinCount === '';
         const [effects, stats] = await Promise.all([
           merchantApi.findMerchantPrintEffects(),
-          !merchantId ? merchantApi.findCommissionCount().catch(() => null) : null,
+          needFallbackStats ? merchantApi.findCommissionCount().catch(() => null) : null,
         ]);
 
         if (!active) return;
@@ -120,9 +124,16 @@ export function useMerchantPricingLogic() {
           setMerchantId(String(stats.merchantId));
         }
 
+        const resolvedMinCount =
+          routerMinCount !== ''
+            ? routerMinCount
+            : stats?.minCount != null
+              ? String(stats.minCount)
+              : 0;
+
         const first = Array.isArray(effects) ? effects[0] : null;
         if (first) {
-          setProduct(mapEffectToProduct(first));
+          setProduct(mapEffectToProduct(first, resolvedMinCount));
           const initialPrice =
             first.goodsGuidePrice != null && Number.isFinite(Number(first.goodsGuidePrice))
               ? sanitizePriceInput(String(first.goodsGuidePrice))
@@ -142,7 +153,7 @@ export function useMerchantPricingLogic() {
     return () => {
       active = false;
     };
-    // 仅首屏加载一次，merchantId 初始值来自路由参数
+    // 仅首屏加载一次，merchantId / minCount 初始值来自路由参数
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
