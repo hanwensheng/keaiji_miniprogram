@@ -461,69 +461,75 @@ export default function TextSheet({
 
   const fontView = (
     <>
-      <ScrollView
-        className='text-sheet-fonts'
-        scrollX
-        enhanced
-        showScrollbar={false}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {fontStatus !== 'ready' && (
-          <View className='text-sheet-fonts-tip'>
-            {fontStatus === 'error' ? (
-              <Text className='text-sheet-fonts-retry' onClick={requestFonts}>
-                字体加载失败，点击重试
-              </Text>
-            ) : (
-              <Text>字体加载中…</Text>
-            )}
-          </View>
-        )}
-        {fontStatus === 'ready' && !fonts.length && (
-          <View className='text-sheet-fonts-tip'>
-            <Text>暂无可用字体</Text>
-          </View>
-        )}
-
-        {fonts.map((font) => {
-          const active = draft.fontPresetKey === font.key;
-          // 该字体**任一**变体正在下载就转圈（切字重时下载的是别的变体文件）
-          const loading = font.variants.some((variant) => loadingFontKeys.includes(variant.family));
-          return (
-            <View
-              key={font.key}
-              className={`text-sheet-font-item${active ? ' text-sheet-font-item--active' : ''}`}
-              onClick={() => handlePickFont(font)}
-            >
-              {font.img ? (
-                /* ⚠️ 必须 heightFix：字体名图片高度固定 16、宽度各不相同，
-                   用 widthFix 会「宽度不变」→ 拿不到宽度就用 weapp 默认的 320px，图会被拉巨大 */
-                <Image className='text-sheet-font-img' src={font.img} mode='heightFix' />
-              ) : (
-                /* 没有字体名图 → 用字体名文字；已加载就用该字体自己渲染（同 app） */
-                <Text
-                  className='text-sheet-font-name'
-                  style={{
-                    fontFamily: isDiyFontLoaded(defaultFamilyOf(font))
-                      ? defaultFamilyOf(font)
-                      : undefined,
-                  }}
-                >
-                  {font.label}
+      {/* 外层 clip 只露出 38px、ScrollView 比它高：原生滚动条画在 ScrollView 底部，
+          被裁掉就看不见（showScrollbar={false} 在点击切字体 / 长按后再滚动会失效，样式隐藏也穿不透原生组件） */}
+      <View className='text-sheet-fonts-clip'>
+        <ScrollView
+          className='text-sheet-fonts'
+          scrollX
+          enhanced
+          showScrollbar={false}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {fontStatus !== 'ready' && (
+            <View className='text-sheet-fonts-tip'>
+              {fontStatus === 'error' ? (
+                <Text className='text-sheet-fonts-retry' onClick={requestFonts}>
+                  字体加载失败，点击重试
                 </Text>
+              ) : (
+                <Text>字体加载中…</Text>
               )}
+            </View>
+          )}
+          {fontStatus === 'ready' && !fonts.length && (
+            <View className='text-sheet-fonts-tip'>
+              <Text>暂无可用字体</Text>
+            </View>
+          )}
 
-              {/* 字体文件正在下载（中文字体几 MB，会有明显等待）：小圈**叠在字体名正中**，
+          {fonts.map((font) => {
+            const active = draft.fontPresetKey === font.key;
+            // 该字体**任一**变体正在下载就转圈（切字重时下载的是别的变体文件）
+            const loading = font.variants.some((variant) =>
+              loadingFontKeys.includes(variant.family),
+            );
+            return (
+              <View
+                key={font.key}
+                className={`text-sheet-font-item${active ? ' text-sheet-font-item--active' : ''}`}
+                onClick={() => handlePickFont(font)}
+              >
+                {font.img ? (
+                  /* ⚠️ 必须 heightFix：字体名图片高度固定 16、宽度各不相同，
+                   用 widthFix 会「宽度不变」→ 拿不到宽度就用 weapp 默认的 320px，图会被拉巨大 */
+                  <Image className='text-sheet-font-img' src={font.img} mode='heightFix' />
+                ) : (
+                  /* 没有字体名图 → 用字体名文字；已加载就用该字体自己渲染（同 app） */
+                  <Text
+                    className='text-sheet-font-name'
+                    style={{
+                      fontFamily: isDiyFontLoaded(defaultFamilyOf(font))
+                        ? defaultFamilyOf(font)
+                        : undefined,
+                    }}
+                  >
+                    {font.label}
+                  </Text>
+                )}
+
+                {/* 字体文件正在下载（中文字体几 MB，会有明显等待）：小圈**叠在字体名正中**，
                   绝对定位、不占布局，所以不会把胶囊撑大（用户 2026-10-30）。
                   ⚠️ 节点**常驻、只切 display**：增删节点会让胶囊在加载结束时轻微抖一下。 */}
-              <View
-                className='text-sheet-font-spinner'
-                style={{ display: loading ? 'block' : 'none' }}
-              />
-            </View>
-          );
-        })}
-      </ScrollView>
+                <View
+                  className='text-sheet-font-spinner'
+                  style={{ display: loading ? 'block' : 'none' }}
+                />
+              </View>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {/* 字重刻度：**只有多字重变体的字体才显示**（当前 = 思源黑体 6 档）；
           单文件字体（得意黑之类）没有粗细之分 → 整块不渲染（用户 2026-10-30，同 app） */}

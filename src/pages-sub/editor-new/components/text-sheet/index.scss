@@ -73,8 +73,14 @@
 /* ---------------- 字体视图 ---------------- */
 
 /* 字体名图片横向滚动：scroll-view 必须有确定高度才滚得起来 */
-.text-sheet-fonts {
+.text-sheet-fonts-clip {
   height: 38px;
+  overflow: hidden;
+}
+
+.text-sheet-fonts {
+  /* 比外层 clip 高 16px，原生滚动条被裁掉；胶囊本身仍是 38px，贴顶 */
+  height: 54px;
   white-space: nowrap;
 }
 
