@@ -3,11 +3,12 @@ import Taro from '@tarojs/taro';
 import { handleAuthExpired, isAuthExpiredCode } from '@/utils/auth-expired';
 import { ApiResponse, RequestConfig, ErrorCode, HTTP_MESSAGES } from './common';
 /** API 基础地址 — 根据环境切换 */
-const BASE_URL =
+export const BASE_URL =
   process.env.NODE_ENV === 'production'
     ? 'https://api.zhonghantong.vip/api'
-    : // : 'http://192.168.110.85:8080/keaiji_app_bg';
-      'https://api.zhonghantong.vip/api';
+    : 'https://test.zhonghantong.vip/api';
+// : 'http://192.168.110.85:8080/keaiji_app_bg';
+// : 'https://api.zhonghantong.vip/api';
 // 'https://api.zhonghantong.vip/api';
 
 /** 请求超时时间 (ms) */

@@ -11,6 +11,8 @@ import PayIcon from '@/assets/svgs/icon_daizhif.svg';
 import ShipIcon from '@/assets/svgs/icon_daifah.svg';
 import ReceiveIcon from '@/assets/svgs/icon_daishouh.svg';
 import DoneIcon from '@/assets/svgs/icon_yiwancheng.svg';
+import CutoutVipIcon from '@/assets/edit/icon_cutout_vip.svg';
+import CutoutArrowIcon from '@/assets/edit/icon_cutout_arrow.svg';
 // 「取消」入口 2026-11-04 随订单页「交易取消」tab 一起下线，`icon_quxiao.svg` 暂时不引用
 import { useMineLogic } from './index.logic';
 import './index.scss';
@@ -55,6 +57,9 @@ export default function MinePage() {
     isPromoter,
     displayName,
     userIdText,
+    cutoutCount,
+    hasCutoutCredits,
+    handleOpenCutoutPurchase,
     handleMenuClick,
     handleOrderEntry,
     handleLogin,
@@ -89,8 +94,46 @@ export default function MinePage() {
         </View>
       )}
 
-      {/* 我的订单卡片 */}
-      <View className='mine-card mine-order-card'>
+      {/*
+        抠图权益卡（Figma「我的」8257:27008 / 8142:30595；逻辑同 App `mine-screen`，仅登录后显示）
+        - 次数 = 0：「轻松抠图 更便捷」+ 黑色「立即充值」
+        - 次数 > 0：按钮变「详情」，下方分割线 + 「剩余抠图次数 N 次」
+      */}
+      {isLoggedIn && (
+        <View className='mine-cutout' onClick={handleOpenCutoutPurchase}>
+          <View className='mine-cutout-glow' />
+          <View className='mine-cutout-head'>
+            <View className='mine-cutout-icon'>
+              <Image className='mine-cutout-vip' src={CutoutVipIcon} />
+            </View>
+            <View className='mine-cutout-text'>
+              <Text className='mine-cutout-title'>轻松抠图 更便捷</Text>
+              <Text className='mine-cutout-sub'>开通即享-智能抠图权益</Text>
+            </View>
+            <View className='mine-cutout-btn'>
+              <Text className='mine-cutout-btn-text'>{hasCutoutCredits ? '详情' : '立即充值'}</Text>
+              <Image className='mine-cutout-btn-arrow' src={CutoutArrowIcon} />
+            </View>
+          </View>
+          {hasCutoutCredits && (
+            <>
+              <View className='mine-cutout-divider' />
+              <View className='mine-cutout-foot'>
+                <Text className='mine-cutout-foot-label'>剩余抠图次数</Text>
+                <View className='mine-cutout-foot-count'>
+                  <Text className='mine-cutout-foot-num'>{cutoutCount}</Text>
+                  <Text className='mine-cutout-foot-unit'>次</Text>
+                </View>
+              </View>
+            </>
+          )}
+        </View>
+      )}
+
+      {/* 我的订单卡片（登录后上面多了抠图卡，间距回到卡片间的 16） */}
+      <View
+        className={`mine-card mine-order-card${isLoggedIn ? ' mine-order-card--after-cutout' : ''}`}
+      >
         <View className='mine-order-head' onClick={() => handleMenuClick('order')}>
           <Text className='mine-order-title'>我的订单</Text>
           <View className='mine-order-all'>

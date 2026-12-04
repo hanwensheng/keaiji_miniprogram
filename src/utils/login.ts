@@ -1,6 +1,7 @@
 import Taro from '@tarojs/taro';
 import { userApi } from '@/api/modules/user';
 import { useAppStore } from '@/store';
+import { syncCutoutCount } from '@/utils/cutout-session';
 
 /**
  * 微信手机号快速登录（规格抽屉的「去制作」与「我的」页的「立即登录」共用）
@@ -29,6 +30,8 @@ export async function loginByPhoneCode(phoneCode: string): Promise<boolean> {
     const { setToken, setUserInfo } = useAppStore.getState();
     setToken(res.token);
     setUserInfo(res);
+    // 登录后立刻同步抠图剩余次数（首页抽屉「去制作」和「我的」页登录共用本函数）
+    void syncCutoutCount({ force: true });
     return true;
   } catch {
     Taro.showToast({ title: '登录失败，请重试', icon: 'none' });

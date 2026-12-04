@@ -1,0 +1,205 @@
+/* 抠图结果弹层（Figma「设计区 抠图c5-4 / c5-5」）
+   高度固定 583px 与 CutoutSheet 保持一致，避免处理中切成功态弹层高度跳动。 */
+
+.cutout-result-sheet {
+  padding: 0 20px 34px;
+  border-radius: 24px 24px 0 0 !important;
+}
+
+.cutout-result-sheet--visible {
+  display: flex !important;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 583px;
+  animation: cutout-result-slide-in 0.3s both;
+}
+
+@keyframes cutout-result-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cutout-result-header {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 62px;
+}
+
+.cutout-result-header-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #000;
+}
+
+.cutout-result-close {
+  position: absolute;
+  top: 23px;
+  right: 0;
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------------- 预览区（Figma 335×335） ---------------- */
+
+.cutout-result-preview {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 335px;
+  overflow: hidden;
+  background: #f2f4f5;
+  border-radius: 8px;
+  /* prettier-ignore */
+  border: 1PX solid #8f96a1;
+}
+
+.cutout-result-preview--success {
+  background: transparent;
+}
+
+/* 透明背景棋盘格：四块渐变拼出来，避免用位图 */
+.cutout-result-checker {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #e0e0e0 25%, transparent 25%),
+    linear-gradient(-45deg, #e0e0e0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e0e0e0 75%),
+    linear-gradient(-45deg, transparent 75%, #e0e0e0 75%);
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+  background-size: 16px 16px;
+}
+
+.cutout-result-image {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- 状态行与辅助文案 ---------------- */
+
+.cutout-result-status-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 20px;
+  gap: 10px;
+}
+
+.cutout-result-loading-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  animation: cutout-result-spin 0.9s linear infinite;
+}
+
+.cutout-result-success-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.cutout-result-failed-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes cutout-result-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cutout-result-status-text {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #222;
+}
+
+.cutout-result-tip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.cutout-result-tip-line {
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.cutout-result-message {
+  flex: none;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+/* ---------------- 底部操作圆钮（Figma 52×52 双环） ---------------- */
+
+.cutout-result-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: auto;
+}
+
+.cutout-result-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  background: #f7f7f7;
+  border-radius: 100px;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.1);
+}
+
+.cutout-result-action-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  border-radius: 100px;
+  /* prettier-ignore */
+  border: 3PX solid rgba(0, 0, 0, 0.1);
+}
+
+.cutout-result-icon {
+  width: 24px;
+  height: 24px;
+}

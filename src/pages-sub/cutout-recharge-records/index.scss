@@ -1,0 +1,155 @@
+/* 抠图充值记录（Figma 9620:28550）：列表左右 12、行高 72、行底 1px 分割线 */
+
+.cr-scroll {
+  width: 100%;
+}
+
+.cr-list {
+  box-sizing: border-box;
+  /* 设计稿第一行距屏顶 120，导航栏之下约 10 的呼吸位（同购买页） */
+  padding: 10px 12px 0;
+}
+
+.cr-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 72px;
+  /* prettier-ignore */
+  border-bottom: 1PX solid rgba(0, 0, 0, 0.1);
+}
+
+/* 40 白底圆，左 12 */
+.cr-badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-left: 12px;
+  background: #fff;
+  border-radius: 100px;
+}
+
+/* 21.33 白底金边小圆 + 16 皇冠 */
+.cr-badge-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 21px;
+  height: 21px;
+  background: #fff;
+  border-radius: 100px;
+  /* prettier-ignore */
+  border: 1PX solid #fec919;
+}
+
+.cr-badge-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* 文字块左 62（= 12 + 40 + 10） */
+.cr-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 10px;
+}
+
+.cr-title {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-time {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* 金额右边距 12，比标题略低（设计稿 center y 27 对 25） */
+.cr-amount {
+  flex: none;
+  align-self: flex-start;
+  margin: 16px 12px 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+  color: #000;
+  text-align: right;
+}
+
+.cr-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 120px 20px 0;
+}
+
+.cr-state-text {
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.cr-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  margin-top: 16px;
+  padding: 0 20px;
+  background: #262629;
+  border-radius: 18px;
+}
+
+.cr-retry-text {
+  font-size: 13px;
+  color: #fff;
+}
+
+.cr-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  gap: 6px;
+}
+
+.cr-more-text {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.cr-spinner {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(0, 0, 0, 0.15);
+  border-top-color: rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  animation: cr-spin 0.8s linear infinite;
+}
+
+@keyframes cr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cr-safe-bottom {
+  height: calc(20px + env(safe-area-inset-bottom));
+}

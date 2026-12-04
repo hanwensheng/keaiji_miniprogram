@@ -1,4 +1,4 @@
-import Taro, { useDidHide, useReady, useUnload } from '@tarojs/taro';
+import Taro, { useDidHide, useDidShow, useReady, useUnload } from '@tarojs/taro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import IconCopy from '@/assets/edit/icon_edit_copy.svg';
 import IconColor from '@/assets/edit/icon_edit_color.svg';
@@ -31,6 +31,9 @@ import {
 import { EMPTY_ART, getArtLayout, measureModelArt } from '@/components/design-stage/model-art';
 import type { ModelArt } from '@/components/design-stage/model-art';
 import { findCachedPhoneModel } from '@/components/spec-drawer/catalog';
+import { uploadCutoutImage } from '@/api/modules/cutout';
+import { prepareCutoutUploadImage } from '@/utils/cutout-image';
+import { consumeCutoutCount, syncCutoutCount, useCutoutCount } from '@/utils/cutout-session';
 import {
   clearWorkingDesign,
   hasDesignContent,
@@ -65,15 +68,40 @@ export {
 };
 
 export type EditorTab = 'bg' | 'fg';
-export type EditTool = 'zoom' | 'rotate' | 'text' | 'stroke';
+export type EditTool = 'zoom' | 'rotate' | 'cutout' | 'text' | 'stroke';
 
 /** 底部工具（没选中图层时禁用；**文字工具例外** —— 它随时可点，点了就新建文字图层） */
 export const EDIT_TOOLS: { id: EditTool; label: string }[] = [
   { id: 'zoom', label: '缩放' },
   { id: 'rotate', label: '旋转' },
-  { id: 'text', label: '文字' },
+  { id: 'cutout', label: '抠图' },
   { id: 'stroke', label: '描边' },
+  { id: 'text', label: '文字' },
 ];
+
+type CutoutResultState = {
+  status: 'processing' | 'success' | 'failure';
+  sourceSrc: string;
+  resultSrc?: string;
+  message?: string;
+  elementId: string;
+};
+
+function readCutoutErrorText(error: unknown, fallback: string) {
+  if (!error || typeof error !== 'object') return fallback;
+  const record = error as Record<string, unknown>;
+  const text = record.msg ?? record.message ?? record.errMsg;
+  return typeof text === 'string' && text.trim() ? text.trim() : fallback;
+}
+
+/** 抠图结果下载到本项目持久目录，避免远程图在草稿/导出阶段失效 */
+async function persistCutoutResult(remoteUri: string) {
+  const res = await Taro.downloadFile({ url: remoteUri });
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw new Error('抠图结果加载失败，请稍后重试。');
+  }
+  return persistImage(res.tempFilePath);
+}
 
 export interface PanelItem {
   id: string;
@@ -93,6 +121,8 @@ const PANEL_BY_TOOL: Record<EditTool, PanelItem[]> = {
     { id: 'horizontal', label: '水平', icon: IconHorizontal },
     { id: 'vertical', label: '垂直', icon: IconVertical },
   ],
+  // 抠图弹层打开时遮罩盖住右侧操作区，这里不需要面板项
+  cutout: [],
   text: [
     { id: 'font', label: '字体', icon: IconFont },
     { id: 'style', label: '样式', icon: IconColor },
@@ -539,6 +569,7 @@ export function useEditorNewLogic() {
 
   // 背景图 / 前景图（背景图场景为空时前景图不可用；背景图点确认后自动切前景图）
   const [tab, setTab] = useState<EditorTab>('bg');
+  const cutoutCount = useCutoutCount();
 
   /** 当前场景的图层（数组顺序 = 从下到上） */
   const layers = layersByScene[tab];
@@ -689,11 +720,20 @@ export function useEditorNewLogic() {
    * 并且**每点一次都新建一个文字图层**（哪怕当前选中的就是文字图层）——
    * 用户要的是"一直点一直出现"，位置按已有文字图层个数错开一点，免得叠在一起看不出来。
    * 想改已有文字的文案：直接点画布上那段文字即可（进编辑，不会新建）。
-   * 其余三个工具仍要求先选中图层。
+   * 其余工具仍要求先选中图层。
    */
   const handleToolClick = useCallback(
     (next: EditTool) => {
       if (!focused && next !== 'text') return;
+
+      // 「抠图」只有**未抠图过的图片图层**可点：点开底部弹层，先拉一次真实剩余次数（App 同款 /v1/appUser/find）
+      if (next === 'cutout') {
+        if (activeLayer?.type !== 'image' || activeLayer.isCutout) return;
+        setTool(next);
+        setCutoutSheetVisible(true);
+        void syncCutoutCount({ force: true });
+        return;
+      }
 
       // 「描边」= 描边样式弹层：点这个 tab **直接弹层**（和右侧操作区的「样式」是同一个功能，见 CLAUDE.md 15.4）
       // 图片 / 文字图层都支持 —— 图片是矩形外描边，文字跟着**字形**描边（异形）
@@ -737,7 +777,7 @@ export function useEditorNewLogic() {
 
       setTool(next);
     },
-    [focused, layers, updateLayers, showLayerLimitHint],
+    [focused, layers, updateLayers, showLayerLimitHint, activeLayer],
   );
   /**
    * 焦点换到**另一种类型**的图层时，底部工具跟着类型走（双向）
@@ -758,7 +798,7 @@ export function useEditorNewLogic() {
     if (activeLayerType === lastLayerTypeRef.current) return;
     lastLayerTypeRef.current = activeLayerType;
     if (activeLayerType === 'text') setTool('text');
-    else if (tool === 'text') setTool('zoom');
+    else if (tool === 'text' || (tool === 'cutout' && activeLayerType !== 'image')) setTool('zoom');
   }, [activeLayerType, tool]);
 
   const panelItems = PANEL_BY_TOOL[tool];
@@ -996,6 +1036,122 @@ export function useEditorNewLogic() {
     [activeLayer, updateLayers],
   );
 
+  // ========== 抠图（真实接口流程） ==========
+
+  const [cutoutSheetVisible, setCutoutSheetVisible] = useState(false);
+  const [cutoutResult, setCutoutResult] = useState<CutoutResultState | null>(null);
+  const cutoutBusyRef = useRef(false);
+  const awaitingCutoutPurchaseReturnRef = useRef(false);
+
+  /** 预览区用的图 = 当前选中图片图层；文字 / 没选中时为空 */
+  const cutoutImageSrc = activeLayer?.type === 'image' ? activeLayer.src : undefined;
+  /** 抠图按钮是否可用：仅未抠图过的图片图层可点（已抠图带入后不可再次抠图，同 App） */
+  const canCutout = activeLayer?.type === 'image' && !activeLayer.isCutout;
+
+  // 仅从抠图购买页返回时刷新次数（避免进页 / 相册选图返回触发多余的 /v1/appUser/find）
+  useDidShow(() => {
+    if (!awaitingCutoutPurchaseReturnRef.current) return;
+    awaitingCutoutPurchaseReturnRef.current = false;
+    void syncCutoutCount({ force: true });
+  });
+
+  /** X / 点遮罩：关弹层；工具退回「缩放」（和 app 的抠图结束行为一致） */
+  const handleCutoutSheetClose = useCallback(() => {
+    setCutoutSheetVisible(false);
+    if (tool === 'cutout') setTool('zoom');
+  }, [tool]);
+
+  const handleCutoutResultClose = useCallback(() => {
+    if (cutoutResult?.status === 'processing') return;
+    setCutoutResult(null);
+    setTool('zoom');
+  }, [cutoutResult]);
+
+  /** 开始抠图：压缩上传 → 拉回透明图 → 展示结果，用户确认后才写图层 */
+  const handleCutoutStart = useCallback(async () => {
+    if (cutoutBusyRef.current) return;
+    const target = activeLayer;
+    if (!target || target.type !== 'image' || target.isCutout || !target.src) return;
+    if (cutoutCount <= 0) {
+      Taro.showToast({ title: '抠图次数不足，请先充值', icon: 'none' });
+      return;
+    }
+
+    cutoutBusyRef.current = true;
+    setCutoutSheetVisible(false);
+    setCutoutResult({
+      status: 'processing',
+      sourceSrc: target.src,
+      elementId: target.id,
+    });
+
+    try {
+      const prepared = await prepareCutoutUploadImage(target.src);
+      let uploaded;
+      try {
+        uploaded = await uploadCutoutImage(prepared.filePath);
+      } finally {
+        prepared.dispose?.();
+      }
+      const resultSrc = await persistCutoutResult(uploaded.remoteUri);
+      setCutoutResult({
+        status: 'success',
+        sourceSrc: target.src,
+        resultSrc,
+        elementId: target.id,
+      });
+      // 服务端在出图时已扣次数；本地同步扣 1 次并拉一次真实值（同 App）
+      consumeCutoutCount();
+      void syncCutoutCount({ force: true });
+    } catch (error) {
+      setCutoutResult({
+        status: 'failure',
+        sourceSrc: target.src,
+        elementId: target.id,
+        message: readCutoutErrorText(error, '抠图失败，请稍后重试。'),
+      });
+    } finally {
+      cutoutBusyRef.current = false;
+    }
+  }, [activeLayer, cutoutCount]);
+
+  /** 确认使用抠图结果：原位替换图片 src 并标记已抠图，保持变换 / 图层位置，焦点落到该图层并切回缩放 */
+  const handleCutoutResultConfirm = useCallback(() => {
+    const result = cutoutResult;
+    if (!result || result.status !== 'success' || !result.resultSrc) return;
+
+    setCutoutResult(null);
+    if (!layers.some((layer) => layer.id === result.elementId)) {
+      Taro.showToast({ title: '原图片已变更，请重新抠图', icon: 'none' });
+      setTool('zoom');
+      return;
+    }
+
+    updateLayers((prev) =>
+      prev.map((layer) =>
+        layer.id === result.elementId ? { ...layer, src: result.resultSrc, isCutout: true } : layer,
+      ),
+    );
+    setActiveLayerId(result.elementId);
+    setTool('zoom');
+    Taro.showToast({ title: '抠图完成', icon: 'success' });
+  }, [cutoutResult, layers, updateLayers]);
+
+  const handleCutoutRecharge = useCallback(() => {
+    awaitingCutoutPurchaseReturnRef.current = true;
+    Taro.navigateTo({ url: '/pages-sub/cutout-purchase/index' }).catch(() => {
+      awaitingCutoutPurchaseReturnRef.current = false;
+    });
+  }, []);
+
+  /** 选中项不再可抠图（切到已抠图图层 / 文字 / 取消选中 / 删除图层）时，关闭弹层并把工具退回缩放 */
+  useEffect(() => {
+    if (!canCutout) {
+      if (cutoutSheetVisible) setCutoutSheetVisible(false);
+      if (tool === 'cutout') setTool('zoom');
+    }
+  }, [cutoutSheetVisible, canCutout, tool]);
+
   /** 右侧操作项：都走真实现（「字体 / 样式」按当前工具打开对应弹层，见 CLAUDE.md 15.3 / 15.4） */
   const handlePanelItem = useCallback(
     (id: string, label: string) => {
@@ -1192,7 +1348,9 @@ export function useEditorNewLogic() {
         return {
           ...prev,
           [scene]: prev[scene].map((layer) =>
-            layer.id === layerId ? { ...layer, src: filePath, base: nextBase } : layer,
+            layer.id === layerId
+              ? { ...layer, src: filePath, base: nextBase, isCutout: false }
+              : layer,
           ),
         };
       });
@@ -2085,5 +2243,16 @@ export function useEditorNewLogic() {
     strokeSheetValue,
     handleStrokeSheetClose,
     handleStrokeSheetConfirm,
+    // 抠图弹层（真实接口；只有未抠图过的图片图层可打开）
+    canCutout,
+    cutoutSheetVisible,
+    cutoutImageSrc,
+    cutoutCount,
+    handleCutoutSheetClose,
+    handleCutoutStart,
+    handleCutoutRecharge,
+    cutoutResult,
+    handleCutoutResultClose,
+    handleCutoutResultConfirm,
   };
 }

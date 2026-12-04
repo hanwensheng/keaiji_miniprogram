@@ -31,6 +31,8 @@ import LayerDrawer from './components/layer-drawer';
 import ExitPopup from './components/exit-popup';
 import TextSheet from './components/text-sheet';
 import StrokeSheet from './components/stroke-sheet';
+import CutoutSheet from './components/cutout-sheet';
+import CutoutResultSheet from './components/cutout-result-sheet';
 import './index.scss';
 
 /** 刻度尺中间那根 */
@@ -113,6 +115,17 @@ export default function EditorNew() {
     strokeSheetValue,
     handleStrokeSheetClose,
     handleStrokeSheetConfirm,
+    // 抠图弹层
+    canCutout,
+    cutoutSheetVisible,
+    cutoutImageSrc,
+    cutoutCount,
+    handleCutoutSheetClose,
+    handleCutoutStart,
+    handleCutoutRecharge,
+    cutoutResult,
+    handleCutoutResultClose,
+    handleCutoutResultConfirm,
     // 底部 ✕（前景图空场景 = 退回背景图）
     canRoundX,
     handleRoundX,
@@ -217,15 +230,16 @@ export default function EditorNew() {
       <View className='edit-tools'>
         {EDIT_TOOLS.map((item) => {
           // 「文字」和 app 一样不受"必须先选中图层"限制（点它就能新建一个文字图层）；
-          // 缩放 / 旋转 / 描边都要求先选中图层 —— 描边**图片和文字都支持**（文字跟字形描边）
-          const enabled = item.id === 'text' || focused;
+          // 「抠图」只对未抠图过的图片图层开放；缩放 / 旋转 / 描边都要求先选中图层
+          // —— 描边**图片和文字都支持**（文字跟字形描边）
+          const enabled = item.id === 'text' || (item.id === 'cutout' ? canCutout : focused);
           const active = enabled && tool === item.id;
           return (
             <View
               key={item.id}
               className={`edit-tool${active ? ' edit-tool--active' : ''}${enabled ? '' : ' edit-tool--disabled'}`}
               data-role='ui'
-              onClick={stopAnd(() => handleToolClick(item.id))}
+              onClick={enabled ? stopAnd(() => handleToolClick(item.id)) : undefined}
             >
               <Text className='edit-tool-text'>{item.label}</Text>
             </View>
@@ -634,6 +648,28 @@ export default function EditorNew() {
         onClose={handleStrokeSheetClose}
         onConfirm={handleStrokeSheetConfirm}
         onPreview={handleStylePreview}
+      />
+
+      {/* 抠图弹层：只有选中图片图层时底部「抠图」可点；次数 > 0 才能开始 */}
+      <CutoutSheet
+        visible={cutoutSheetVisible}
+        imageSrc={cutoutImageSrc}
+        remainingCount={cutoutCount}
+        onClose={handleCutoutSheetClose}
+        onStart={handleCutoutStart}
+        onRecharge={handleCutoutRecharge}
+      />
+
+      {/* 抠图结果：常驻挂载，靠 visible 显隐避免收起瞬间闪现失败态 */}
+      <CutoutResultSheet
+        visible={Boolean(cutoutResult)}
+        status={cutoutResult?.status}
+        sourceSrc={cutoutResult?.sourceSrc}
+        resultSrc={cutoutResult?.resultSrc}
+        message={cutoutResult?.message}
+        remainingCount={cutoutCount}
+        onClose={handleCutoutResultClose}
+        onConfirm={handleCutoutResultConfirm}
       />
 
       {/* 「前景图缺失」确认弹窗：前景图场景没有图层时点底部 ✓ 弹出（fixed 遮罩，盖在底部固定栏之上） */}

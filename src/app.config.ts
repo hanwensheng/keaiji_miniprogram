@@ -14,6 +14,8 @@ export default {
        */
       pages: [
         'editor-new/index',
+        'cutout-purchase/index',
+        'cutout-recharge-records/index',
         'order-confirm-new/index',
         'my-orders-new/index',
         'order-detail-new/index',

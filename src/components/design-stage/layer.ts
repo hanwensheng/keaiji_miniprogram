@@ -34,6 +34,8 @@ export interface EditorLayer {
   type: 'image' | 'text';
   /** 图片图层的图片地址 */
   src?: string;
+  /** 是否已完成抠图（抠图确认带入后置为 true，再次选中该图层时禁用「抠图」工具；重新选图替换时清除） */
+  isCutout?: boolean;
   /** 文字图层的文案（空串 = 还没输入，界面上显示「点击编辑文字」占位） */
   text?: string;
   /** 文字图层的字号（px，app 默认 24、范围 12~72） */

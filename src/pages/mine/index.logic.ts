@@ -7,6 +7,7 @@ import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { navigateToEditor } from '@/utils/editor';
 import { loginByPhoneCode } from '@/utils/login';
 import { restoreAfterLogin } from '@/utils/login-return';
+import { syncCutoutCount, useCutoutCount } from '@/utils/cutout-session';
 
 export function useMineLogic() {
   // 规格抽屉（TabBar 下标 1 = 我的；中间 add 按钮广播后由本页打开）
@@ -27,6 +28,24 @@ export function useMineLogic() {
   const isLoggedIn = !!token;
   const [isPromoter, setIsPromoter] = useState(false);
   const checkingPromoterRef = useRef(false);
+
+  /** 抠图剩余次数（跨页内存态，来源 `GET /v1/appUser/find`，同 App）；> 0 时卡片显示「详情 + 剩余次数」 */
+  const cutoutCount = useCutoutCount();
+  const hasCutoutCredits = cutoutCount > 0;
+  const awaitingCutoutPurchaseReturnRef = useRef(false);
+
+  /** 登录态就绪后同步一次次数（退出 / 失效时 `syncCutoutCount` 内部会清零） */
+  useEffect(() => {
+    void syncCutoutCount();
+  }, [token]);
+
+  /** 抠图权益卡：进购买页（`source=mine`：支付成功留在购买页，不自动返回） */
+  const handleOpenCutoutPurchase = useCallback(() => {
+    awaitingCutoutPurchaseReturnRef.current = true;
+    Taro.navigateTo({ url: '/pages-sub/cutout-purchase/index?source=mine' }).catch(() => {
+      awaitingCutoutPurchaseReturnRef.current = false;
+    });
+  }, []);
 
   /**
    * 静默查询推广商户权限（`POST /isPromoter`），同时兼作登录态探活：
@@ -83,6 +102,10 @@ export function useMineLogic() {
       return;
     }
     fetchPromoterStatus();
+    // 平时走缓存（不重复请求），仅从购买页返回或尚未同步过时请求（对齐 App）
+    const returnedFromPurchase = awaitingCutoutPurchaseReturnRef.current;
+    awaitingCutoutPurchaseReturnRef.current = false;
+    void syncCutoutCount(returnedFromPurchase ? { force: true } : undefined);
   });
 
   /** 未登录拦截：返回 `true` = 放行 */
@@ -164,6 +187,9 @@ export function useMineLogic() {
     isPromoter,
     displayName,
     userIdText,
+    cutoutCount,
+    hasCutoutCredits,
+    handleOpenCutoutPurchase,
     handleMenuClick,
     handleOrderEntry,
     handleLogin,

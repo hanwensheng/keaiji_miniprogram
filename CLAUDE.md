@@ -845,7 +845,10 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - **圆角：全部取消，直角（2026-09-30 用户要求）**：虚线框 / 壳内图片本体 / 壳内描边 / 壳外 30% ghost / 壳外描边 —— **一律直角**，`FRAME_RADIUS` 常量与 `frameRadiusOf()` 都已删除。⚠️（历史：曾要求过"四层共用虚线框的 8px 圆角"，公式是 `FRAME_RADIUS / scale`，因为这几层都套在 `transform: scale()` 里、CSS 会把圆角一起放大；若以后要恢复圆角可直接照这个思路。）四层唯一的差异只剩壳外那两层 `opacity: 0.3`。
   - 实现：与图片同变换的兄弟 `<View class="edit-photo-outline">`，靠 `content-box + border` 让边框往外长一圈；描边在图层树内、**在选中虚线框之下**（`data-role="layer"` → 点/拖描边和点图片等价）；超出壳面的部分被 `.edit-workspace-canvas` 裁掉。
   - **文字图层**：同一套字段 / 同一个弹层，但渲染是 `-webkit-text-stroke`（**跟着字形** = "异形描边"的第一种，矩形边框做不到），且**必须是"两层文字"**（描边层在流内、填充层绝对定位压在上面）—— ⚠️ **别用 `paint-order: stroke fill`**：真机认、微信开发者工具不认（细节见 15.3）；app 没有文字描边，是本项目新增。
-- **抠图（v1 明确不做，以后复用同一套字段）**：抠图图片的描边要按 **alpha 轮廓**走（app：`cutout-outline.ts` 把 alpha 边界追踪成 Path，`strokeWidth = outlineWidth * 2` + `strokeLinejoin/Linecap = round`，因为原图会盖住内侧一半）→ 到时**只换 `.edit-photo-outline` 那一块的实现**，特判/层序/字段都不用动。
+- **抠图（2026-12-03 已接真流程）**：底部工具顺序 `缩放 / 旋转 / 抠图 / 描边 / 文字`；**「抠图」只有选中图片图层时可点**（文字 / 未选中禁用）。
+  - 弹层 `components/cutout-sheet/` 是 Figma c5-1 / c5-3（金色次数卡 + `335×335` 预览 + 开始按钮）；`remainingCount === 0` 显示「轻松抠图 更便捷 / 开通即享-智能抠图权益」且按钮置灰 `开始抠图`；`remainingCount > 0` 显示「剩余抠图次数 N 次」且按钮高亮 `开始抠图（消耗1次）`，点「立即充值」进 `pages-sub/cutout-purchase/index`。每次打开弹层都 `syncCutoutCount({ force: true })` 拉一次真实次数。
+  - 开始后：`prepareCutoutUploadImage`（≤1MiB、宽高 <2000，逐档压缩）→ `POST /v1/appUserCutoutImg/saveByFile` → 结果下载并 `persistImage` 进本地 → `CutoutResultSheet`（c5-4 / c5-5，常驻挂载 + 本地缓存最后一帧防收起闪现）展示处理中（原图无遮罩 + 旋转加载图标）/ 成功（棋盘格透明底 + 扣次提示 + 双环 ✕ / ✓）/ 失败；结果出图时 `consumeCutoutCount()` + `syncCutoutCount`（同 App，服务端此时已扣），用户 ✓ 才原位替换图层 `src`（保留 transform/base），X 不回滚次数。
+  - 剩余次数与历史充值标记 `hasRecharged` 统一走 `utils/cutout-session.ts`（**`GET /v1/appUser/find` 的 `remainingCount` / `rechargeCount` / `rechargeTime`，与 App 同口径**；`GET /getUserInfo` 只校验登录态），跨页订阅、登录成功同步、购买页轮询到账、退出登录 `logout()` 时调用 `resetCutoutSession()` 重置；编辑页只在点「抠图」/ 从购买页返回 / 扣次后刷新（进页与相册选图不重复请求）。真实抠图图的描边以后仍按 **alpha 轮廓**走（app `cutout-outline.ts`，`strokeWidth = outlineWidth * 2` + round），到时只换 `.edit-photo-outline` 的实现。
 - ⚠️ **还没接的：导出/合成时的描边**。现在描边只是**视图层**叠加（`.edit-photo-outline`），导出如果按计划用 Canvas 2D 重写，必须自己再画一遍描边；app 是"导出复用同一个画布组件 + `captureRef` 截图"，所以它天然带描边（`outlinePreview` 那种临时预览值不传给它）。
 
 ### 15.5 视觉硬规则
@@ -958,6 +961,16 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 存草稿本身仍能成功（只写路径文本，storage 是另一套额度）；storage 满时 `saveDesignDraft` 的 catch 是静默丢弃，属极小概率。
   - 下单导出 `writeFile` 失败 → 抛错 → 页面提示失败，**不建单**（不会出残图）。
   - **导出产物用完即删**：`exportAndUploadDesignImages` 在 `finally` 里 `removeLocalFiles()` 删掉三张临时 PNG；`exportDesignImages` 中途失败也会删掉已写出的半成品。`pruneUnreferencedImages` 另外扫一遍用户目录根下 `design-(bg|fg|show)-<时间戳>.png` 的历史垃圾（以前从不删，一张几 MB，是吃满空间的主力）。
+
+### 15.12 抠图权益购买页（`pages-sub/cutout-purchase`，2026-12-03）
+
+> Figma「设计区 抠图c5-2」（未充值 Banner 态 `9093:26505` / 已充值次数卡态 `9620:29368` / 购买须知 `9101:27480`）；接口与 App `components/screens/craft/cutout-purchase` 对齐，UI 按新设计稿。
+
+- 入口：抠图弹层「立即充值」`navigateTo('/pages-sub/cutout-purchase/index')`；支持 `?source=mine` 区分来源（从编辑页进入支付成功后返回编辑页，从「我的」进入留在当前页）。
+- 内容接口 `GET /v1/bizCutout/find`：`banner` / `setmenuList`（数组或 JSON 字符串，字段 `pkId,setmenuPrice,setmenuCount,setmenuName,setmenuTag,setmenuIcon`）/ `rules`（支持 `<ol>`/`<ul>`/`<p>`/`<div>` 富文本或纯文本，转成购买须知列表）。
+- 购买：`POST /v1/bizCutoutOrder/save`（**`{ setmenuId, orderSource: 2 }`**，1=App 2=小程序）→ `POST /v1/bizCutoutOrder/pay/{id}` → `readPayParams` / `isMiniProgramPayParams` → `Taro.requestPayment`；支付面板 success 后轮询 `/v1/appUser/find` 的 `remainingCount` 涨上来（最多 5×800ms），再 toast 成功并按入口决定是否返回。
+- 页面结构：BasePage 导航「抠图权益」+ 头部双态（未充值过按原图比例自适应显示 Banner，最高 155；历史充值过显示金色剩余次数卡 + 右侧「充值记录」入口）+ 套餐卡（选中白底黑边、右上角 tag，无 `setmenuIcon` 时不展示默认兜底图标）+ 三特性行 + 底部固定 tip/CTA/购买须知；购买须知用自绘遮罩 + NutUI Popup，禁止 `inset-0`。
+- 未登录点购买：`rememberLoginReturn()` 后 `switchTab` 到「我的」，登录成功由 `restoreAfterLogin` 回本页。
 
 ## 16. 确认订单页（新版 `pages-sub/order-confirm-new`，2026-10-09）
 

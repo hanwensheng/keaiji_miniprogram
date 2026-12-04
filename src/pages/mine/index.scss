@@ -84,12 +84,171 @@
   background: #fff;
 }
 
+/* ===== 抠图权益卡（Figma 8257:27008 / 8142:30595） ===== */
+
+/* 距 ID 行 20；白底 + 金色描边 + 16 圆角；右上角模糊金色光晕（overflow 裁掉） */
+.mine-cutout {
+  position: relative;
+  box-sizing: border-box;
+  margin: 20px 20px 0;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 16px;
+  /* prettier-ignore */
+  border: 1PX solid rgba(254, 201, 25, 0.8);
+  box-shadow: 0 4px 16px -4px rgba(245, 158, 11, 0.08);
+}
+
+.mine-cutout-glow {
+  position: absolute;
+  right: -16px;
+  top: -50px;
+  width: 128px;
+  height: 128px;
+  background: rgba(254, 201, 25, 0.1);
+  border-radius: 9999px;
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+/* 头部：卡片总高 76（含 1 描边）→ 内容 74 */
+.mine-cutout-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 74px;
+  padding: 0 11px;
+}
+
+.mine-cutout-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  background: rgba(254, 201, 25, 0.1);
+  border-radius: 100px;
+  /* prettier-ignore */
+  border: 1PX solid #fec919;
+}
+
+.mine-cutout-vip {
+  width: 22px;
+  height: 22px;
+}
+
+.mine-cutout-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 10px;
+}
+
+.mine-cutout-title {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #5a4219;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mine-cutout-sub {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  color: #8a6a35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 黑色胶囊：左右各 12，文字 + 16 箭头（「立即充值」88 宽 / 「详情」64 宽） */
+.mine-cutout-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 12px;
+  background: #262629;
+  border-radius: 100px;
+  box-shadow:
+    0 8px 5px -6px rgba(0, 0, 0, 0.1),
+    0 10px 15px -5px rgba(0, 0, 0, 0.1);
+}
+
+.mine-cutout-btn-text {
+  font-size: 12px;
+  line-height: 12px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.mine-cutout-btn-arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* 次数 > 0：分割线（左右各 20）+ 底部一行（内容 54，总高 131） */
+.mine-cutout-divider {
+  /* prettier-ignore */
+  height: 0.5PX;
+  margin: 0 19px;
+  background: rgba(138, 106, 53, 0.5);
+}
+
+.mine-cutout-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 54px;
+  padding: 0 19px;
+}
+
+.mine-cutout-foot-label {
+  font-size: 13px;
+  line-height: 20px;
+  color: #8a6a35;
+}
+
+.mine-cutout-foot-count {
+  display: flex;
+  align-items: baseline;
+}
+
+.mine-cutout-foot-num {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 26px;
+  color: #000;
+}
+
+.mine-cutout-foot-unit {
+  margin-left: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #8a6a35;
+}
+
 /* ===== 我的订单卡片 ===== */
 
 /* 距上面 ID 那行 35（设计图量的；别的卡片之间是 16） */
 .mine-order-card {
   margin-top: 38px;
   padding: 12px;
+}
+
+/* 登录后上面是抠图卡 → 卡片间统一 16 */
+.mine-order-card--after-cutout {
+  margin-top: 16px;
 }
 
 .mine-order-head {
@@ -204,20 +363,17 @@
 /* ===== 退出登录 ===== */
 
 /**
- * **固定**在底部 TabBar 之上（设计图里它就浮在下方留白处，离 TabBar 顶 79）：
- * `custom-tab-bar` 总高 84（含安全区让位）→ 元素中心距屏底 = 84 + 79 = 163，
- * 元素自身高 52 → `bottom = 163 - 26 = 137`。⚠️ 改 TabBar 高度时这里要跟着算。
+ * 跟在功能卡片（商户中心等）后面，距列表下沿 20（页面放不下，不再固定）。
+ * 底部多留 TabBar 高度（84，与 `custom-tab-bar` 一致）+ 20（安全区已由 BasePage 的 paddingBottomSafe 预留）。
  */
 .mine-logout {
-  position: fixed;
-  bottom: 136px;
-  left: 0;
-  right: 0;
   display: flex;
-  height: 52px;
-  align-items: center;
+  height: 18px;
+  margin: 20px 0 20px;
+  padding-bottom: 104px;
+  box-sizing: content-box;
+  align-items: flex-start;
   justify-content: center;
-  z-index: 1;
 }
 
 .mine-logout-text {

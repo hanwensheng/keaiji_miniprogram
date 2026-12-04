@@ -27,6 +27,20 @@ export interface LoginResult {
 }
 
 export const userApi = {
+  /**
+   * **当前用户抠图权益**（`GET /v1/appUser/find`，与 App `userApi.find` 同一个接口）
+   *
+   * 抠图剩余次数 `remainingCount` 以这个接口为准；`GET /getUserInfo` 只用来校验登录态。
+   */
+  find() {
+    return request<Record<string, any>>({
+      url: '/v1/appUser/find',
+      method: 'GET',
+      showLoading: false,
+      showError: false,
+    });
+  },
+
   /** 小程序手机号登录 */
   miniProgramLogin(params: MiniProgramLoginParams) {
     return request<LoginResult>({

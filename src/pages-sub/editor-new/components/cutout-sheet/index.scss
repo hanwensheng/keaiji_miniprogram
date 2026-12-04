@@ -1,0 +1,259 @@
+/* 抠图预览弹层（Figma「设计区 抠图c5-1 / c5-3」）
+   壳与 text-sheet / stroke-sheet 一致：NutUI Popup 贴底 + 自绘遮罩；
+   ⚠️ 这里不能写 position: relative（Popup 自身是 fixed，写 relative 会脱离贴底）。 */
+
+.cutout-sheet {
+  padding: 0 20px 38px;
+  border-radius: 24px 24px 0 0 !important;
+}
+
+/* 高度 = 表头 62 + 权益卡 60 + 间距 12 + 预览 335 + 间距 20 + 按钮 56 + 底部 38 = 583 */
+.cutout-sheet-visible {
+  display: flex !important;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 583px;
+  animation: cutout-sheet-slide-in 0.3s both;
+}
+
+@keyframes cutout-sheet-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cutout-sheet-header {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 62px;
+}
+
+.cutout-sheet-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #000;
+}
+
+.cutout-sheet-close {
+  position: absolute;
+  top: 23px;
+  right: 0;
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------------- 会员权益卡 ---------------- */
+
+.cutout-promo {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 60px;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 8px;
+  /* prettier-ignore */
+  border: 1PX solid rgba(254, 201, 25, 0.8);
+  box-shadow: 0 4px 16px -4px rgba(245, 158, 11, 0.08);
+}
+
+/* 设计稿里是 84×84 + blur(20) 的金色光晕，贴着卡片右上角 */
+.cutout-promo-glow {
+  position: absolute;
+  right: 2px;
+  top: -24px;
+  width: 84px;
+  height: 84px;
+  background: rgba(254, 201, 25, 0.1);
+  border-radius: 100px;
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.cutout-promo-icon {
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  background: rgba(254, 201, 25, 0.1);
+  border-radius: 100px;
+  /* prettier-ignore */
+  border: 1PX solid #fec919;
+}
+
+.cutout-promo-vip {
+  width: 22px;
+  height: 22px;
+}
+
+/* 有次数态：标签 + 大号数字 + 单位，垂直居中；右侧给「立即充值」留 108px */
+.cutout-promo-count {
+  position: absolute;
+  left: 54px;
+  top: 0;
+  right: 108px;
+  display: flex;
+  align-items: center;
+  height: 60px;
+  overflow: hidden;
+}
+
+.cutout-promo-count-label {
+  flex: none;
+  font-size: 13px;
+  line-height: 18px;
+  color: #5a4219;
+  white-space: nowrap;
+}
+
+.cutout-promo-count-num {
+  flex: none;
+  margin-left: 8px;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 26px;
+  color: #000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cutout-promo-count-unit {
+  flex: none;
+  margin-left: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #5a4219;
+  white-space: nowrap;
+}
+
+/* 无次数态（Figma 5654:35154）：两行引导文案 */
+.cutout-promo-empty {
+  position: absolute;
+  left: 56px;
+  right: 112px;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 60px;
+  overflow: hidden;
+}
+
+.cutout-promo-empty-title {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #5a4219;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cutout-promo-empty-sub {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  color: #8a6a35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cutout-promo-btn {
+  position: absolute;
+  right: 12px;
+  top: 16px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 96px;
+  height: 28px;
+  padding: 0 16px;
+  background: #262629;
+  border-radius: 100px;
+  box-shadow:
+    0 8px 5px -6px rgba(0, 0, 0, 0.1),
+    0 10px 15px -5px rgba(0, 0, 0, 0.1);
+}
+
+.cutout-promo-btn-text {
+  flex: none;
+  width: 48px;
+  font-size: 12px;
+  line-height: 12px;
+  color: #fff;
+  text-align: center;
+}
+
+.cutout-promo-btn-arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------------- 预览区（Figma 335×335） ---------------- */
+
+.cutout-preview {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 335px;
+  margin: 12px 0 0;
+  overflow: hidden;
+  background: #f2f4f5;
+  border-radius: 8px;
+  /* prettier-ignore */
+  border: 1PX solid #8f96a1;
+}
+
+.cutout-preview-img {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- 开始抠图 ---------------- */
+
+.cutout-start {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  margin-top: 20px;
+  background: rgba(38, 38, 41, 0.1);
+  border-radius: 100px;
+}
+
+.cutout-start--enabled {
+  background: #262629;
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.1),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+}
+
+.cutout-start-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #fff;
+}

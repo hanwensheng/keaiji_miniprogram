@@ -14,3 +14,22 @@ export type {
   OrdCommissionFlowPage,
   SaveMerchantPrintEffectParams,
 } from './merchant';
+export {
+  CUTOUT_RECHARGE_PAGE_SIZE,
+  createCutoutOrder,
+  fetchCutoutPurchaseContent,
+  fetchCutoutRechargeRecordsPage,
+  formatRechargeTime,
+  normalizeCutoutPurchaseContent,
+  normalizeCutoutRechargeRecords,
+  resolveCutoutAssetUri,
+  uploadCutoutImage,
+} from './cutout';
+export type {
+  CutoutNoticeItem,
+  CutoutPackage,
+  CutoutPurchaseContent,
+  CutoutPurchaseResult,
+  CutoutRechargeRecord,
+  UploadedCutout,
+} from './cutout';

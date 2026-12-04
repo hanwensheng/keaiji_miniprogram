@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import Taro from '@tarojs/taro';
+import { resetCutoutSession } from '@/utils/cutout-session';
 
 export interface UserInfo {
   accountType: number;
@@ -142,6 +143,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     // 清了他的设计就白编辑了。换账号的兜底在 `restoreAfterLogin` 里做（userId 不一致就丢弃）。
     /** 主动退出登录才清这两项（带用户数据的跨页缓存）与商户上下文 */
     const clearUserData = !options?.keepUserData;
+
+    resetCutoutSession();
 
     if (clearUserData) {
       Taro.removeStorageSync('selectedAddress');

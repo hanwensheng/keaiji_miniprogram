@@ -1,0 +1,532 @@
+.cp-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* ---------------- 顶部横幅（未充值过） ---------------- */
+
+.cp-banner-wrap {
+  width: 100%;
+  max-height: 155px;
+  overflow: hidden;
+}
+
+.cp-banner {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- 顶部剩余次数卡（已充值过，Figma 9620:29368） ---------------- */
+
+.cp-remaining-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 72px;
+  margin: 10px 20px 0;
+  padding: 0 11px;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 8px;
+  /* prettier-ignore */
+  border: 1PX solid rgba(254, 201, 25, 0.8);
+  box-shadow: 0 4px 16px -4px rgba(245, 158, 11, 0.08);
+}
+
+.cp-remaining-glow {
+  position: absolute;
+  right: -8px;
+  top: -73px;
+  width: 122px;
+  height: 124px;
+  background: rgba(254, 201, 25, 0.1);
+  border-radius: 100px;
+  filter: blur(20px);
+  pointer-events: none;
+}
+
+.cp-remaining-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  background: rgba(254, 201, 25, 0.1);
+  border-radius: 100px;
+  /* prettier-ignore */
+  border: 1PX solid #fec919;
+}
+
+.cp-remaining-vip {
+  width: 22px;
+  height: 22px;
+}
+
+.cp-remaining-count {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+}
+
+.cp-remaining-label {
+  flex: none;
+  font-size: 13px;
+  line-height: 20px;
+  color: #8a6a35;
+  white-space: nowrap;
+}
+
+.cp-remaining-num {
+  flex: none;
+  margin-left: 8px;
+  overflow: hidden;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 26px;
+  color: #000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-remaining-unit {
+  flex: none;
+  margin-left: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #8a6a35;
+  white-space: nowrap;
+}
+
+.cp-remaining-divider {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  /* prettier-ignore */
+  width: 1PX;
+  height: 26px;
+  margin: 0 12px 0 8px;
+  background: rgba(138, 106, 53, 0.5);
+}
+
+.cp-remaining-records {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 36px;
+  padding-right: 4px;
+  gap: 4px;
+}
+
+.cp-remaining-records-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.cp-remaining-records-text {
+  font-size: 12px;
+  line-height: 18px;
+  color: #8a6a35;
+  white-space: nowrap;
+}
+
+/* ---------------- 套餐 ---------------- */
+
+.cp-packages {
+  padding: 12px 20px 0;
+}
+
+.cp-packages--recharged {
+  padding-top: 20px;
+}
+
+.cp-package {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: transparent;
+  border-radius: 8px;
+  /* prettier-ignore */
+  border: 1PX solid #e7e7e7;
+}
+
+.cp-package--selected {
+  background: #fff;
+  /* prettier-ignore */
+  border-color: #262629;
+}
+
+.cp-package-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 19px;
+  padding: 0 8px;
+  background: rgba(254, 201, 25, 0.6);
+  border-radius: 0 8px 0 8px;
+  gap: 3px;
+}
+
+.cp-package-badge-icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.cp-package-badge-text {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 11px;
+  color: #000;
+  white-space: nowrap;
+}
+
+.cp-package-price {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+}
+
+.cp-package-price-row {
+  display: flex;
+  align-items: baseline;
+}
+
+.cp-package-yen {
+  margin-right: 2px;
+  font-size: 12px;
+  line-height: 14px;
+  color: #000;
+}
+
+.cp-package-amount {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 34px;
+  color: #000;
+}
+
+.cp-package-count {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 14px;
+  color: #000;
+}
+
+.cp-package-divider {
+  flex: none;
+  width: 1px;
+  height: 35px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.cp-package-desc {
+  display: -webkit-box;
+  flex: 1;
+  margin-left: 20px;
+  margin-right: 12px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: #000;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cp-package-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 20px;
+}
+
+/* ---------------- 特性 ---------------- */
+
+.cp-features {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 0 24px;
+}
+
+.cp-feature {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cp-feature-divider {
+  flex: none;
+  width: 1px;
+  height: 38px;
+  background: #e4e4e7;
+}
+
+.cp-feature-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.cp-feature-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* ---------------- 加载 / 空态 ---------------- */
+
+.cp-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 72px 20px;
+}
+
+.cp-state-text {
+  font-size: 13px;
+  line-height: 20px;
+  color: rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.cp-retry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  margin-top: 16px;
+  padding: 0 20px;
+  background: #262629;
+  border-radius: 18px;
+}
+
+.cp-retry-text {
+  font-size: 13px;
+  color: #fff;
+}
+
+/* ---------------- 底部购买栏 ---------------- */
+
+.cp-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.cp-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 275px;
+  height: 29px;
+  padding: 0 11px;
+  overflow: hidden;
+  background: #fdf6e3;
+  border-radius: 12px 12px 0 0;
+  /* prettier-ignore */
+  border: 1PX solid rgba(254, 201, 25, 0.3);
+  /* prettier-ignore */
+  border-bottom: 0;
+  gap: 4px;
+}
+
+.cp-tip-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.cp-tip-text {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  color: rgba(0, 0, 0, 0.52);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cp-buy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 335px;
+  height: 56px;
+  background: #262629;
+  border-radius: 100px;
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.1),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+}
+
+.cp-buy--disabled {
+  background: rgba(38, 38, 41, 0.25);
+  box-shadow: none;
+}
+
+.cp-buy-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #fff;
+}
+
+.cp-notice-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 12px;
+  margin-top: 20px;
+}
+
+.cp-notice-link-text {
+  font-size: 12px;
+  line-height: 12px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+/* ---------------- 购买须知弹层 ---------------- */
+
+.cp-notice-sheet {
+  padding: 0 20px 38px;
+  border-radius: 24px 24px 0 0 !important;
+}
+
+.cp-notice-sheet--visible {
+  display: flex !important;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: 80vh;
+  animation: cp-notice-slide-in 0.3s both;
+}
+
+@keyframes cp-notice-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cp-notice-header {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 62px;
+}
+
+.cp-notice-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #000;
+}
+
+.cp-notice-close {
+  position: absolute;
+  top: 23px;
+  right: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.cp-notice-scroll {
+  flex: none;
+  max-height: 52vh;
+  min-height: 0;
+}
+
+.cp-notice-paragraph {
+  display: block;
+  margin-bottom: 14px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #000;
+}
+
+.cp-notice-item {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 14px;
+  padding-left: 4px;
+}
+
+.cp-notice-marker {
+  flex: none;
+  width: 18px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #000;
+}
+
+.cp-notice-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 18px;
+  word-break: break-all;
+}
+
+.cp-notice-lead {
+  color: #000;
+}
+
+.cp-notice-text {
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.cp-notice-confirm {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 56px;
+  margin-top: 20px;
+  background: #262629;
+  border-radius: 28px;
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.1),
+    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+}
+
+.cp-notice-confirm-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #fff;
+}
