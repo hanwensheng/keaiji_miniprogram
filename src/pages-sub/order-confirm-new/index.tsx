@@ -5,7 +5,9 @@ import DesignThumb from '@/components/design-thumb';
 import OrderTotalBar from '@/components/order-total-bar';
 import PaySuccessPopup from '@/components/pay-success-popup';
 import IconAddAddress from '@/assets/svgs/icon_add_addres.svg';
+import IconMoreRight from '@/assets/svgs/icon_more_right.svg';
 import IconRight from '@/assets/svgs/icon_right2.svg';
+import CouponSelectSheet from './components/coupon-select-sheet';
 import { formatMoney, useOrderConfirmNewLogic } from './index.logic';
 import './index.scss';
 
@@ -23,9 +25,18 @@ export default function OrderConfirmNew() {
   const {
     design,
     item,
+    goodsTotal,
     shippingFee,
-    totalDiscount,
     totalAmount,
+    coupons,
+    selectedCouponId,
+    selectedCoupon,
+    couponDiscount,
+    platformDiscount,
+    couponSheetVisible,
+    openCouponSheet,
+    closeCouponSheet,
+    handleConfirmCoupon,
     address,
     payPopupVisible,
     priceChange,
@@ -110,14 +121,12 @@ export default function OrderConfirmNew() {
           </View>
         </View>
 
-        {/* 费用明细：总计 / 运费 / 优惠
-            ⚠️ 运费固定 0（目前全站包邮）、优惠固定 0（暂无活动），但**两行都要显示**
-            —— 用户 2026-11-03："目前都是包邮的所以邮费都是 0，而不是 10"、"目前也是没有优惠的也显示 0" */}
+        {/* 费用明细：总计 / 运费 / 优惠券 / 平台优惠（Figma 9645:31450） */}
         <View className='oc-card oc-summary'>
           <View className='oc-summary-row'>
             <Text className='oc-summary-label'>总计</Text>
             <Text className='oc-summary-value oc-summary-value--total'>
-              <Text className='oc-money-symbol'>¥</Text> {formatMoney(totalAmount)}
+              <Text className='oc-money-symbol'>¥</Text> {formatMoney(goodsTotal)}
             </Text>
           </View>
           <View className='oc-summary-row'>
@@ -126,14 +135,34 @@ export default function OrderConfirmNew() {
               <Text className='oc-money-symbol'>¥</Text> {formatMoney(shippingFee)}
             </Text>
           </View>
+          <View className='oc-summary-row oc-summary-row--clickable' onClick={openCouponSheet}>
+            <Text className='oc-summary-label'>优惠券</Text>
+            <View className='oc-coupon-entry'>
+              {selectedCoupon && (
+                <View className='oc-coupon-tag'>
+                  <Text className='oc-coupon-tag-text'>{selectedCoupon.shortTag}</Text>
+                </View>
+              )}
+              <Text className='oc-coupon-discount'>-¥ {formatMoney(couponDiscount)}</Text>
+              <Image className='oc-coupon-arrow' src={IconMoreRight} />
+            </View>
+          </View>
           <View className='oc-summary-row'>
-            <Text className='oc-summary-label'>优惠</Text>
-            <Text className='oc-summary-value'>
-              <Text className='oc-money-symbol'>¥</Text> {formatMoney(totalDiscount)}
+            <Text className='oc-summary-label'>平台优惠</Text>
+            <Text className='oc-summary-value oc-summary-value--platform'>
+              -¥ {formatMoney(platformDiscount)}
             </Text>
           </View>
         </View>
       </View>
+
+      <CouponSelectSheet
+        visible={couponSheetVisible}
+        coupons={coupons}
+        selectedId={selectedCouponId}
+        onClose={closeCouponSheet}
+        onConfirm={handleConfirmCoupon}
+      />
 
       <PaySuccessPopup
         visible={payPopupVisible}

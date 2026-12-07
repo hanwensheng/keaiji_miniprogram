@@ -29,6 +29,7 @@ import { confirmSpecOnShelf, isSpecEffectOnShelf, loadSpecEffect } from '@/utils
 import { confirmPayResult } from '@/utils/order-pay-confirm';
 import { resolveMerchantId } from '@/utils/merchant';
 import { useAppStore } from '@/store';
+import type { OrderCouponItem } from './components/coupon-select-sheet';
 
 /**
  * 确认订单页逻辑（用户 2026-10-09 按设计图做的这套）：地址 + 商品 + 费用明细 + 下单。
@@ -72,6 +73,54 @@ const MY_ORDERS_URL = '/pages-sub/my-orders-new/index?from=cancel-pay&tab=pendin
 
 /** 材质 id：小程序没有"材质"概念（用户 2026-11-02 给的固定值） */
 const ORDER_PHONE_CASE_ID = '287322944013144066';
+
+/** 静态优惠券数据（含磁吸/裸壳多张，按适配性与到期时间倒序展示） */
+const STATIC_ORDER_COUPONS: Omit<OrderCouponItem, 'usable'>[] = [
+  {
+    id: 'coupon-mag-2',
+    type: 'magnetic',
+    badgeText: '磁吸',
+    tagText: '0元兑换券',
+    title: 'DIY手机壳兑换券(磁吸款)',
+    shortTag: '手机壳兑换券',
+    desc: '可用于兑换1个磁吸款DIY手机壳',
+    expireText: '有效期至2026.10.31',
+    expireAt: '2026-10-31',
+  },
+  {
+    id: 'coupon-mag-1',
+    type: 'magnetic',
+    badgeText: '磁吸',
+    tagText: '0元兑换券',
+    title: 'DIY手机壳兑换券(磁吸款)',
+    shortTag: '手机壳兑换券',
+    desc: '可用于兑换1个磁吸款DIY手机壳',
+    expireText: '有效期至2026.12.31',
+    expireAt: '2026-12-31',
+  },
+  {
+    id: 'coupon-bare-2',
+    type: 'bare',
+    badgeText: '裸壳',
+    tagText: '0元兑换券',
+    title: 'DIY手机壳兑换券(裸壳款)',
+    shortTag: '手机壳兑换券',
+    desc: '可用于兑换1个裸壳款DIY手机壳',
+    expireText: '有效期至2026.11.30',
+    expireAt: '2026-11-30',
+  },
+  {
+    id: 'coupon-bare-1',
+    type: 'bare',
+    badgeText: '裸壳',
+    tagText: '0元兑换券',
+    title: 'DIY手机壳兑换券(裸壳款)',
+    shortTag: '手机壳兑换券',
+    desc: '可用于兑换1个裸壳款DIY手机壳',
+    expireText: '有效期至2026.12.31',
+    expireAt: '2026-12-31',
+  },
+];
 
 /**
  * 金额展示：**0 显示 `0`，不是 0 才带两位小数**
@@ -305,15 +354,47 @@ export function useOrderConfirmNewLogic() {
   const shippingFee = SHIPPING_FEE;
 
   /**
-   * 优惠金额：**目前没有优惠活动，固定 0**
-   *
-   * 用户 2026-11-03：\"目前也是没有优惠的也显示 0\" —— 所以费用明细里保留「优惠」这一行、
-   * 金额显示 `0.00`（不是隐藏）。将来接优惠券时改这一处。
+   * 优惠券匹配与排序：
+   * 1. 仅款式与当前订单一致的兑换券可用（磁吸订单仅磁吸券可用，裸壳订单仅裸壳券可用）
+   * 2. 可用券排在不可用券前面，组内按到期时间倒序
+   * 3. 有适配可用券时默认选中排序第一张；无可用券则不选中
    */
-  const totalDiscount = 0;
+  const orderCouponType: 'magnetic' | 'bare' = design?.magnet === 'magnetic' ? 'magnetic' : 'bare';
 
-  /** 底栏「总计」= 商品金额 + 运费 − 优惠（优惠为 0，所以当前就是商品金额） */
-  const totalAmount = Number((goodsTotal + shippingFee - totalDiscount).toFixed(2));
+  const coupons = useMemo<OrderCouponItem[]>(() => {
+    return STATIC_ORDER_COUPONS.map((one) => ({
+      ...one,
+      usable: one.type === orderCouponType,
+    })).sort((a, b) => {
+      if (a.usable !== b.usable) return a.usable ? -1 : 1;
+      return b.expireAt.localeCompare(a.expireAt);
+    });
+  }, [orderCouponType]);
+
+  const [selectedCouponId, setSelectedCouponId] = useState<string | null>(
+    () => coupons.find((one) => one.usable)?.id ?? null,
+  );
+  const [couponSheetVisible, setCouponSheetVisible] = useState(false);
+
+  const openCouponSheet = useCallback(() => setCouponSheetVisible(true), []);
+  const closeCouponSheet = useCallback(() => setCouponSheetVisible(false), []);
+  const handleConfirmCoupon = useCallback((nextId: string | null) => {
+    setSelectedCouponId(nextId);
+    setCouponSheetVisible(false);
+  }, []);
+
+  const selectedCoupon = useMemo(
+    () => coupons.find((one) => one.usable && one.id === selectedCouponId) ?? null,
+    [coupons, selectedCouponId],
+  );
+
+  /** 优惠券抵扣（0元兑换券抵扣全额商品价）与平台优惠 */
+  const couponDiscount = selectedCoupon ? goodsTotal : 0;
+  const platformDiscount = 0;
+  const totalDiscount = Number((couponDiscount + platformDiscount).toFixed(2));
+
+  /** 底栏「总计」= 商品金额 + 运费 − 优惠券抵扣 − 平台优惠 */
+  const totalAmount = Math.max(0, Number((goodsTotal + shippingFee - totalDiscount).toFixed(2)));
 
   /**
    * 「价格变更」提醒（用户 2026-11-12）
@@ -679,9 +760,18 @@ export function useOrderConfirmNewLogic() {
     items,
     goodsTotal,
     shippingFee,
-    /** 优惠金额（目前固定 0） */
+    /** 优惠金额 */
     totalDiscount,
     totalAmount,
+    coupons,
+    selectedCouponId,
+    selectedCoupon,
+    couponDiscount,
+    platformDiscount,
+    couponSheetVisible,
+    openCouponSheet,
+    closeCouponSheet,
+    handleConfirmCoupon,
     address,
     payPopupVisible,
     /** 「价格变更」弹窗的新单价（null = 不弹） */

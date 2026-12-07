@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Taro, { useDidShow } from '@tarojs/taro';
 import { useAppStore } from '@/store';
 import { userApi } from '@/api/modules/user';
-import { useSpecDrawer } from '@/hooks/useSpecDrawer';
+import { useSpecDrawer, SPEC_DRAWER_OPEN_EVENT } from '@/hooks/useSpecDrawer';
 import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 import { navigateToEditor } from '@/utils/editor';
 import { loginByPhoneCode } from '@/utils/login';
@@ -12,6 +12,23 @@ import { syncCutoutCount, useCutoutCount } from '@/utils/cutout-session';
 export function useMineLogic() {
   // 规格抽屉（TabBar 下标 1 = 我的；中间 add 按钮广播后由本页打开）
   const { specDrawerVisible, closeSpecDrawer } = useSpecDrawer(1);
+
+  /** 兑换码弹窗显隐（静态演示：点击「兑换码兑换」打开） */
+  const [redeemDialogVisible, setRedeemDialogVisible] = useState(false);
+  const openRedeemDialog = useCallback(() => setRedeemDialogVisible(true), []);
+  const closeRedeemDialog = useCallback(() => setRedeemDialogVisible(false), []);
+
+  /** 兑换成功弹窗点「查看」→ 关闭弹窗并跳转我的优惠券页 */
+  const handleViewCoupons = useCallback(() => {
+    closeRedeemDialog();
+    Taro.navigateTo({ url: '/pages-sub/my-coupons/index' });
+  }, [closeRedeemDialog]);
+
+  /** 兑换成功弹窗点「去使用」→ 关闭弹窗并打开本页规格抽屉 */
+  const handleUseRedeemedCoupon = useCallback(() => {
+    closeRedeemDialog();
+    Taro.eventCenter.trigger(SPEC_DRAWER_OPEN_EVENT, 1);
+  }, [closeRedeemDialog]);
 
   /** 抽屉「去制作」回调：关抽屉 → 进编辑页（与首页 handleConfirm 完全一致） */
   const handleSpecConfirm = useCallback(
@@ -129,6 +146,9 @@ export function useMineLogic() {
       case 'address':
         Taro.navigateTo({ url: '/pages-sub/address/index' });
         break;
+      case 'coupons':
+        Taro.navigateTo({ url: '/pages-sub/my-coupons/index' });
+        break;
       case 'order':
         Taro.navigateTo({ url: '/pages-sub/my-orders-new/index' });
         break;
@@ -143,7 +163,8 @@ export function useMineLogic() {
 
   const handleMenuClick = useCallback(
     (type: string) => {
-      if (!ensureLoggedIn()) return;
+      // 静态页面阶段暂不对「我的优惠券」拦未登录态，接接口时统一收口至 ensureLoggedIn
+      if (type !== 'coupons' && !ensureLoggedIn()) return;
       navigateByType(type);
     },
     [ensureLoggedIn, navigateByType],
@@ -197,5 +218,10 @@ export function useMineLogic() {
     specDrawerVisible,
     closeSpecDrawer,
     handleSpecConfirm,
+    redeemDialogVisible,
+    openRedeemDialog,
+    closeRedeemDialog,
+    handleViewCoupons,
+    handleUseRedeemedCoupon,
   };
 }

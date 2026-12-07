@@ -1,8 +1,11 @@
 import { View, Text, Image, Button } from '@tarojs/components';
 import BasePage from '@/components/base-page';
 import SpecDrawer from '@/components/spec-drawer';
+import RedeemDialog from '@/components/redeem-dialog';
 import { useTabBar } from '@/hooks/useTabBar';
 import AddressIcon from '@/assets/svgs/icon_addres.svg';
+import CouponIcon from '@/assets/svgs/icon_coupon.svg';
+import RedeemGiftIcon from '@/assets/svgs/icon_redeem_gift.svg';
 import ServiceIcon from '@/assets/svgs/icon_customer_service.svg';
 import MerchantIcon from '@/assets/svgs/icon_shanghu.svg';
 import AvatarIcon from '@/assets/svgs/icon_avatar.svg';
@@ -41,14 +44,22 @@ const ORDER_ENTRIES = [
   { key: 'completed', label: '已完成', icon: DoneIcon },
 ];
 
+interface FnEntry {
+  key: string;
+  label: string;
+  icon: string;
+  compactIcon?: boolean;
+}
+
 /** 功能卡片常驻项 */
-const FN_ENTRIES = [
+const FN_ENTRIES: FnEntry[] = [
   { key: 'address', label: '地址管理', icon: AddressIcon },
+  { key: 'coupons', label: '我的优惠券', icon: CouponIcon, compactIcon: true },
   { key: 'service', label: '联系客服', icon: ServiceIcon },
 ];
 
 /** 仅推广商户可见（由 `/isPromoter` 接口判定） */
-const MERCHANT_ENTRY = { key: 'merchant', label: '商户中心', icon: MerchantIcon };
+const MERCHANT_ENTRY: FnEntry = { key: 'merchant', label: '商户中心', icon: MerchantIcon };
 
 export default function MinePage() {
   useTabBar(1);
@@ -67,6 +78,11 @@ export default function MinePage() {
     specDrawerVisible,
     closeSpecDrawer,
     handleSpecConfirm,
+    redeemDialogVisible,
+    openRedeemDialog,
+    closeRedeemDialog,
+    handleViewCoupons,
+    handleUseRedeemedCoupon,
   } = useMineLogic();
 
   const fnEntries = isLoggedIn && isPromoter ? [...FN_ENTRIES, MERCHANT_ENTRY] : FN_ENTRIES;
@@ -155,12 +171,26 @@ export default function MinePage() {
         </View>
       </View>
 
+      {/* 兑换码兑换卡片（Figma 9645:32049；静态页阶段点击直接打开兑换弹窗） */}
+      <View className='mine-redeem-card' onClick={openRedeemDialog}>
+        <Image className='mine-redeem-icon' src={RedeemGiftIcon} mode='aspectFit' />
+        <View className='mine-redeem-text'>
+          <Text className='mine-redeem-title'>兑换码兑换</Text>
+          <Text className='mine-redeem-sub'>输入兑换码，领取免费福利</Text>
+        </View>
+        <Image className='mine-redeem-arrow' src={MoreRightIcon} />
+      </View>
+
       {/* 功能卡片（行之间的分割线由 scss 的 `+` 伪元素画，左侧缩进与文字对齐） */}
       <View className='mine-card mine-fn-card'>
         {fnEntries.map((item) => (
           <View key={item.key} className='mine-fn-row' onClick={() => handleMenuClick(item.key)}>
             <View className='mine-fn-icon-wrap'>
-              <Image className='mine-fn-icon' src={item.icon} mode='aspectFit' />
+              <Image
+                className={`mine-fn-icon${item.compactIcon ? ' mine-fn-icon--compact' : ''}`}
+                src={item.icon}
+                mode='aspectFit'
+              />
             </View>
             <Text className='mine-fn-label'>{item.label}</Text>
             <Image className='mine-fn-arrow' src={MoreRightIcon} />
@@ -178,6 +208,13 @@ export default function MinePage() {
         visible={specDrawerVisible}
         onClose={closeSpecDrawer}
         onConfirm={handleSpecConfirm}
+      />
+
+      <RedeemDialog
+        visible={redeemDialogVisible}
+        onClose={closeRedeemDialog}
+        onViewCoupons={handleViewCoupons}
+        onUseCoupon={handleUseRedeemedCoupon}
       />
     </BasePage>
   );

@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Group 1000001416">
+<path id="Rectangle 1309" d="M0 7C0 5.89543 0.895431 5 2 5H22C23.1046 5 24 5.89543 24 7V11H0V7Z" fill="#262629"/>
+<path id="Rectangle 1310" d="M2 12H22V22C22 23.1046 21.1046 24 20 24H4C2.89543 24 2 23.1046 2 22V12Z" fill="#262629"/>
+<mask id="stroke0_0_29" fill="white">
+<path d="M4 3.5C4 1.567 5.567 0 7.5 0H8C10.2091 0 12 1.79086 12 4V7H7.5C5.567 7 4 5.433 4 3.5Z"/>
+</mask>
+<path id="Rectangle 1312" d="M12 7V4C12 1.79086 10.2091 0 8 0H7.5C5.567 0 4 1.567 4 3.5C4 5.433 5.567 7 7.5 7H12Z" stroke-width="4" stroke="#262629" mask="url(#stroke0_0_29)"/>
+<mask id="stroke1_0_29" fill="white">
+<path d="M12 4C12 1.79086 13.7909 0 16 0H16.5C18.433 0 20 1.567 20 3.5C20 5.433 18.433 7 16.5 7H12V4Z"/>
+</mask>
+<path id="Rectangle 1313" d="M12 7H16.5C18.433 7 20 5.433 20 3.5C20 1.567 18.433 0 16.5 0H16C13.7909 0 12 1.79086 12 4V7Z" stroke-width="4" stroke="#262629" mask="url(#stroke1_0_29)"/>
+<rect id="Rectangle 1311" x="10" y="5" width="4" height="19" fill="#FEC919"/>
+</g>
+</svg>

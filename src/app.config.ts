@@ -25,6 +25,7 @@ export default {
         'merchant-pricing/index',
         'address/index',
         'add-address/index',
+        'my-coupons/index',
         'draft/index',
         'model-3d/index',
         'preview/index',

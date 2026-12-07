@@ -1,0 +1,330 @@
+/* 确认订单「选择优惠券」底部抽屉（Figma 9652:32476） */
+
+.coupon-sheet-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1001;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.coupon-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1002;
+  display: flex;
+  height: 603px;
+  max-height: 85vh;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px 24px 0 0;
+  background: #ffffff;
+  animation: coupon-sheet-slide-in 0.28s both;
+}
+
+@keyframes coupon-sheet-slide-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.coupon-sheet-header {
+  display: flex;
+  height: 62px;
+  padding: 0 20px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.coupon-sheet-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  color: #000000;
+}
+
+.coupon-sheet-close {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  margin-right: -8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.coupon-sheet-close-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.coupon-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.coupon-sheet-empty {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.coupon-sheet-empty-icon-wrap {
+  position: relative;
+  width: 38px;
+  height: 50px;
+}
+
+.coupon-sheet-empty-zz {
+  position: absolute;
+  top: -2.6px;
+  left: 18.6px;
+  width: 20.626px;
+  height: 14.947px;
+}
+
+.coupon-sheet-empty-coupon {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 38px;
+  height: 38px;
+}
+
+.coupon-sheet-empty-text {
+  margin-top: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  letter-spacing: 3px;
+  color: rgba(0, 0, 0, 0.3);
+  text-align: center;
+}
+
+.coupon-sheet-scroll {
+  height: 100%;
+}
+
+.coupon-sheet-list {
+  display: flex;
+  padding: 0 20px 16px;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.coupon-sheet-card {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 110px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #ffffff;
+  align-items: stretch;
+  /* prettier-ignore */
+  border: 1PX solid rgba(0, 0, 0, 0.1);
+}
+
+.coupon-sheet-card--selected {
+  /* prettier-ignore */
+  border: 1PX solid #262629;
+}
+
+.coupon-sheet-card-left {
+  position: relative;
+  width: 110px;
+  height: 100%;
+  flex: none;
+  overflow: hidden;
+  background: rgba(255, 246, 218, 1);
+}
+
+.coupon-sheet-card--disabled .coupon-sheet-card-left {
+  background: #f9f9f9;
+}
+
+.coupon-sheet-corner-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
+}
+
+.coupon-sheet-corner-bg--disabled {
+  background: linear-gradient(135deg, rgba(38, 38, 41, 0.1) 50%, transparent 50%);
+}
+
+.coupon-sheet-corner-text {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 2;
+  display: flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+}
+
+.coupon-sheet-corner-label {
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+  transform: rotate(-45deg);
+}
+
+.coupon-sheet-corner-label--magnetic {
+  color: #000000;
+}
+
+.coupon-sheet-corner-label--bare {
+  color: #fff6da;
+}
+
+.coupon-sheet-corner-label--disabled {
+  color: #f9f9f9;
+}
+
+.coupon-sheet-left-content {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  padding-top: 20px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.coupon-sheet-phone-icon {
+  width: 22.8px;
+  height: 38px;
+  flex: none;
+}
+
+.coupon-sheet-card--disabled .coupon-sheet-phone-icon {
+  opacity: 0.3;
+}
+
+.coupon-sheet-left-tag {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #1c1c1e;
+}
+
+.coupon-sheet-card--disabled .coupon-sheet-left-tag {
+  color: rgba(28, 28, 30, 0.3);
+}
+
+.coupon-sheet-card-right {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  align-items: center;
+}
+
+.coupon-sheet-card-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+}
+
+.coupon-sheet-card-title {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  color: #000000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coupon-sheet-card--disabled .coupon-sheet-card-title {
+  color: rgba(0, 0, 0, 0.3);
+}
+
+.coupon-sheet-card-desc {
+  margin-top: 8px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 15px;
+  color: rgba(0, 0, 0, 0.5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coupon-sheet-card--disabled .coupon-sheet-card-desc {
+  color: rgba(0, 0, 0, 0.3);
+}
+
+.coupon-sheet-card-expire {
+  margin-top: auto;
+  font-size: 12px;
+  line-height: 17px;
+  color: rgba(0, 0, 0, 0.3);
+}
+
+.coupon-sheet-card--disabled .coupon-sheet-card-expire {
+  color: rgba(0, 0, 0, 0.2);
+}
+
+.coupon-sheet-radio {
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  flex: none;
+}
+
+.coupon-sheet-radio-disabled {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.05);
+  /* prettier-ignore */
+  border: 1PX solid rgba(0, 0, 0, 0.1);
+}
+
+.coupon-sheet-footer {
+  flex: none;
+  padding: 12px 20px 38px;
+  background: #ffffff;
+}
+
+.coupon-sheet-confirm {
+  display: flex;
+  width: 100%;
+  height: 56px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 100px;
+  background: #262629;
+  box-shadow:
+    0 8px 10px -6px rgba(0, 0, 0, 0.1),
+    0 20px 25px -5px rgba(0, 0, 0, 0.1);
+}
+
+.coupon-sheet-confirm-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 18px;
+  color: #ffffff;
+}

@@ -200,7 +200,7 @@
 /* ---------------- 费用明细卡片 ---------------- */
 
 .oc-summary {
-  padding: 16px 12px;
+  padding: 20px 12px;
 }
 
 .oc-summary-row {
@@ -212,6 +212,10 @@
   &:last-child {
     margin-bottom: 0;
   }
+}
+
+.oc-summary-row--clickable {
+  min-height: 18px;
 }
 
 .oc-summary-label {
@@ -226,6 +230,50 @@
   color: #000000;
   line-height: 18px;
   font-weight: 600;
+}
+
+.oc-summary-value--platform {
+  font-size: 12px;
+}
+
+.oc-coupon-entry {
+  display: flex;
+  align-items: center;
+}
+
+.oc-coupon-tag {
+  box-sizing: border-box;
+  display: flex;
+  height: 18px;
+  margin-right: 8px;
+  padding: 0 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  background: #fffae9;
+  /* prettier-ignore */
+  border: 1PX solid #ffe286;
+}
+
+.oc-coupon-tag-text {
+  font-size: 11px;
+  line-height: 14px;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.oc-coupon-discount {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #ff2a00;
+}
+
+.oc-coupon-arrow {
+  width: 16px;
+  height: 16px;
+  margin-left: 1px;
+  flex: none;
 }
 
 /* 首行「总计」的值再重一点（设计图里它比运费/优惠两行更醒目） */

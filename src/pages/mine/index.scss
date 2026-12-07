@@ -307,7 +307,55 @@
   color: rgba(0, 0, 0, 0.7);
 }
 
-/* ===== 功能卡片（地址管理 / 联系客服） ===== */
+/* ===== 兑换码兑换卡片（Figma 9645:32049） ===== */
+
+.mine-redeem-card {
+  box-sizing: border-box;
+  display: flex;
+  height: 56px;
+  margin: 16px 20px 0;
+  padding: 0 16px 0 18px;
+  align-items: center;
+  border-radius: 16px;
+  background: #fffae9;
+  /* prettier-ignore */
+  border: 1PX solid #fec919;
+}
+
+.mine-redeem-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.mine-redeem-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin-left: 16px;
+  flex-direction: column;
+}
+
+.mine-redeem-title {
+  font-size: 14px;
+  line-height: 18px;
+  color: #000000;
+}
+
+.mine-redeem-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 17px;
+  color: rgba(0, 0, 0, 0.5);
+}
+
+.mine-redeem-arrow {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* ===== 功能卡片（地址管理 / 我的优惠券 / 联系客服） ===== */
 
 .mine-fn-row {
   position: relative;
@@ -344,6 +392,11 @@
 .mine-fn-icon {
   width: 20px;
   height: 20px;
+}
+
+.mine-fn-icon--compact {
+  width: 16px;
+  height: 16px;
 }
 
 .mine-fn-label {
