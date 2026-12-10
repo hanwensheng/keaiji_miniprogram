@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from '@tarojs/components';
 import IconClose from '@/assets/svgs/icon_popup_close.svg';
-import IconCouponEmpty from '@/assets/svgs/icon_coupon_empty.svg';
-import IconCouponEmptyZz from '@/assets/svgs/icon_coupon_empty_zz.svg';
+import IconCouponEmpty from '@/assets/images/icon_coupon_empty.png';
+import IconCouponEmptyZz from '@/assets/images/icon_coupon_empty_zz.png';
 import IconCouponPhone from '@/assets/svgs/icon_coupon_phone.svg';
 import IconRadio from '@/assets/svgs/icon_radio.svg';
 import IconYellowRadio from '@/assets/svgs/icon_yellow_radio.svg';
