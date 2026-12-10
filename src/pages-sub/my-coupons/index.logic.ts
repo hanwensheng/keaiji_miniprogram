@@ -8,10 +8,10 @@ import {
 } from '@/api/modules/voucher';
 import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
 
-export type CouponTabKey = 'all' | 'used' | 'expired';
+export type CouponTabKey = 'unused' | 'used' | 'expired';
 
-export const COUPON_TABS: { key: CouponTabKey; label: string; voucherStatus?: number }[] = [
-  { key: 'all', label: '全部' },
+export const COUPON_TABS: { key: CouponTabKey; label: string; voucherStatus: number }[] = [
+  { key: 'unused', label: '待使用', voucherStatus: VoucherStatus.UN_USE },
   { key: 'used', label: '已使用', voucherStatus: VoucherStatus.USED },
   { key: 'expired', label: '已过期', voucherStatus: VoucherStatus.EXPIRED },
 ];
@@ -38,7 +38,7 @@ function resolveHasMore(loadedRawCount: number, rawCount: number, total?: number
 }
 
 export function useMyCouponsLogic() {
-  const [activeTab, setActiveTab] = useState<CouponTabKey>('all');
+  const [activeTab, setActiveTab] = useState<CouponTabKey>('unused');
   const [coupons, setCoupons] = useState<VoucherItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -46,7 +46,8 @@ export function useMyCouponsLogic() {
   const [hasMore, setHasMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const activeVoucherStatus = COUPON_TABS.find((tab) => tab.key === activeTab)?.voucherStatus;
+  const activeVoucherStatus =
+    COUPON_TABS.find((tab) => tab.key === activeTab)?.voucherStatus ?? VoucherStatus.UN_USE;
 
   const pageRef = useRef(1);
   const loadedRawCountRef = useRef(0);
@@ -56,7 +57,7 @@ export function useMyCouponsLogic() {
   const refreshingRef = useRef(false);
   const hasLoadedOnceRef = useRef(false);
   const errorMessageRef = useRef('');
-  const activeVoucherStatusRef = useRef<number | undefined>(activeVoucherStatus);
+  const activeVoucherStatusRef = useRef<number>(activeVoucherStatus);
   couponsRef.current = coupons;
   errorMessageRef.current = errorMessage;
   activeVoucherStatusRef.current = activeVoucherStatus;
