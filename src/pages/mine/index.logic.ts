@@ -13,9 +13,8 @@ export function useMineLogic() {
   // 规格抽屉（TabBar 下标 1 = 我的；中间 add 按钮广播后由本页打开）
   const { specDrawerVisible, closeSpecDrawer } = useSpecDrawer(1);
 
-  /** 兑换码弹窗显隐（静态演示：点击「兑换码兑换」打开） */
+  /** 兑换码弹窗显隐（点击「兑换码兑换」前需先校验登录） */
   const [redeemDialogVisible, setRedeemDialogVisible] = useState(false);
-  const openRedeemDialog = useCallback(() => setRedeemDialogVisible(true), []);
   const closeRedeemDialog = useCallback(() => setRedeemDialogVisible(false), []);
 
   /** 兑换成功弹窗点「查看」→ 关闭弹窗并跳转我的优惠券页 */
@@ -94,10 +93,11 @@ export function useMineLogic() {
       });
   }, []);
 
-  /** 登录态变化（如在本页完成登录/退出登录）立即同步商户中心权限 */
+  /** 登录态变化（如在本页完成登录/退出登录）立即同步商户中心权限与弹窗状态 */
   useEffect(() => {
     if (!token) {
       setIsPromoter(false);
+      setRedeemDialogVisible(false);
       return;
     }
     fetchPromoterStatus();
@@ -132,6 +132,11 @@ export function useMineLogic() {
     return false;
   }, [isLoggedIn]);
 
+  const openRedeemDialog = useCallback(() => {
+    if (!ensureLoggedIn()) return;
+    setRedeemDialogVisible(true);
+  }, [ensureLoggedIn]);
+
   /** 订单状态入口（设计图那 5 个小格子）→ 打开订单列表并选中对应 tab */
   const handleOrderEntry = useCallback(
     (tabKey: string) => {
@@ -163,8 +168,7 @@ export function useMineLogic() {
 
   const handleMenuClick = useCallback(
     (type: string) => {
-      // 静态页面阶段暂不对「我的优惠券」拦未登录态，接接口时统一收口至 ensureLoggedIn
-      if (type !== 'coupons' && !ensureLoggedIn()) return;
+      if (!ensureLoggedIn()) return;
       navigateByType(type);
     },
     [ensureLoggedIn, navigateByType],

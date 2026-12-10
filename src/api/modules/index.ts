@@ -33,3 +33,19 @@ export type {
   CutoutRechargeRecord,
   UploadedCutout,
 } from './cutout';
+export {
+  VOUCHER_PAGE_SIZE,
+  VoucherStatus,
+  exchangeVoucher,
+  fetchVoucherPage,
+  formatValidDateText,
+  normalizeVoucherItem,
+  normalizeVoucherPage,
+} from './voucher';
+export type {
+  FetchVoucherPageParams,
+  RawOrdVoucherBeanVO,
+  VoucherItem,
+  VoucherPageResult,
+  VoucherStyleType,
+} from './voucher';

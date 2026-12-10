@@ -214,6 +214,12 @@
   border: 3PX solid rgba(0, 0, 0, 0.1);
 }
 
+.redeem-btn--disabled {
+  background: #d9d9d9;
+  color: rgba(255, 255, 255, 0.9);
+  border-color: #d9d9d9;
+}
+
 .redeem-success-actions .redeem-btn {
   flex: 1;
   padding: 0;

@@ -28,6 +28,12 @@ import { goBackOrTab } from '@/utils/navigation';
 import { confirmSpecOnShelf, isSpecEffectOnShelf, loadSpecEffect } from '@/utils/spec-effect';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
 import { resolveMerchantId } from '@/utils/merchant';
+import {
+  VOUCHER_PAGE_SIZE,
+  VoucherStatus,
+  fetchVoucherPage,
+  type VoucherItem,
+} from '@/api/modules/voucher';
 import { useAppStore } from '@/store';
 import type { OrderCouponItem } from './components/coupon-select-sheet';
 
@@ -74,53 +80,60 @@ const MY_ORDERS_URL = '/pages-sub/my-orders-new/index?from=cancel-pay&tab=pendin
 /** 材质 id：小程序没有"材质"概念（用户 2026-11-02 给的固定值） */
 const ORDER_PHONE_CASE_ID = '287322944013144066';
 
-/** 静态优惠券数据（含磁吸/裸壳多张，按适配性与到期时间倒序展示） */
-const STATIC_ORDER_COUPONS: Omit<OrderCouponItem, 'usable'>[] = [
-  {
-    id: 'coupon-mag-2',
-    type: 'magnetic',
-    badgeText: '磁吸',
-    tagText: '0元兑换券',
-    title: 'DIY手机壳兑换券(磁吸款)',
+/** 首屏/下拉刷新在前面页被过滤光时最多连续翻取的页数 */
+const MAX_FIRST_FETCH_PAGES = 10;
+/** 单次上拉加载在当前页被过滤光时最多连续翻取的页数 */
+const MAX_LOAD_MORE_PAGES = 5;
+/** 首屏/下拉刷新尽量凑足的最少未使用券数（保证列表能触发上拉滚动） */
+const MIN_INITIAL_UNUSED_COUNT = 5;
+
+function dedupeVouchers(list: VoucherItem[]) {
+  const seen = new Set<string>();
+  return list.filter((one) => {
+    if (seen.has(one.id)) return false;
+    seen.add(one.id);
+    return true;
+  });
+}
+
+function filterUnusedVouchers(list: VoucherItem[]): VoucherItem[] {
+  return list.filter((item) => item.voucherStatus === VoucherStatus.UN_USE && item.usable);
+}
+
+function resolveVoucherHasMore(loadedRawCount: number, rawCount: number, total?: number): boolean {
+  if (rawCount <= 0) return false;
+  if (total !== undefined) return loadedRawCount < total;
+  return rawCount >= VOUCHER_PAGE_SIZE;
+}
+
+function mapVoucherToOrderCoupon(
+  voucher: VoucherItem,
+  orderCouponType: 'magnetic' | 'bare',
+): OrderCouponItem {
+  const styleMatched = voucher.type === orderCouponType;
+  const usable = voucher.usable && styleMatched;
+  return {
+    id: voucher.id,
+    voucherNo: voucher.voucherNo,
+    type: voucher.type,
+    badgeText: voucher.badgeText,
+    tagText: voucher.tagText,
+    title: voucher.title,
     shortTag: '手机壳兑换券',
-    desc: '可用于兑换1个磁吸款DIY手机壳',
-    expireText: '有效期至2026.10.31',
-    expireAt: '2026-10-31',
-  },
-  {
-    id: 'coupon-mag-1',
-    type: 'magnetic',
-    badgeText: '磁吸',
-    tagText: '0元兑换券',
-    title: 'DIY手机壳兑换券(磁吸款)',
-    shortTag: '手机壳兑换券',
-    desc: '可用于兑换1个磁吸款DIY手机壳',
-    expireText: '有效期至2026.12.31',
-    expireAt: '2026-12-31',
-  },
-  {
-    id: 'coupon-bare-2',
-    type: 'bare',
-    badgeText: '裸壳',
-    tagText: '0元兑换券',
-    title: 'DIY手机壳兑换券(裸壳款)',
-    shortTag: '手机壳兑换券',
-    desc: '可用于兑换1个裸壳款DIY手机壳',
-    expireText: '有效期至2026.11.30',
-    expireAt: '2026-11-30',
-  },
-  {
-    id: 'coupon-bare-1',
-    type: 'bare',
-    badgeText: '裸壳',
-    tagText: '0元兑换券',
-    title: 'DIY手机壳兑换券(裸壳款)',
-    shortTag: '手机壳兑换券',
-    desc: '可用于兑换1个裸壳款DIY手机壳',
-    expireText: '有效期至2026.12.31',
-    expireAt: '2026-12-31',
-  },
-];
+    desc: voucher.desc,
+    expireText: voucher.expireText,
+    statusText: voucher.usable ? '' : voucher.statusText,
+    expireAt: voucher.validDateTo,
+    usable,
+  };
+}
+
+function sortOrderCoupons(list: OrderCouponItem[]): OrderCouponItem[] {
+  return [...list].sort((a, b) => {
+    if (a.usable !== b.usable) return a.usable ? -1 : 1;
+    return b.expireAt.localeCompare(a.expireAt);
+  });
+}
 
 /**
  * 金额展示：**0 显示 `0`，不是 0 才带两位小数**
@@ -222,6 +235,7 @@ function buildOrderParams(
   merchantId: string | null,
   brand: { brandId: string; brandName: string },
   printEffectId: string,
+  voucher?: OrderCouponItem | null,
 ): OrdOrderSaveParams {
   return {
     brandId: brand.brandId,
@@ -244,6 +258,12 @@ function buildOrderParams(
     recipientPhone: address.recipientPhone,
     // 商户 id：扫码 scene 存的优先，没有就用兜底常量
     merchantId: merchantId || resolveMerchantId(),
+    ...(voucher
+      ? {
+          voucherId: voucher.id,
+          voucherNo: voucher.voucherNo,
+        }
+      : {}),
   };
 }
 
@@ -354,31 +374,240 @@ export function useOrderConfirmNewLogic() {
   const shippingFee = SHIPPING_FEE;
 
   /**
-   * 优惠券匹配与排序：
-   * 1. 仅款式与当前订单一致的兑换券可用（磁吸订单仅磁吸券可用，裸壳订单仅裸壳券可用）
-   * 2. 可用券排在不可用券前面，组内按到期时间倒序
-   * 3. 有适配可用券时默认选中排序第一张；无可用券则不选中
+   * 优惠券分页拉取、匹配与默认选中：
+   * 1. 仅展示「未使用」（`voucherStatus === 2` 且未过期）的兑换券，其余状态隐藏；支持下拉刷新与上拉过滤后追加
+   * 2. 未使用券中与当前订单款式一致的排在前面，组内按有效期倒序；类型不匹配的置灰禁用
+   * 3. 首次加载有适配可用券时默认选中排序第一张；用户手动在弹层取消/改选后不再自动覆盖
    */
   const orderCouponType: 'magnetic' | 'bare' = design?.magnet === 'magnetic' ? 'magnetic' : 'bare';
 
-  const coupons = useMemo<OrderCouponItem[]>(() => {
-    return STATIC_ORDER_COUPONS.map((one) => ({
-      ...one,
-      usable: one.type === orderCouponType,
-    })).sort((a, b) => {
-      if (a.usable !== b.usable) return a.usable ? -1 : 1;
-      return b.expireAt.localeCompare(a.expireAt);
-    });
-  }, [orderCouponType]);
-
-  const [selectedCouponId, setSelectedCouponId] = useState<string | null>(
-    () => coupons.find((one) => one.usable)?.id ?? null,
-  );
+  const [unusedVouchers, setUnusedVouchers] = useState<VoucherItem[]>([]);
+  const [couponsLoading, setCouponsLoading] = useState(false);
+  const [couponsLoadingMore, setCouponsLoadingMore] = useState(false);
+  const [couponsRefreshing, setCouponsRefreshing] = useState(false);
+  const [couponsHasMore, setCouponsHasMore] = useState(false);
+  const [couponsError, setCouponsError] = useState('');
+  const [selectedCouponId, setSelectedCouponId] = useState<string | null>(null);
   const [couponSheetVisible, setCouponSheetVisible] = useState(false);
 
-  const openCouponSheet = useCallback(() => setCouponSheetVisible(true), []);
+  const unusedVouchersRef = useRef<VoucherItem[]>([]);
+  const couponPageRef = useRef(1);
+  const loadedRawCountRef = useRef(0);
+  const couponRequestIdRef = useRef(0);
+  const loadingMoreCouponRef = useRef(false);
+  const refreshingCouponRef = useRef(false);
+  const hasManualCouponChoiceRef = useRef(false);
+  unusedVouchersRef.current = unusedVouchers;
+
+  const coupons = useMemo<OrderCouponItem[]>(() => {
+    return sortOrderCoupons(
+      unusedVouchers.map((one) => mapVoucherToOrderCoupon(one, orderCouponType)),
+    );
+  }, [unusedVouchers, orderCouponType]);
+
+  const fetchFilteredFromFirstPage = useCallback(
+    async (requestId: number, styleType: 'magnetic' | 'bare') => {
+      let pageNum = 1;
+      let lastPage = 1;
+      let pagesFetched = 0;
+      let loadedRawCount = 0;
+      let hasMore = false;
+      let accumulated: VoucherItem[] = [];
+
+      while (pagesFetched < MAX_FIRST_FETCH_PAGES) {
+        const page = await fetchVoucherPage({
+          pageNum,
+          pageSize: VOUCHER_PAGE_SIZE,
+          voucherStatus: VoucherStatus.UN_USE,
+        });
+        if (requestId !== couponRequestIdRef.current) return null;
+
+        loadedRawCount += page.rawCount;
+        const filtered = filterUnusedVouchers(page.list);
+        accumulated = dedupeVouchers([...accumulated, ...filtered]);
+        hasMore = resolveVoucherHasMore(loadedRawCount, page.rawCount, page.total);
+        if (page.rawCount > 0) lastPage = pageNum;
+        pagesFetched += 1;
+
+        const hasMatchedStyle = accumulated.some((one) => one.type === styleType);
+        if (!hasMore || (accumulated.length >= MIN_INITIAL_UNUSED_COUNT && hasMatchedStyle)) {
+          break;
+        }
+        pageNum += 1;
+      }
+
+      return {
+        list: accumulated,
+        lastPage: Math.max(1, lastPage),
+        loadedRawCount,
+        hasMore,
+      };
+    },
+    [],
+  );
+
+  const loadFirstCouponPage = useCallback(async () => {
+    const requestId = ++couponRequestIdRef.current;
+    refreshingCouponRef.current = false;
+    setCouponsRefreshing(false);
+    loadingMoreCouponRef.current = false;
+    setCouponsLoadingMore(false);
+    setCouponsLoading(true);
+    setCouponsError('');
+    try {
+      const result = await fetchFilteredFromFirstPage(requestId, orderCouponType);
+      if (!result || requestId !== couponRequestIdRef.current) return;
+
+      unusedVouchersRef.current = result.list;
+      loadedRawCountRef.current = result.loadedRawCount;
+      couponPageRef.current = result.lastPage;
+      setUnusedVouchers(result.list);
+      setCouponsHasMore(result.hasMore);
+
+      if (!hasManualCouponChoiceRef.current) {
+        const sorted = sortOrderCoupons(
+          result.list.map((one) => mapVoucherToOrderCoupon(one, orderCouponType)),
+        );
+        setSelectedCouponId(sorted.find((one) => one.usable)?.id ?? null);
+      }
+    } catch (err) {
+      if (requestId === couponRequestIdRef.current) {
+        setCouponsError(readErrorText(err) || '获取优惠券失败，请稍后重试');
+      }
+    } finally {
+      if (requestId === couponRequestIdRef.current) {
+        setCouponsLoading(false);
+      }
+    }
+  }, [fetchFilteredFromFirstPage, orderCouponType]);
+
+  const refreshCoupons = useCallback(async () => {
+    if (refreshingCouponRef.current) return;
+    refreshingCouponRef.current = true;
+    setCouponsRefreshing(true);
+    const requestId = ++couponRequestIdRef.current;
+    setCouponsLoading(false);
+    loadingMoreCouponRef.current = false;
+    setCouponsLoadingMore(false);
+    try {
+      const result = await fetchFilteredFromFirstPage(requestId, orderCouponType);
+      if (!result || requestId !== couponRequestIdRef.current) return;
+
+      unusedVouchersRef.current = result.list;
+      loadedRawCountRef.current = result.loadedRawCount;
+      couponPageRef.current = result.lastPage;
+      setUnusedVouchers(result.list);
+      setCouponsHasMore(result.hasMore);
+      setCouponsError('');
+
+      const sorted = sortOrderCoupons(
+        result.list.map((one) => mapVoucherToOrderCoupon(one, orderCouponType)),
+      );
+      if (!hasManualCouponChoiceRef.current) {
+        setSelectedCouponId(sorted.find((one) => one.usable)?.id ?? null);
+      } else {
+        setSelectedCouponId((prev) =>
+          prev && sorted.some((one) => one.usable && one.id === prev) ? prev : null,
+        );
+      }
+    } catch (err) {
+      if (requestId === couponRequestIdRef.current) {
+        Taro.showToast({
+          title: readErrorText(err) || '刷新优惠券失败，请稍后重试',
+          icon: 'none',
+        });
+      }
+    } finally {
+      if (requestId === couponRequestIdRef.current) {
+        refreshingCouponRef.current = false;
+        setCouponsRefreshing(false);
+      }
+    }
+  }, [fetchFilteredFromFirstPage, orderCouponType]);
+
+  const loadMoreCoupons = useCallback(async () => {
+    if (
+      !couponsHasMore ||
+      couponsLoading ||
+      couponsRefreshing ||
+      loadingMoreCouponRef.current ||
+      refreshingCouponRef.current
+    ) {
+      return;
+    }
+    loadingMoreCouponRef.current = true;
+    setCouponsLoadingMore(true);
+
+    const requestId = couponRequestIdRef.current;
+    let currentPage = couponPageRef.current;
+    let loadedRawCount = loadedRawCountRef.current;
+    let currentList = unusedVouchersRef.current;
+    let hasMore: boolean = couponsHasMore;
+    let appendedCount = 0;
+    let pagesFetched = 0;
+
+    try {
+      while (hasMore && appendedCount === 0 && pagesFetched < MAX_LOAD_MORE_PAGES) {
+        const nextPage = currentPage + 1;
+        const page = await fetchVoucherPage({
+          pageNum: nextPage,
+          pageSize: VOUCHER_PAGE_SIZE,
+          voucherStatus: VoucherStatus.UN_USE,
+        });
+        if (requestId !== couponRequestIdRef.current) return;
+
+        loadedRawCount += page.rawCount;
+        // 先过滤出未使用券，再去重追加到已有列表
+        const filtered = filterUnusedVouchers(page.list);
+        const merged = dedupeVouchers([...currentList, ...filtered]);
+        appendedCount += merged.length - currentList.length;
+        currentList = merged;
+        hasMore = resolveVoucherHasMore(loadedRawCount, page.rawCount, page.total);
+        if (page.rawCount > 0) currentPage = nextPage;
+
+        unusedVouchersRef.current = currentList;
+        loadedRawCountRef.current = loadedRawCount;
+        couponPageRef.current = currentPage;
+        pagesFetched += 1;
+      }
+
+      if (requestId !== couponRequestIdRef.current) return;
+      setUnusedVouchers(currentList);
+      setCouponsHasMore(hasMore);
+    } catch (err) {
+      if (requestId === couponRequestIdRef.current) {
+        setUnusedVouchers(currentList);
+        setCouponsHasMore(hasMore);
+        Taro.showToast({
+          title: readErrorText(err) || '加载更多优惠券失败，请重试',
+          icon: 'none',
+        });
+      }
+    } finally {
+      if (requestId === couponRequestIdRef.current) {
+        loadingMoreCouponRef.current = false;
+        setCouponsLoadingMore(false);
+      }
+    }
+  }, [couponsHasMore, couponsLoading, couponsRefreshing]);
+
+  useEffect(() => {
+    if (!design) return;
+    void loadFirstCouponPage();
+    return () => {
+      couponRequestIdRef.current += 1;
+    };
+  }, [design, loadFirstCouponPage]);
+
+  const openCouponSheet = useCallback(() => {
+    setCouponSheetVisible(true);
+    if (couponsError && unusedVouchersRef.current.length === 0 && !couponsLoading) {
+      void loadFirstCouponPage();
+    }
+  }, [couponsError, couponsLoading, loadFirstCouponPage]);
   const closeCouponSheet = useCallback(() => setCouponSheetVisible(false), []);
   const handleConfirmCoupon = useCallback((nextId: string | null) => {
+    hasManualCouponChoiceRef.current = true;
     setSelectedCouponId(nextId);
     setCouponSheetVisible(false);
   }, []);
@@ -534,6 +763,7 @@ export function useOrderConfirmNewLogic() {
    */
   const handlePay = useCallback(() => {
     if (submitting) return;
+    const activeVoucher = selectedCoupon;
 
     void confirmSpecOnShelf().then(async (ok) => {
       if (!ok) return;
@@ -617,11 +847,19 @@ export function useOrderConfirmNewLogic() {
           (filePath) => orderApi.uploadImage(filePath, merchantId || resolveMerchantId()),
         );
 
-        // ② 创建**待支付**订单（`printEffectId` = 当前商户实际的效果 id，不再写死）
+        // ② 创建订单（优惠券支付传 voucherId / voucherNo；正常支付不传）
         stage = 'save';
         Taro.showLoading({ title: '提交订单…', mask: true });
         const created = await orderApi.saveOnline(
-          buildOrderParams(design, address, images, merchantId, brand, String(currentEffect.pkId)),
+          buildOrderParams(
+            design,
+            address,
+            images,
+            merchantId,
+            brand,
+            String(currentEffect.pkId),
+            activeVoucher,
+          ),
         );
         orderId = readOrderId(created);
         if (!orderId) throw new Error('订单创建失败');
@@ -629,8 +867,14 @@ export function useOrderConfirmNewLogic() {
         // 订单已经落库 → 工作快照没用了（草稿**不删**：用户 2026-11-02 改成"只手动删"）
         clearWorkingDesign();
 
-        // ③ 发起微信支付（`POST /v1/ordOrder/pay/{id}` → `payParams`）
-        //    接口是两步的（建单不返回支付参数），所以这里直接调 pay
+        // 分支 A：使用兑换券支付 → 不走后续微信 pay 接口，直接弹支付成功弹窗
+        if (activeVoucher) {
+          Taro.hideLoading();
+          setPayPopupVisible(true);
+          return;
+        }
+
+        // 分支 B：正常微信支付（`POST /v1/ordOrder/pay/{id}` → `payParams`）
         stage = 'pay';
         Taro.showLoading({ title: '发起支付…', mask: true });
         const payParams = readPayParams(await orderApi.payOnline(orderId));
@@ -750,7 +994,7 @@ export function useOrderConfirmNewLogic() {
         setSubmitting(false);
       }
     });
-  }, [address, design, merchantId, submitting]);
+  }, [address, design, merchantId, selectedCoupon, submitting]);
 
   const closePayPopup = useCallback(() => setPayPopupVisible(false), []);
 
@@ -764,6 +1008,14 @@ export function useOrderConfirmNewLogic() {
     totalDiscount,
     totalAmount,
     coupons,
+    couponsLoading,
+    couponsLoadingMore,
+    couponsRefreshing,
+    couponsHasMore,
+    couponsError,
+    loadMoreCoupons,
+    refreshCoupons,
+    reloadCoupons: loadFirstCouponPage,
     selectedCouponId,
     selectedCoupon,
     couponDiscount,

@@ -232,6 +232,7 @@
   font-weight: 600;
 }
 
+.oc-summary-value--shipping,
 .oc-summary-value--platform {
   font-size: 12px;
 }
@@ -284,6 +285,10 @@
 /* 人民币符号「¥」：单独一档字号 12px（用户 2026-10-09），金额数字用它父级的字号 */
 .oc-money-symbol {
   font-size: 12px;
+}
+
+.oc-summary-value .oc-money-symbol {
+  font-weight: 600;
 }
 
 /* 快照失效时的兜底（理论进不来：入口只有预览页的「提交订单」） */

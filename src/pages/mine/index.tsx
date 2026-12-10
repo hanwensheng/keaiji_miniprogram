@@ -171,7 +171,7 @@ export default function MinePage() {
         </View>
       </View>
 
-      {/* 兑换码兑换卡片（Figma 9645:32049；静态页阶段点击直接打开兑换弹窗） */}
+      {/* 兑换码兑换卡片（Figma 9645:32049；未登录时点击提示先登录） */}
       <View className='mine-redeem-card' onClick={openRedeemDialog}>
         <Image className='mine-redeem-icon' src={RedeemGiftIcon} mode='aspectFit' />
         <View className='mine-redeem-text'>

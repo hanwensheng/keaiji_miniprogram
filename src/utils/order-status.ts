@@ -51,6 +51,34 @@ export function isMiniProgramOrder(order?: Pick<OrdOrder, 'merchantId'> | null):
   return !!value && value !== '0';
 }
 
+/**
+ * 是否**兑换码订单**（`voucherId` 与 `voucherNo` 两个字段均有值、非 null、非空）
+ *
+ * 兑换码支付的订单不允许申请退款：订单列表卡片与订单详情页的「申请退款」按钮都隐藏；
+ * 详情页无其它底部按钮时，`bottomActions` 返回 `null`，底栏及上方 1PX 分割线一并隐藏。
+ */
+export function isVoucherOrder(order?: Pick<OrdOrder, 'voucherId' | 'voucherNo'> | null): boolean {
+  const voucherId = order?.voucherId;
+  const voucherNo = order?.voucherNo;
+  if (voucherId === null || voucherId === undefined) return false;
+  if (voucherNo === null || voucherNo === undefined) return false;
+
+  const idText = String(voucherId).trim();
+  const noText = String(voucherNo).trim();
+  return !!idText && idText !== '0' && !!noText;
+}
+
+/**
+ * 解析订单金额字段：仅当字段为 `null` / `undefined` / 空串 / 非法数字时回退 `fallback`，
+ * 明确保留 `0`（如 0 元兑换码订单的 `payPrice: 0` 不能误回退为 `orderPrice`）。
+ */
+export function parseOrderAmount(value: number | string | null | undefined, fallback = 0): number {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === 'string' && !value.trim()) return fallback;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 /** 卡片上的状态文字要高亮成红色（待付款 / 待发货 / 待收货） */
 export const HIGHLIGHT_STATUSES = new Set<number>([
   OrderStatus.NOT_PAY,

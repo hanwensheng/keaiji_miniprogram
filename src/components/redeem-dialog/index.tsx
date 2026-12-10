@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Input, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
+import { exchangeVoucher, type VoucherItem } from '@/api/modules/voucher';
+import { isAuthExpiredCode } from '@/utils/auth-expired';
 import DialogCloseIcon from '@/assets/edit/icon_edit_x.svg';
 import RedeemInputIcon from '@/assets/svgs/icon_redeem_input.svg';
 import CouponPhoneIcon from '@/assets/svgs/icon_coupon_phone.svg';
 import './index.scss';
+
+const VOUCHER_CODE_MIN_LENGTH = 13;
+const VOUCHER_CODE_MAX_LENGTH = 14;
 
 interface RedeemDialogProps {
   visible: boolean;
@@ -15,12 +20,22 @@ interface RedeemDialogProps {
   onUseCoupon: () => void;
 }
 
+function readErrorMessage(err: unknown): string {
+  const record = (err && typeof err === 'object' ? err : {}) as {
+    msg?: unknown;
+    message?: unknown;
+  };
+  if (typeof record.msg === 'string' && record.msg.trim()) return record.msg.trim();
+  if (typeof record.message === 'string' && record.message.trim()) return record.message.trim();
+  return '兑换失败，请稍后重试';
+}
+
 /**
  * 兑换码兑换弹窗（Figma「我的e1-2」9645:32195 &「我的e1-3」9645:32395）
  *
- * 静态交互两步：
- * 1. `input`：输入兑换码 → 点「立即兑换」校验非空后切换为 `success`
- * 2. `success`：展示获得的兑换券预览，提供「查看」与「去使用」两个出口
+ * 两步流程：
+ * 1. `input`：未输入时按钮禁用；输入后校验 13-14 位长度并调用 `/v1/ordVoucher/exchange/{voucherNo}`
+ * 2. `success`：展示获得的兑换券详情，提供「查看」与「去使用」两个出口
  */
 export default function RedeemDialog({
   visible,
@@ -30,22 +45,56 @@ export default function RedeemDialog({
 }: RedeemDialogProps) {
   const [step, setStep] = useState<'input' | 'success'>('input');
   const [code, setCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [redeemedVoucher, setRedeemedVoucher] = useState<VoucherItem | null>(null);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     if (!visible) {
+      requestIdRef.current += 1;
       setStep('input');
       setCode('');
+      setSubmitting(false);
+      setRedeemedVoucher(null);
     }
   }, [visible]);
 
   if (!visible) return null;
 
-  const handleRedeem = () => {
-    if (!code.trim()) {
-      Taro.showToast({ title: '请输入兑换码', icon: 'none' });
+  const trimmedCode = code.trim();
+  const isSubmitDisabled = !trimmedCode || submitting;
+
+  const handleRedeem = async () => {
+    if (isSubmitDisabled) return;
+
+    if (
+      trimmedCode.length < VOUCHER_CODE_MIN_LENGTH ||
+      trimmedCode.length > VOUCHER_CODE_MAX_LENGTH
+    ) {
+      Taro.showToast({ title: '兑换码错误，请检查后重新输入', icon: 'none' });
       return;
     }
-    setStep('success');
+
+    const reqId = ++requestIdRef.current;
+    setSubmitting(true);
+    try {
+      const voucher = await exchangeVoucher(trimmedCode);
+      if (reqId !== requestIdRef.current) return;
+      setRedeemedVoucher(voucher);
+      setStep('success');
+    } catch (err) {
+      if (reqId !== requestIdRef.current) return;
+      const errCode = (err as { code?: string | number | null } | null)?.code;
+      if (isAuthExpiredCode(errCode)) {
+        onClose();
+        return;
+      }
+      Taro.showToast({ title: readErrorMessage(err), icon: 'none' });
+    } finally {
+      if (reqId === requestIdRef.current) {
+        setSubmitting(false);
+      }
+    }
   };
 
   return (
@@ -65,17 +114,24 @@ export default function RedeemDialog({
               <Input
                 className='redeem-input'
                 value={code}
+                maxlength={32}
+                disabled={submitting}
                 onInput={(e) => setCode(e.detail.value)}
                 placeholder='请输入兑换码'
                 placeholderClass='redeem-input-placeholder'
                 confirmType='done'
-                onConfirm={handleRedeem}
+                onConfirm={() => {
+                  void handleRedeem();
+                }}
               />
             </View>
 
             <View className='redeem-input-actions'>
-              <View className='redeem-btn redeem-btn--primary' onClick={handleRedeem}>
-                <Text className='redeem-btn-text'>立即兑换</Text>
+              <View
+                className={`redeem-btn redeem-btn--primary${isSubmitDisabled ? ' redeem-btn--disabled' : ''}`}
+                onClick={isSubmitDisabled ? undefined : () => void handleRedeem()}
+              >
+                <Text className='redeem-btn-text'>{submitting ? '兑换中...' : '立即兑换'}</Text>
               </View>
             </View>
           </>
@@ -87,9 +143,15 @@ export default function RedeemDialog({
             <View className='redeem-success-card'>
               <Image className='redeem-success-phone' src={CouponPhoneIcon} />
               <View className='redeem-success-info'>
-                <Text className='redeem-success-name'>手机壳兑换券(磁吸款)</Text>
-                <Text className='redeem-success-desc'>可用于兑换1个磁吸款DIY手机壳</Text>
-                <Text className='redeem-success-expire'>有效期至2026.12.31</Text>
+                <Text className='redeem-success-name'>
+                  {redeemedVoucher?.dialogTitle || '手机壳兑换券'}
+                </Text>
+                <Text className='redeem-success-desc'>
+                  {redeemedVoucher?.desc || '可用于兑换1个DIY手机壳'}
+                </Text>
+                {!!redeemedVoucher?.expireText && (
+                  <Text className='redeem-success-expire'>{redeemedVoucher.expireText}</Text>
+                )}
               </View>
             </View>
 

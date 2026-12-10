@@ -8,7 +8,11 @@ import IconRight from '@/assets/svgs/icon_right2.svg';
 import IconDown from '@/assets/svgs/icon_down.svg';
 import IconPhone from '@/assets/svgs/icon_phone2.svg';
 import { OrderStatus } from '@/api/modules/order';
-import { SHOW_CONFIRM_RECEIPT_ACTION, isMiniProgramOrder } from '@/utils/order-status';
+import {
+  SHOW_CONFIRM_RECEIPT_ACTION,
+  isMiniProgramOrder,
+  isVoucherOrder,
+} from '@/utils/order-status';
 import { formatTraceTime, maskPhone, useOrderDetailNewLogic } from './index.logic';
 import './index.scss';
 
@@ -74,6 +78,7 @@ export default function OrderDetailNew() {
    * ⚠️ **「修改」收货地址不隐藏、不置灰**（用户 2026-11-16："改地址不需要隐藏禁用"）。
    */
   const isAppOrder = !isMiniProgramOrder(order);
+  const isVoucher = isVoucherOrder(order);
 
   /** 价格明细最后一行 label：待付款 = 「待支付」（用户 2026-10-10）、取消类 = 「订单金额」、其余 = 「实付款」 */
   const amountLabel =
@@ -115,9 +120,10 @@ export default function OrderDetailNew() {
     }
 
     if (status === OrderStatus.TO_BE_SHIPPED) {
-      // 退款倒计时过期 → **真的返回 null**（不能返回只包了 `false` 的空 Fragment，
-      // 那玩意儿是 truthy，会让底栏照画、只留一条空灰条 + 上边那条 1PX 分割线，用户 2026-11-16 报的就是这个）
-      if (!refundCountdown || refundCountdown.isExpired) return null;
+      // 兑换码订单或退款倒计时过期 → **真的返回 null**（不能返回只包了 `false` 的空 Fragment，
+      // 那玩意儿是 truthy，会让底栏照画、只留一条空灰条 + 上边那条 1PX 分割线；返回 null 后 showBottomBar=false，
+      // 底部按钮区与上方 1PX 分割线会一并隐藏）
+      if (isVoucher || !refundCountdown || refundCountdown.isExpired) return null;
 
       return (
         <View className='od-btn od-btn--plain' onClick={handleRefund}>
@@ -323,16 +329,27 @@ export default function OrderDetailNew() {
             </View>
             <View className='od-price-row'>
               <Text className='od-price-label'>运费</Text>
-              {priceInfo.freight > 0 ? (
-                renderAmount(priceInfo.freight)
-              ) : (
-                <Text className='od-price-value'>免配运费</Text>
-              )}
+              {renderAmount(priceInfo.freight)}
             </View>
-            <View className='od-price-row'>
+            {isVoucher && (
+              <View className='od-price-row'>
+                <Text className='od-price-label'>优惠券</Text>
+                <View className='od-coupon-value'>
+                  <View className='od-coupon-tag'>
+                    <Text className='od-coupon-tag-text'>手机壳兑换券</Text>
+                  </View>
+                  <Text className='od-coupon-discount'>
+                    -<Text className='od-coupon-symbol'>¥</Text>
+                    {priceInfo.couponPrice.toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+            )}
+            {/* 优惠：接口没有该字段（目前是按 总价+运费−实付 推的），先注释掉不展示（2026-12-09） */}
+            {/* <View className='od-price-row'>
               <Text className='od-price-label'>优惠</Text>
               {renderAmount(priceInfo.discount, { sign: '-' })}
-            </View>
+            </View> */}
             <View className='od-price-row od-price-row--strong'>
               <Text className='od-price-label'>{amountLabel}</Text>
               <View className='od-price-amount'>

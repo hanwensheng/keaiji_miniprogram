@@ -11,7 +11,7 @@ import IconPhone from '@/assets/svgs/icon_phone1.svg';
 import { OrderStatus } from '@/api/modules/order';
 import type { OrdOrder } from '@/api/modules/order';
 import { formatShipTime } from '@/utils/format';
-import { isMiniProgramOrder } from '@/utils/order-status';
+import { isMiniProgramOrder, isVoucherOrder } from '@/utils/order-status';
 import {
   HIGHLIGHT_STATUSES,
   SHOW_CONFIRM_RECEIPT_ACTION,
@@ -129,6 +129,7 @@ export default function MyOrdersNew() {
     }
 
     if (status === OrderStatus.TO_BE_SHIPPED) {
+      if (isVoucherOrder(order)) return null;
       const refundCountdown = getRefundCountdown(order);
       if (refundCountdown.isExpired) return null;
       return (

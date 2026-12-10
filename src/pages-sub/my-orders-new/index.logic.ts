@@ -12,6 +12,7 @@ import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
+import { parseOrderAmount } from '@/utils/order-status';
 
 // 状态文案 / 高亮口径：订单详情页也用同一份，定义在 `@/utils/order-status.ts`
 export {
@@ -267,18 +268,12 @@ export function useMyOrdersNewLogic() {
   /** 卡片缩略图：新接口用 `showImg`（预览图），兜底背景素材图 */
   const getOrderImage = (order: OrdOrder) => order.showImg || order.printImg1 || '';
 
-  /**
-   * 实付：默认用 payPrice，为空时回退 orderPrice。
-   * ⚠️ 订单接口/字段口径**先待定**（用户 2026-10-10："接口先待定，以后会换接口还不一定是啥呢"）——换接口时以新字段为准。
-   */
-  const getDisplayPrice = (order: OrdOrder) => {
-    const pp = Number(order.payPrice);
-    if (pp) return pp;
-    return Number(order.orderPrice) || 0;
-  };
+  /** 卡片左下角的价格（设计图里实付左侧那个灰字价格 = orderPrice） */
+  const getOriginPrice = (order: OrdOrder) => parseOrderAmount(order.orderPrice, 0);
 
-  /** 卡片左下角的价格（设计图里实付左侧那个灰字价格） */
-  const getOriginPrice = (order: OrdOrder) => Number(order.orderPrice) || 0;
+  /** 实付：直接取 payPrice（保留 0 元），仅在字段缺失/为空时回退 orderPrice */
+  const getDisplayPrice = (order: OrdOrder) =>
+    parseOrderAmount(order.payPrice, getOriginPrice(order));
 
   /** 支付倒计时（口径见 `utils/order-countdown.ts`，与订单详情页共用同一份实现） */
   const getOrderCountdown = useCallback((order: OrdOrder) => calcPayCountdown(order, now), [now]);

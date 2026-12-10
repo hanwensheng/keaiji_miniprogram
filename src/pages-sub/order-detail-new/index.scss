@@ -416,7 +416,7 @@
 }
 
 .od-price-value--strong {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -442,6 +442,45 @@
   font-size: 11px;
   color: #ff2a00;
   margin-right: 6px;
+}
+
+.od-coupon-value {
+  display: flex;
+  align-items: center;
+}
+
+.od-coupon-tag {
+  box-sizing: border-box;
+  display: flex;
+  height: 18px;
+  margin-right: 8px;
+  padding: 0 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  background: #fffae9;
+  /* prettier-ignore */
+  border: 1PX solid #ffe286;
+}
+
+.od-coupon-tag-text {
+  font-size: 11px;
+  line-height: 14px;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.od-coupon-discount {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #ff2a00;
+}
+
+.od-coupon-symbol {
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 4px;
 }
 
 /* 订单信息 */

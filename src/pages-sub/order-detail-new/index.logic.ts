@@ -11,7 +11,7 @@ import type { OrdOrder, TraceItem } from '@/api/modules/order';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { goBackOrTab } from '@/utils/navigation';
 import { getOrderSpecParts } from '@/utils/order-spec';
-import { STATUS_TEXT_MAP } from '@/utils/order-status';
+import { STATUS_TEXT_MAP, isVoucherOrder, parseOrderAmount } from '@/utils/order-status';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
 
 /**
@@ -160,11 +160,12 @@ export function useOrderDetailNewLogic() {
    */
   const priceInfo = useMemo(() => {
     if (!order) return null;
-    const totalPrice = Number(order.orderPrice) || 0;
+    const totalPrice = parseOrderAmount(order.orderPrice, 0);
     const freight = 0;
-    const payPrice = Number(order.payPrice) || totalPrice;
+    const couponPrice = Math.abs(parseOrderAmount(order.couponPrice, 0));
+    const payPrice = parseOrderAmount(order.payPrice, totalPrice);
     const discount = Math.max(0, Number((totalPrice + freight - payPrice).toFixed(2)));
-    return { totalPrice, freight, payPrice, discount };
+    return { totalPrice, freight, couponPrice, payPrice, discount };
   }, [order]);
 
   const specParts = useMemo(() => (order ? getOrderSpecParts(order) : []), [order]);
@@ -260,9 +261,9 @@ export function useOrderDetailNewLogic() {
     }
   }, [order, fetchOrder]);
 
-  /** 申请退款 → 退款中 */
+  /** 申请退款 → 退款中（兑换码订单不可申请退款） */
   const handleRefund = useCallback(async () => {
-    if (!order) return;
+    if (!order || isVoucherOrder(order)) return;
     const res = await Taro.showModal({ title: '提示', content: '确定申请退款吗？' });
     if (!res.confirm) return;
 

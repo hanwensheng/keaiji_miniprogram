@@ -29,10 +29,18 @@ export default function OrderConfirmNew() {
     shippingFee,
     totalAmount,
     coupons,
+    couponsLoading,
+    couponsLoadingMore,
+    couponsRefreshing,
+    couponsHasMore,
+    couponsError,
+    loadMoreCoupons,
+    refreshCoupons,
+    reloadCoupons,
     selectedCouponId,
     selectedCoupon,
     couponDiscount,
-    platformDiscount,
+    // platformDiscount, // 接口没有平台优惠字段（写死 0），先不展示
     couponSheetVisible,
     openCouponSheet,
     closeCouponSheet,
@@ -51,7 +59,12 @@ export default function OrderConfirmNew() {
 
   // `submitting` = 正在合成 / 上传设计图：按钮变淡并停止响应，避免重复提交
   const bottomBar = (
-    <OrderTotalBar totalAmount={totalAmount} onPay={handlePay} disabled={submitting} />
+    <OrderTotalBar
+      totalAmount={totalAmount}
+      payText={selectedCoupon ? '立即支付' : '微信支付'}
+      onPay={handlePay}
+      disabled={submitting}
+    />
   );
 
   // 设计快照丢了（理论进不来：入口只有预览页的「提交订单」）：给一句话，用户从导航栏返回
@@ -67,9 +80,13 @@ export default function OrderConfirmNew() {
 
   return (
     <BasePage navTitle='确认订单' bottomBarComponent={bottomBar} onNavLeftClick={navLeftClick}>
-      {/* 定制商品提示条（用户 2026-10-13）：宽 100%、高 26、浅红底 `#FFEDE9` + 红字 `#FF2A00` 12px */}
+      {/* 定制商品提示条：使用兑换券时去掉「付款后30分钟内可退款。」半句 */}
       <View className='oc-notice'>
-        <Text className='oc-notice-text'>定制商品无质量问题不支持退换，付款后30分钟内可退款。</Text>
+        <Text className='oc-notice-text'>
+          {selectedCoupon
+            ? '定制商品无质量问题不支持退换。'
+            : '定制商品无质量问题不支持退换，付款后30分钟内可退款。'}
+        </Text>
       </View>
       <View className='oc-page'>
         {/* 地址卡：未选 → 「＋ 添加地址」；已选 → 省市区详址 + 收件人 / 电话 + 右箭头 */}
@@ -131,8 +148,8 @@ export default function OrderConfirmNew() {
           </View>
           <View className='oc-summary-row'>
             <Text className='oc-summary-label'>运费</Text>
-            <Text className='oc-summary-value'>
-              <Text className='oc-money-symbol'>¥</Text> {formatMoney(shippingFee)}
+            <Text className='oc-summary-value oc-summary-value--shipping'>
+              <Text className='oc-money-symbol'>¥</Text> {shippingFee.toFixed(2)}
             </Text>
           </View>
           <View className='oc-summary-row oc-summary-row--clickable' onClick={openCouponSheet}>
@@ -143,16 +160,17 @@ export default function OrderConfirmNew() {
                   <Text className='oc-coupon-tag-text'>{selectedCoupon.shortTag}</Text>
                 </View>
               )}
-              <Text className='oc-coupon-discount'>-¥ {formatMoney(couponDiscount)}</Text>
+              <Text className='oc-coupon-discount'>-¥ {couponDiscount.toFixed(2)}</Text>
               <Image className='oc-coupon-arrow' src={IconMoreRight} />
             </View>
           </View>
-          <View className='oc-summary-row'>
+          {/* 平台优惠：接口没有该字段（写死 0），先注释掉不展示（2026-12-09） */}
+          {/* <View className='oc-summary-row'>
             <Text className='oc-summary-label'>平台优惠</Text>
             <Text className='oc-summary-value oc-summary-value--platform'>
               -¥ {formatMoney(platformDiscount)}
             </Text>
-          </View>
+          </View> */}
         </View>
       </View>
 
@@ -160,8 +178,22 @@ export default function OrderConfirmNew() {
         visible={couponSheetVisible}
         coupons={coupons}
         selectedId={selectedCouponId}
+        loading={couponsLoading}
+        loadingMore={couponsLoadingMore}
+        refreshing={couponsRefreshing}
+        hasMore={couponsHasMore}
+        errorMessage={couponsError}
         onClose={closeCouponSheet}
         onConfirm={handleConfirmCoupon}
+        onRefresh={() => {
+          void refreshCoupons();
+        }}
+        onLoadMore={() => {
+          void loadMoreCoupons();
+        }}
+        onRetry={() => {
+          void reloadCoupons();
+        }}
       />
 
       <PaySuccessPopup

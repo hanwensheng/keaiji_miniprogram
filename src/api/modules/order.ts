@@ -128,6 +128,10 @@ export interface OrdOrderSaveParams {
    * 定初始状态、按 merchantId 反查商户与业务员），所以这里只剩 `merchantId`。
    */
   merchantId?: string;
+  /** 兑换码主键 pkId（使用优惠券支付时传入，正常支付不传） */
+  voucherId?: string;
+  /** 兑换码编码（使用优惠券支付时传入，正常支付不传） */
+  voucherNo?: string;
 }
 
 /** 订单状态 */
@@ -161,13 +165,13 @@ export interface OrdOrder {
   orderStatus: number | string;
   payStatus?: number;
   /** 价格（前端只展示；下单时不传，后端自己匹配） */
-  orderPrice?: number;
-  payPrice?: number;
+  orderPrice?: number | string | null;
+  payPrice?: number | string | null;
   designPrice?: number;
   printEffectPrice?: number;
   phoneCasePrice?: number;
   ringPrice?: number;
-  couponPrice?: number;
+  couponPrice?: number | string | null;
   payCurrency?: string;
   /** 品牌 / 机型 */
   brandId?: string | number;
@@ -217,6 +221,9 @@ export interface OrdOrder {
   userEmail?: string;
   /** 其它 */
   orderSource?: number | string;
+  /** 兑换码信息（兑换码支付订单返回） */
+  voucherId?: string | number | null;
+  voucherNo?: string | null;
   isDelete?: number;
   isReview?: number;
 }
