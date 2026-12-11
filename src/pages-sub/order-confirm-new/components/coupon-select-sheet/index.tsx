@@ -20,9 +20,6 @@ export interface OrderCouponItem {
   shortTag: string;
   desc: string;
   expireText: string;
-  statusText: string;
-  expireAt: string;
-  usable: boolean;
 }
 
 interface CouponSelectSheetProps {
@@ -46,7 +43,7 @@ interface CouponSelectSheetProps {
  *
  * - 支持下拉刷新与上拉分页加载
  * - 打开时同步外部 `selectedId` 到临时选中态 `draftId`
- * - 可用券支持单选 / 再次点击取消；不可用券置灰且不响应点击
+ * - 仅展示当前订单可用的优惠券（无置灰禁用态），支持单选 / 再次点击取消
  * - 点「确认」提交 `draftId`；点遮罩或 ✕ 丢弃改动关闭
  */
 export default function CouponSelectSheet({
@@ -74,7 +71,7 @@ export default function CouponSelectSheet({
 
   useEffect(() => {
     if (!draftId) return;
-    if (!coupons.some((one) => one.usable && one.id === draftId)) {
+    if (!coupons.some((one) => one.id === draftId)) {
       setDraftId(null);
     }
   }, [coupons, draftId]);
@@ -82,7 +79,6 @@ export default function CouponSelectSheet({
   if (!visible) return null;
 
   const handleCardClick = (item: OrderCouponItem) => {
-    if (!item.usable) return;
     setDraftId((prev) => (prev === item.id ? null : item.id));
   };
 
@@ -131,34 +127,24 @@ export default function CouponSelectSheet({
               <View className='coupon-sheet-list'>
                 {coupons.map((item) => {
                   const isMagnetic = item.type === 'magnetic';
-                  const isSelected = item.usable && draftId === item.id;
-                  const cardClass = [
-                    'coupon-sheet-card',
-                    isSelected ? 'coupon-sheet-card--selected' : '',
-                    !item.usable ? 'coupon-sheet-card--disabled' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ');
+                  const isSelected = draftId === item.id;
+                  const cardClass = isSelected
+                    ? 'coupon-sheet-card coupon-sheet-card--selected'
+                    : 'coupon-sheet-card';
 
                   return (
                     <View key={item.id} className={cardClass} onClick={() => handleCardClick(item)}>
                       <View className='coupon-sheet-card-left'>
-                        {item.usable ? (
-                          <Image
-                            className='coupon-sheet-corner-bg'
-                            src={isMagnetic ? TagMagneticBg : TagBareBg}
-                          />
-                        ) : (
-                          <View className='coupon-sheet-corner-bg coupon-sheet-corner-bg--disabled' />
-                        )}
+                        <Image
+                          className='coupon-sheet-corner-bg'
+                          src={isMagnetic ? TagMagneticBg : TagBareBg}
+                        />
                         <View className='coupon-sheet-corner-text'>
                           <Text
                             className={`coupon-sheet-corner-label ${
-                              !item.usable
-                                ? 'coupon-sheet-corner-label--disabled'
-                                : isMagnetic
-                                  ? 'coupon-sheet-corner-label--magnetic'
-                                  : 'coupon-sheet-corner-label--bare'
+                              isMagnetic
+                                ? 'coupon-sheet-corner-label--magnetic'
+                                : 'coupon-sheet-corner-label--bare'
                             }`}
                           >
                             {item.badgeText}
@@ -174,18 +160,12 @@ export default function CouponSelectSheet({
                         <View className='coupon-sheet-card-info'>
                           <Text className='coupon-sheet-card-title'>{item.title}</Text>
                           <Text className='coupon-sheet-card-desc'>{item.desc}</Text>
-                          <Text className='coupon-sheet-card-expire'>
-                            {item.statusText || item.expireText}
-                          </Text>
+                          <Text className='coupon-sheet-card-expire'>{item.expireText}</Text>
                         </View>
-                        {!item.usable ? (
-                          <View className='coupon-sheet-radio-disabled' />
-                        ) : (
-                          <Image
-                            className='coupon-sheet-radio'
-                            src={isSelected ? IconYellowRadio : IconRadio}
-                          />
-                        )}
+                        <Image
+                          className='coupon-sheet-radio'
+                          src={isSelected ? IconYellowRadio : IconRadio}
+                        />
                       </View>
                     </View>
                   );

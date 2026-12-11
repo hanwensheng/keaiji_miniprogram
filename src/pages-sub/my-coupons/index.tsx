@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro, { ENV_TYPE } from '@tarojs/taro';
-import { VoucherStatus } from '@/api/modules/voucher';
+import { SINGLE_LAYER_PRINT_EFFECT_NAME, VoucherStatus } from '@/api/modules/voucher';
 import BasePage from '@/components/base-page';
 import TagMagneticBg from '@/assets/svgs/tag_coupon_magnetic.svg';
 import TagBareBg from '@/assets/svgs/tag_coupon_bare.svg';
@@ -116,9 +116,11 @@ export default function MyCouponsPage() {
               <View className='coupons-list'>
                 {coupons.map((item) => {
                   const isMagnetic = item.type === 'magnetic';
-                  const isUnavailable = !item.usable;
+                  const isUnsupportedEffect =
+                    item.printEffectName === SINGLE_LAYER_PRINT_EFFECT_NAME;
+                  const isUnavailable = !item.usable || isUnsupportedEffect;
                   const isUsed =
-                    isUnavailable &&
+                    !item.usable &&
                     (item.voucherStatus === VoucherStatus.USED || item.statusText === '已使用');
 
                   return (
@@ -156,13 +158,15 @@ export default function MyCouponsPage() {
 
                       <View className='coupon-card-right'>
                         <Text className='coupon-title'>{item.title}</Text>
-                        <Text className='coupon-desc'>{item.desc}</Text>
+                        <Text className='coupon-desc'>
+                          {isUnsupportedEffect ? `${item.desc}（app款）` : item.desc}
+                        </Text>
                         <View className='coupon-card-foot'>
                           <Text className='coupon-expire'>
                             {isUnavailable
                               ? isUsed
                                 ? item.expireText || item.statusText
-                                : item.statusText
+                                : item.statusText || item.expireText
                               : item.expireText}
                           </Text>
                           {!isUnavailable && (

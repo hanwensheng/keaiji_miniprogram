@@ -34,8 +34,10 @@ export type {
   UploadedCutout,
 } from './cutout';
 export {
+  SINGLE_LAYER_PRINT_EFFECT_NAME,
   VOUCHER_PAGE_SIZE,
   VoucherStatus,
+  VoucherType,
   exchangeVoucher,
   fetchVoucherPage,
   formatValidDateText,

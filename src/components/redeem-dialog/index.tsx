@@ -146,9 +146,9 @@ export default function RedeemDialog({
                 <Text className='redeem-success-name'>
                   {redeemedVoucher?.dialogTitle || '手机壳兑换券'}
                 </Text>
-                <Text className='redeem-success-desc'>
-                  {redeemedVoucher?.desc || '可用于兑换1个DIY手机壳'}
-                </Text>
+                {!!redeemedVoucher?.desc && (
+                  <Text className='redeem-success-desc'>{redeemedVoucher.desc}</Text>
+                )}
                 {!!redeemedVoucher?.expireText && (
                   <Text className='redeem-success-expire'>{redeemedVoucher.expireText}</Text>
                 )}

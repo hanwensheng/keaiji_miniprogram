@@ -3,10 +3,18 @@ import { request } from '../request';
 /** 每页条数 */
 export const VOUCHER_PAGE_SIZE = 10;
 
+/** 小程序暂不支持的单层图工艺名称 */
+export const SINGLE_LAYER_PRINT_EFFECT_NAME = '单层图简约大气';
+
 /**
- * 优惠券款式枚举：`1` = 磁吸款，`0` = 裸壳款
+ * 优惠券款式枚举：`0` = 裸壳款，`1` = 磁吸款
  */
-const VOUCHER_TYPE_MAGNETIC = 1;
+export const VoucherType = {
+  /** 裸壳 */
+  BARE: 0,
+  /** 磁吸 */
+  MAGNETIC: 1,
+} as const;
 
 /** 后端兑换码状态枚举 */
 export const VoucherStatus = {
@@ -59,6 +67,7 @@ export interface VoucherItem {
   title: string;
   dialogTitle: string;
   desc: string;
+  printEffectName: string;
   expireText: string;
   statusText: string;
   validDateTo: string;
@@ -71,6 +80,8 @@ export interface FetchVoucherPageParams {
   pageSize?: number;
   voucherNo?: string;
   voucherStatus?: number;
+  printEffectId?: string;
+  voucherType?: number;
 }
 
 export interface VoucherPageResult {
@@ -118,7 +129,7 @@ export function formatValidDateText(raw?: string | null): string {
 }
 
 function resolveVoucherType(raw: RawOrdVoucherBeanVO): VoucherStyleType {
-  return readNumber(raw.voucherType) === VOUCHER_TYPE_MAGNETIC ? 'magnetic' : 'bare';
+  return readNumber(raw.voucherType) === VoucherType.MAGNETIC ? 'magnetic' : 'bare';
 }
 
 function resolveVoucherAvailability(raw: RawOrdVoucherBeanVO): {
@@ -165,7 +176,9 @@ export function normalizeVoucherItem(
   const type = resolveVoucherType(raw);
   const { usable, statusText } = resolveVoucherAvailability(raw);
   const isMagnetic = type === 'magnetic';
+  const badgeText = isMagnetic ? '磁吸' : '裸壳';
   const styleName = isMagnetic ? '磁吸款' : '裸壳款';
+  const printEffectName = readString(raw.printEffectName);
   const voucherNo = readString(raw.voucherNo);
   const id = readString(raw.pkId) || voucherNo || fallbackId;
   if (!id) return null;
@@ -177,11 +190,12 @@ export function normalizeVoucherItem(
     voucherNo,
     type,
     usable,
-    badgeText: isMagnetic ? '磁吸' : '裸壳',
+    badgeText,
     tagText: '0元兑换券',
     title: `DIY手机壳兑换券(${styleName})`,
     dialogTitle: `手机壳兑换券(${styleName})`,
-    desc: `可用于兑换1个${styleName}DIY手机壳`,
+    desc: [printEffectName, badgeText].filter(Boolean).join(' '),
+    printEffectName,
     expireText: formatValidDateText(validDateTo),
     statusText,
     validDateTo,
@@ -221,10 +235,14 @@ export async function fetchVoucherPage({
   pageSize = VOUCHER_PAGE_SIZE,
   voucherNo,
   voucherStatus,
+  printEffectId,
+  voucherType,
 }: FetchVoucherPageParams): Promise<VoucherPageResult> {
   const data: Record<string, unknown> = { pageNum, pageSize };
   if (voucherNo) data.voucherNo = voucherNo;
   if (voucherStatus !== undefined) data.voucherStatus = voucherStatus;
+  if (printEffectId) data.printEffectId = printEffectId;
+  if (voucherType !== undefined) data.voucherType = voucherType;
 
   const payload = await request<unknown>({
     url: '/v1/ordVoucher/findPageBySearch',
