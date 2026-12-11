@@ -3,7 +3,7 @@ import type { BizBrand, BizModel, BizPrintEffect } from '@/api/modules/product';
 import { buildModelArt } from '@/components/design-stage/model-art';
 import type { ModelArt } from '@/components/design-stage/model-art';
 
-/** 磁吸类型（默认无磁吸） */
+/** 磁环类型（默认无磁环） */
 export type MagnetType = 'none' | 'magnetic';
 
 /** 抽屉左侧的品牌分类（由品牌接口映射，`id` = 后端 `pkId` 字符串化） */
@@ -54,13 +54,13 @@ export interface MagnetOption {
   tag?: string;
 }
 
-/** 磁吸文案（确认订单页的规格行、抽屉卡片共用这一份） */
+/** 磁环文案（确认订单页的规格行、抽屉卡片共用这一份） */
 export const MAGNET_LABELS: Record<MagnetType, string> = {
-  none: '无磁吸',
-  magnetic: '有磁吸',
+  none: '无磁环',
+  magnetic: '有磁环',
 };
 
-/** 磁吸卡片的文案（价格由 `buildMagnetOptions()` 从效果接口算，别在这里写死） */
+/** 磁环卡片的文案（价格由 `buildMagnetOptions()` 从效果接口算，别在这里写死） */
 const MAGNET_BASE_OPTIONS: MagnetOption[] = [
   { value: 'none', label: MAGNET_LABELS.none, desc: '效果更好看', tag: '95%用户选择' },
   { value: 'magnetic', label: MAGNET_LABELS.magnetic, desc: '充电更便捷' },
@@ -84,10 +84,10 @@ function roundPrice(price: number): number {
 }
 
 /**
- * 这个工艺是否带磁环（`isRing=1` 才有磁吸）
+ * 这个工艺是否带磁环（`isRing=1` 才有磁环）
  *
- * ⚠️ 没有磁环时**整块「磁吸」都要隐藏**（只留型号），价格也不能加磁环价（用户 2026-10-29）。
- * 效果还没拿到 → 先按「有磁吸」展示（数据回来若是不支持再整块隐藏）。
+ * ⚠️ 没有磁环时**整块「磁环」都要隐藏**（只留型号），价格也不能加磁环价（用户 2026-10-29）。
+ * 效果还没拿到 → 先按「有磁环」展示（数据回来若是不支持再整块隐藏）。
  */
 export function supportsMagnet(effect?: BizPrintEffect | null): boolean {
   if (!effect) return true;
@@ -95,11 +95,11 @@ export function supportsMagnet(effect?: BizPrintEffect | null): boolean {
 }
 
 /**
- * 用效果详情算磁吸卡片
+ * 用效果详情算磁环卡片
  *
- * - 无磁吸价 = `goodsGuidePrice`（小程序价，兜底 `effectPrice`）
- * - 有磁吸价 = 小程序价 + **完整磁环价**（`ringGuidePrice` + `ringCostPrice`，2026-11-16 起）
- * - `isRing` 不是 1 → 只留「无磁吸」（区块本身由 `supportsMagnet` 决定隐藏）
+ * - 无磁环价 = `goodsGuidePrice`（小程序价，兜底 `effectPrice`）
+ * - 有磁环价 = 小程序价 + **完整磁环价**（`ringGuidePrice` + `ringCostPrice`，2026-11-16 起）
+ * - `isRing` 不是 1 → 只留「无磁环」（区块本身由 `supportsMagnet` 决定隐藏）
  * - 效果还没拿到 → 两张卡都先展示、价格显示 `--`
  *
  * 兜底：`ringGuidePrice` / `ringCostPrice` 任一缺失、null、非法值都按 0 算

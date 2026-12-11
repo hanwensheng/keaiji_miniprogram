@@ -83,7 +83,7 @@ fridgemagnet_new/
 │   │   ├── base-page/          # 页面容器（导航栏 + 安全区）
 │   │   ├── base-nav-bar/       # 自定义导航栏
 │   │   ├── custom-tab-bar/     # H5 端自定义 TabBar
-│   │   ├── spec-drawer/        # 规格抽屉（磁吸 + 机型，首页与「我的」共用）
+│   │   ├── spec-drawer/        # 规格抽屉（磁环 + 机型，首页与「我的」共用）
 │   │   ├── confirm-dialog/     # 通用确认弹窗（前景图缺失 / 删除草稿…）
 │   │   ├── design-stage/       # 设计画布（图层渲染口径唯一实现，编辑页/预览页/缩略图共用）
 │   │   ├── design-thumb/       # 设计缩略图（确认订单页 / 草稿箱卡片共用）
@@ -906,7 +906,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 已选段 `.edit-backdrop-fill`：`bottom: 0` + `height: 值×100%` + `#262629`；把手 `.edit-backdrop-dot`：8×8、白底、`1PX #222` 边框（`box-sizing: border-box`）、`bottom: 值×100%` + `translate(-50%, 50%)`（把自身中心对到比例位置）。
   - **语义：值就是参照层的 `opacity`**（1 = 背景原样），滑块显示的百分比 = 值 × 100 —— 所以默认 0.5 显示「50%」，与 app 的 `backgroundOpacity` 同口径（**不是**"越透明数字越大"）。⚠️ **下限 10%**（`BACKDROP_OPACITY_MIN = 0.1`，用户 2026-10-08：不能把背景压到完全看不见）—— 拖到底会停在 10%，把手/已选段/百分比都按这个值算。
   - 交互：`onTouchStart` / `onTouchMove` 共用 `handleBackdropTouch`（绝对定位，不需要拖动基准点）：`clamp((rect.bottom - y) / rect.height, 0, 1)`。轨道位置在切到前景图后用 `createSelectorQuery` 量（30ms + 400ms 各一次，同 stroke-sheet）；容器要 `catchMove` + touch/click 都 `stopPropagation`（否则这一下会被判成"点空白"而取消选中）。
-- **磁环线稿**（2026-10-08，**只在前景图场景**渲染）：首页选了「有磁吸」（`selection.magnet === 'magnetic'`）**且**该机型有素材时才出现，位置**夹在背景参照层与前景图层之间** —— app 的语义原文是"磁环线稿显示在背景图和前景图之间"（接口字段 **`modelRingImg`** → app 的 `caseRingImageUri`，app 的显示条件还多一条"材质是 mag-safe"）。⚠️ **背景图场景不显示**（用户 2026-10-08 明确）。
+- **磁环线稿**（2026-10-08，**只在前景图场景**渲染）：首页选了「有磁环」（`selection.magnet === 'magnetic'`）**且**该机型有素材时才出现，位置**夹在背景参照层与前景图层之间** —— app 的语义原文是"磁环线稿显示在背景图和前景图之间"（接口字段 **`modelRingImg`** → app 的 `caseRingImageUri`，app 的显示条件还多一条"材质是 mag-safe"）。⚠️ **背景图场景不显示**（用户 2026-10-08 明确）。
   - 素材契约（**给接口的图**）：必须是**整张画布、与机型线稿图同坐标系**的叠加图 → 渲染时直接按 `layout` 的宽高铺满、`left/top: 0`，**不需要任何定位**（摄像头位置不用管）。⚠️ 因此下发的图要与线稿**严格等比**（线稿 = `modelAppletDrawImg`：**高统一 1000**、宽按机型，2 倍图）—— 只要求比例一致，尺寸可以是原尺寸大图；比例不一致会被拉伸、与线稿错位。
   - 素材 = **`bizModel.modelRingImg`**（2026-10-30 确认，见 15.6）：接口给的是**原尺寸大图**（很大），但**比例与线稿一致** → 直接按 `layout` 宽高铺满，不做定位/缩放换算。本地那两张 `*-ring.png` 占位图已不再引用（用户会删）。
   - 纯视觉层：`pointer-events: none`，不参与点选/手势；**不跟左侧「背景透明」滑杆淡化**（滑杆只管背景参照层）。
@@ -993,7 +993,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **商品缩略图 = 实时渲染的设计**：共享组件 `DesignStage`（组装口径走 `utils/design-preview.ts` 的 `buildDesignStageProps`），**缩放比固定 `THUMB_SCALE = 0.15`**（用户 2026-10-09 指定；画布 209×430 → 约 31×65）。商品卡与支付成功弹窗**同一尺寸 80×80**（前者是页面 `.oc-thumb` 的外框、后者是组件自带的 `.pay-success-image` 外框，底色都 `#E8EAEB`），所以两处看起来一样大；`DesignThumb` 本身只出"缩放后的画布"、不带框。**不依赖后端合成**，和预览页所见一致；以后后端出成品图，把它换成图片即可。
 - 金额里的**人民币符号「¥」单独一档 12px**（用户 2026-10-09）：页面内用 `.oc-money-symbol`，底栏由 `OrderTotalBar` 自己处理（`.order-total-bar-symbol`）—— 都是写死的样式，不是可传参数。
 - ⚠️ **三处占位（等接口；用户 2026-10-09 选定"页面自己凑占位"）**，都集中在 `index.logic.ts` 文件头：
-  1. **单价** = 规格抽屉那份占位价（`MAGNET_OPTIONS`：无磁吸 109 / 有磁吸 129，抽屉里本来就 TODO「按机型 × 磁吸由接口下发」）
+  1. **单价** = 规格抽屉那份占位价（`MAGNET_OPTIONS`：无磁环 109 / 有磁环 129，抽屉里本来就 TODO「按机型 × 磁环由接口下发」）
   2. **规格行的工艺文案** = `CRAFT_TEXT_PLACEHOLDER`（老流程是商品接口的 `SpecItem.intro`）
   3. **下单 + 支付链路（2026-11-03 全通）**：点「微信支付」→ 校验地址 / 品牌 → **存一份草稿**（见下）→ 合成 + 上传三张设计图 → `POST /v1/ordOrder/save` 建**待支付**订单（用 `readOrderId` 取 id：**`pkId` 优先、`orderId` 兜底**）→ `clearWorkingDesign()` → `POST /v1/ordOrder/pay/{id}` 拿 `payParams` → `Taro.requestPayment`：
      - **成功** → 弹「支付成功」`components/pay-success-popup`（倒计时回首页 / 「查看订单」），**不跳转**；
@@ -1056,9 +1056,9 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - 「保存草稿并退出」= `saveDesignDraft(design, fromDraftId)`：有 lineage 时**原地更新那一条**（沿用 id、只刷新 `createdAt`；2026-11-10 改的，之前"删旧建新"会让同一条草稿变两条）；从首页进来没有 id = 纯新增。
   - 图片 = 图层 `src`，**2026-11-17 起是本地持久目录的路径**（`USER_DATA_PATH/design-images/...`，选图即转存，见 15.11）；改动前是 `chooseMedia` 的临时路径，被回收后草稿会变成"有虚线框没图"。
   - **删草稿后回收图片**：`pruneUnreferencedImages()`（`utils/local-image.ts`）在 `useDidShow` 与删草稿后各跑一次，删掉不再被任何草稿 / 快照引用的文件（按整机所有账号收集引用 + 10 分钟内新文件保护）。
-- **草稿箱页**（重做，替换老那版 `Swipe` 左滑删除）：卡片 = 缩略图（公共组件 `components/design-thumb`，与确认订单页同一个缩放比 `0.15` / 框 80×80）+ 机型名（`design.modelName`，没带就用 `utils/product.ts` 的 `findModelName` 兜底）+ 规格（`buildSpecText`：「双层精透　有磁吸」）+ 「最后编辑时间：…」（`savedAt`）；右侧垃圾桶 `draft_del.svg`（**点它要 `stopPropagation`**，别顺带触发卡片的「进编辑」），删前弹 `ConfirmDialog`；列表底部「到底啦 ~」；空列表「暂无草稿」。
+- **草稿箱页**（重做，替换老那版 `Swipe` 左滑删除）：卡片 = 缩略图（公共组件 `components/design-thumb`，与确认订单页同一个缩放比 `0.15` / 框 80×80）+ 机型名（`design.modelName`，没带就用 `utils/product.ts` 的 `findModelName` 兜底）+ 规格（`buildSpecText`：「双层精透　有磁环」）+ 「最后编辑时间：…」（`savedAt`）；右侧垃圾桶 `draft_del.svg`（**点它要 `stopPropagation`**，别顺带触发卡片的「进编辑」），删前弹 `ConfirmDialog`；列表底部「到底啦 ~」；空列表「暂无草稿」。
   - **每次显示都重读**（`useDidShow`）：从编辑页存完草稿返回要立刻看到最新那条。
-  - 点卡片 → `utils/editor.ts` 的 `navigateToDraftEditor(id)`：**只带 `?draftId=`**，机型 / 磁吸 / 两组图层都由编辑页从草稿里取（`editor-new/index.logic.ts` 的 `draft` + `selection` 兜底，`layersByScene` 用它当**初值**）。
+  - 点卡片 → `utils/editor.ts` 的 `navigateToDraftEditor(id)`：**只带 `?draftId=`**，机型 / 磁环 / 两组图层都由编辑页从草稿里取（`editor-new/index.logic.ts` 的 `draft` + `selection` 兜底，`layersByScene` 用它当**初值**）。
   - 删除行为**同老页**（用户 2026-10-09："要老行为，删除完毕就跳首页"）：删完**最后一条回首页**（延迟 500ms 让弹窗收完再 `switchTab`）；还有草稿就留在本页。
 - **公共确认弹窗 `components/confirm-dialog`**（2026-10-09 抽出）：`icon_edit_warn` + 标题 + ✕ + 一句话 + 「取消 / 确认」；**按钮最多两个**（左 / 右），**按钮文案是内容、不是开关** —— 默认「取消 / 确认」，需要别的词传 `cancelText` / `confirmText`（首页「意外退出」用「忽略 / 重新打开」）；**只读告知型**可传 `showCancel={false}`（去掉左按钮）/ `showClose={false}`（去掉右上角 ✕）—— 两个都是 2026-10-10 为预览页「图片版权免责声明」加的，两个都关掉时唯一出口就是那个黑色按钮，**除这两个布尔以外别再放行为开关**；点遮罩不关闭；遮罩 **`z-index: 99999`**（自定义 TabBar 层级很高，见 9.5）。用户："删除弹层样式跟编辑页面的缺失前景图的弹窗一样的，可以提出来公共弹窗组件，因为别的页面还有这样的弹窗" —— 编辑页「前景图缺失」（原 `editor-new/components/missing-foreground-dialog/`，**已删**）与草稿箱「删除」都用它。尺寸/颜色口径见 15.9（以 `confirm-dialog/index.scss` 为准）。
 - 首页草稿入口**已接真实数据**（2026-10-09）：`draftCount > 0` 才显示入口，角标 = 真实条数（`pages/index/index.tsx`，原来那两条「常驻显示 / 固定 3」的 TODO 已去掉）。
@@ -1110,7 +1110,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
 - **状态文案**：待付款（老页写的是「待支付」，新页按设计图改成「待付款」）/ 待发货 / 待收货 / 已完成 / 退款中 / 已退款 / 已取消 / 已关闭；红色高亮仍是 待付款 / 待发货 / 待收货。
 - **卡片**（设计图）= 商品图外框 **80×80 / 圆角 8 / 底色 `#E8EAEB`**（`.mo-card-thumb`，里面图片 `mode='aspectFit'` **完整展示**，口径同确认订单页的缩略图）+ 标题（状态在卡片右上角）+ 规格行 + 价格行（左下灰字 `orderPrice`、右下「实付」+ `payPrice`）+ 物流条（仅待发货 / 待收货；**「查看物流」入口和箭头图标已注释隐藏**，用户 2026-10-10）。卡片内边距 / 间距等细节**以 `index.scss` 为准**。
   - **物流条（2026-11-04 改）**：待发货 = 「发货信息 + 预计2个工作日内发货」（还没发货，文案写死）；**待收货 = 「发货信息 + 已发货 `deliveryTime`」**——文案是 **`已发货 2026-11-04 15:30`**（`formatShipTime()` 只到分钟、不显示秒），没给时间就只显示「已发货」。⚠️ 原来的「运输中 + `deliveryPromiseTime`」口径**已废弃**（新接口没有预计送达字段）。
-  - **规格行 = 「工艺 + 磁吸」两段**（用户 2026-10-10：`双层精透` + `有磁吸 / 无磁吸`，一行两段、中间 **10px** 间距），由 `index.logic.ts` 的 `getSpecParts()` 返回字符串数组渲染。⚠️ 这两个字段**现在只存在于 mock 里**（`mock-orders.ts` 的 `OrderSpecFields`，接口待定），真实接口给别的字段名时只改 `getSpecParts` 这一处。（原来的壳尺寸文案 `formatSizeLabel` 已被替换掉。）
+  - **规格行 = 「工艺 + 磁环」两段**（用户 2026-10-10：`双层精透` + `有磁环 / 无磁环`，一行两段、中间 **10px** 间距），由 `index.logic.ts` 的 `getSpecParts()` 返回字符串数组渲染。⚠️ 这两个字段**现在只存在于 mock 里**（`mock-orders.ts` 的 `OrderSpecFields`，接口待定），真实接口给别的字段名时只改 `getSpecParts` 这一处。（原来的壳尺寸文案 `formatSizeLabel` 已被替换掉。）
   - 老页卡片头那行「单品 / 组合」标签**已去掉**（设计图没有）；⚠️ **新项目只有单品订单**（用户 2026-10-10："不存在组合订单了，只有一种单品订单"）→ 页面里**没有**组合分支，图片 / 规格都只取 `imgList[0]`，老页那套多图横滚不再需要。
 - **按钮（设计图口径）**：待付款 = 取消订单 + **去支付**（倒计时，用户 2026-10-10 从「立即支付」改的）；待发货 = 申请退款（倒计时）；待收货 = 确认收货（`orderApi.confirmReceiptOrdOrder`；物流条右侧那个「查看物流」入口用户 2026-10-10 已让注释隐藏）；**已完成 / 已取消 / 已退款 / 交易关闭 / 退款中 = 只保留「删除订单」**。
   - ⚠️ **「再买一单」「重新下单」两个按钮 2026-11-04 已删除**（用户："删除再买一单跟重新下单按钮及功能，订单详情的也是一样删除"）—— 它们原来只是回首页开一个空白规格抽屉，带不回这单的设计（订单没存图层数据 / 草稿 id），容易误导。**详情页与列表页口径一致**。
@@ -1173,7 +1173,7 @@ getCropState(itemIndex) → setImageUrl(originalImageUrl) + setTransform(...)
   - `src/utils/order-countdown.ts` —— 支付 / 退款倒计时口径 + `formatCountdown`（并给时间字符串解析失败加了兜底，不再可能渲染 `NaN:NaN`）
     - ⚠️ **时间解析必须兼容 iOS**（2026-11-04）：iOS 的 JSCore **不认 `2026-11-04 11:52:58`**（空格 + 短横线）→ `Invalid Date`；安卓认得。用 `toTimestamp()` 统一处理：ISO（含 `T`）原样给 `new Date`，否则 `-` 换 `/`。**不修的话 iOS 上待付款倒计时恒为"已过期"→「去支付」按钮直接不显示**（列表 / 详情都一样）。
   - `src/utils/order-status.ts` —— `STATUS_TEXT_MAP` / `HIGHLIGHT_STATUSES`
-  - `src/utils/order-spec.ts` —— `OrderSpecFields` + `getOrderSpecParts`（工艺 + 磁吸两段）
+  - `src/utils/order-spec.ts` —— `OrderSpecFields` + `getOrderSpecParts`（工艺 + 磁环两段）
   - `src/components/countdown-text/` —— 逐字符定宽的倒计时文本组件（字符宽度用 `em` 跟字号自适应；列表页原来那套 `.mo-btn-time-char` 已删，只留容器宽度）
 
 ## 20. 我的页（`pages/mine`，2026-10-12）

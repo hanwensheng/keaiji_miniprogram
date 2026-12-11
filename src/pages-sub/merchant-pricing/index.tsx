@@ -60,7 +60,7 @@ export default function MerchantPricingPage() {
               </View>
               <View className='mp-info'>
                 <Text className='mp-name'>{product.name}</Text>
-                <Text className='mp-spec'>支持磁吸：{product.supportMagSafe ? '是' : '否'}</Text>
+                <Text className='mp-spec'>支持磁环：{product.supportMagSafe ? '是' : '否'}</Text>
                 <View className='mp-costs'>
                   <View className='mp-cost-row'>
                     <Text className='mp-cost-label'>裸壳成本价：</Text>

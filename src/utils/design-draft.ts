@@ -32,7 +32,7 @@ export interface DesignDraft {
    * 新存的草稿必然带账号）。这类无主草稿按"谁都能看到"处理，只为兼容本地旧数据。
    */
   userId: string;
-  /** 设计快照（机型 + 磁吸 + 背景/前景两组图层），和预览页、确认订单页读的是同一份结构 */
+  /** 设计快照（机型 + 磁环 + 背景/前景两组图层），和预览页、确认订单页读的是同一份结构 */
   design: DesignPreviewData;
   /** 保存时刻（毫秒），列表按它倒序 */
   createdAt: number;

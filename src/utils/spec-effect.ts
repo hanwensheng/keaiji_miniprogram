@@ -4,7 +4,7 @@ import type { BizPrintEffect } from '@/api/modules/product';
 import { resolveMerchantId } from '@/utils/merchant';
 
 /*
- * 模块说明：首页轮播 / 360° 3D 预览 / 规格抽屉（磁吸价格）/ 确认订单页**共用的「当前效果」**
+ * 模块说明：首页轮播 / 360° 3D 预览 / 规格抽屉（磁环价格）/ 确认订单页**共用的「当前效果」**
  *
  * 📌 **2026-11-05 改口径**：效果改成**按商户查列表、取第一条**
  * （`POST /v1/bizPrintEffect/findAllBySearch` + `merchantId`）——
@@ -64,7 +64,7 @@ let effectPromise: Promise<BizPrintEffect | null> | null = null;
  * 取这条效果详情
  *
  * ⚠️ 必须走这里、不要各自调 `productApi.getPrintEffectById`：
- * 首页（轮播）和抽屉（磁吸价格）是同时挂载的，各调一次就会出现"刷新时接口走两遍"。
+ * 首页（轮播）和抽屉（磁环价格）是同时挂载的，各调一次就会出现"刷新时接口走两遍"。
  *
  * @param maxAgeMs 允许用缓存的最长时间，**默认 `DATA_CACHE_MAX_AGE_MS`**（过期才重新拉）；
  *   传 0 = 强制刷新；传 `Infinity` = 有缓存就一直用。

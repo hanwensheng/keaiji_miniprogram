@@ -44,7 +44,7 @@ export interface DesignPreviewData {
    * 拿不到时允许是空串，由页面按 `modelId` 去兜底查。
    */
   modelName: string;
-  /** 有磁吸（首页选的规格）才在画布上叠磁环线稿 */
+  /** 有磁环（首页选的规格）才在画布上叠磁环线稿 */
   magnet: 'magnetic' | 'none';
   /**
    * 这份设计是**从草稿箱哪一条**改出来的（`utils/design-draft.ts` 的 id）—— 也就是它的 lineage

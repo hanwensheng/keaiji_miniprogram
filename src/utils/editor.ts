@@ -5,7 +5,7 @@ import type { SpecSelection } from '@/components/spec-drawer/phone-models';
 export const EDITOR_PAGE_PATH = '/pages-sub/editor-new/index';
 
 /**
- * 抽屉「去制作」→ 进入编辑页，把选中的机型 + 磁吸带过去
+ * 抽屉「去制作」→ 进入编辑页，把选中的机型 + 磁环带过去
  * （首页与「我的」页的抽屉是同一个组件、同一个行为，都走这里）
  *
  * 登录在抽屉里就解决了：未登录时抽屉的「去制作」是微信手机号授权按钮，
@@ -30,7 +30,7 @@ export function navigateToEditor(selection: SpecSelection) {
 /**
  * 草稿箱点一条草稿 → 回编辑页**接着改**
  *
- * 只带 `draftId`：机型 / 磁吸 / 两组图层都在草稿里（编辑页读草稿恢复，见 `index.logic.ts`
+ * 只带 `draftId`：机型 / 磁环 / 两组图层都在草稿里（编辑页读草稿恢复，见 `index.logic.ts`
  * 的 `draft` 与 `selection` 兜底），不用在这里再拼一遍机型参数。
  */
 export function navigateToDraftEditor(draftId: string) {

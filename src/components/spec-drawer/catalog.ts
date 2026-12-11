@@ -12,10 +12,10 @@ import {
 } from './phone-models';
 
 /**
- * 规格抽屉的数据层（品牌 / 型号 / 磁吸价格）
+ * 规格抽屉的数据层（品牌 / 型号 / 磁环价格）
  *
  * - 首页与「我的」各渲染一份 `SpecDrawer`，它们共用这里（模块单例）；
- * - **进页面就预取**：品牌列表 + **本机品牌**的型号（识别不到本机品牌才用第一个）+ 效果详情（磁吸价格），
+ * - **进页面就预取**：品牌列表 + **本机品牌**的型号（识别不到本机品牌才用第一个）+ 效果详情（磁环价格），
  *   其余品牌点到时再拉 —— 品牌多了也不会一进首页打一堆接口（用户 2026-10-29）；
  * - 型号按品牌缓存 `modelsByBrand`，切回来 / 重开抽屉都用缓存。
  *
@@ -35,13 +35,13 @@ interface PhoneCatalogState {
   modelsByBrand: Record<string, PhoneModel[]>;
   /** 正在请求型号的品牌 id */
   pendingBrandIds: string[];
-  /** 效果详情（磁吸价格来源；null = 还没拿到） */
+  /** 效果详情（磁环价格来源；null = 还没拿到） */
   effect: BizPrintEffect | null;
   /** 拉品牌列表（失败允许下次重试） */
   loadBrands: () => Promise<void>;
   /** 保证某品牌的型号已在缓存里（已在请求中 / 已缓存时直接返回） */
   ensureModels: (brandId: string) => void;
-  /** 拉效果详情（磁吸价格；已拿到就不再请求，失败下次重试） */
+  /** 拉效果详情（磁环价格；已拿到就不再请求，失败下次重试） */
   loadEffect: () => Promise<void>;
   /** 进入页面时统一预取（幂等，只跑一次） */
   prefetch: () => void;
@@ -77,7 +77,7 @@ function isSameEffect(prev: BizPrintEffect | null, next: BizPrintEffect): boolea
     String(prev.isRing) === String(next.isRing) &&
     Number(prev.goodsGuidePrice) === Number(next.goodsGuidePrice) &&
     Number(prev.ringGuidePrice) === Number(next.ringGuidePrice) &&
-    // 磁环成本价（2026-11-16 起参与磁吸价计算）单独改也要换数据，否则价格不刷新
+    // 磁环成本价（2026-11-16 起参与磁环价计算）单独改也要换数据，否则价格不刷新
     // ⚠️ 后端可能不返回这个字段：缺省按 0 比，否则 `Number(undefined)` 是 NaN，永远不相等
     Number(prev.ringCostPrice ?? 0) === Number(next.ringCostPrice ?? 0) &&
     Number(prev.effectPrice) === Number(next.effectPrice)
@@ -167,7 +167,7 @@ export const usePhoneCatalog = create<PhoneCatalogState>((set, get) => ({
       await get().loadBrands();
       const list = get().brands;
 
-      // 效果详情（磁吸价格）与品牌无关，跟型号一起发出去，互不阻塞
+      // 效果详情（磁环价格）与品牌无关，跟型号一起发出去，互不阻塞
       const effectTask = get().loadEffect();
 
       if (!list.length) {

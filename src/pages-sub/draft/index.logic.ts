@@ -21,7 +21,7 @@ export interface DraftCardItem {
   design: DesignDraft['design'];
   /** 卡片标题 = 机型展示名 */
   title: string;
-  /** 规格行（「双层精透　有磁吸」） */
+  /** 规格行（「双层精透　有磁环」） */
   spec: string;
   /** 最后编辑时间（`2026-06-27 11:41`） */
   savedAt: string;

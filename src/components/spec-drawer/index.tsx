@@ -29,7 +29,7 @@ import './index.scss';
 interface SpecDrawerProps {
   visible: boolean;
   onClose: () => void;
-  /** 点击「去制作」，把选中的机型 / 磁吸交给调用方 */
+  /** 点击「去制作」，把选中的机型 / 磁环交给调用方 */
   onConfirm?: (selection: SpecSelection) => void;
 }
 
@@ -64,9 +64,9 @@ const DRAWER_STYLE = {
 };
 
 /**
- * 首页规格抽屉：选择磁吸 + 机型
+ * 首页规格抽屉：选择磁环 + 机型
  *
- * - 磁吸默认「无磁吸」
+ * - 磁环默认「无磁环」
  * - 品牌 / 型号数据来自 `./catalog`（品牌 `/v1/bizBrand/findAllBySearch`、型号 `/v1/bizModel/findAllBySearch`）：
  *   **进页面预取「品牌列表 + 本机品牌的型号」**（识别不到本机品牌才用第一个），切换品牌时按需拉一次并缓存
  * - 默认展开「本机机型所属品牌」（型号没命中则是本机品牌 → 再退列表第一个），本机机型置顶 + 标注「当前机型」并默认选中
@@ -89,18 +89,18 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
   const ensureModels = usePhoneCatalog((s) => s.ensureModels);
   const loadEffect = usePhoneCatalog((s) => s.loadEffect);
 
-  /** 商品已下架（`isShow=0`）：磁吸整块不显示、价格不展示、点「去制作」直接拦截（用户 2026-10-30） */
+  /** 商品已下架（`isShow=0`）：磁环整块不显示、价格不展示、点「去制作」直接拦截（用户 2026-10-30） */
   const offShelf = !!effect && !isSpecEffectOnShelf(effect);
 
   /** 可用的效果数据：下架时按"没有数据"处理（价格显示 `--`） */
   const usableEffect = offShelf ? null : effect;
 
-  /** 磁吸卡片：文案本地、价格来自效果接口（下架时无价格） */
+  /** 磁环卡片：文案本地、价格来自效果接口（下架时无价格） */
   const magnetOptions = useMemo(() => buildMagnetOptions(usableEffect), [usableEffect]);
-  /** 磁吸区块是否展示：**下架就不显示**；否则看 `isRing`（0 = 这个工艺不带磁环，也不显示） */
+  /** 磁环区块是否展示：**下架就不显示**；否则看 `isRing`（0 = 这个工艺不带磁环，也不显示） */
   const magnetEnabled = !offShelf && supportsMagnet(effect);
 
-  // 磁吸类型
+  // 磁环类型
   const [magnet, setMagnet] = useState<MagnetType>('none');
   // 用户点选的品牌（null = 还没点，自动落到本机机型所属品牌 / 列表第一个）—— 只影响"当前浏览哪个品牌"
   const [pickedBrandId, setPickedBrandId] = useState<string | null>(null);
@@ -169,7 +169,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
   }, [visible, activeBrandId, ensureModels]);
 
   /**
-   * 每次打开抽屉都同步一次效果详情（磁吸价格）
+   * 每次打开抽屉都同步一次效果详情（磁环价格）
    *
    * 读的是共享 loader 的"最近一次"结果：**没过期就是 0 请求**，超过 `DATA_CACHE_MAX_AGE_MS`
    * 会自动重新拉（2026-11-12 起，抽屉也按 TTL 判过期，不再"有缓存就一直用"）。
@@ -179,13 +179,13 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
     void loadEffect();
   }, [visible, loadEffect]);
 
-  /** 效果接口说这个工艺不支持磁环（`isRing=0`）→ 把「有磁吸」的选中态退回「无磁吸」 */
+  /** 效果接口说这个工艺不支持磁环（`isRing=0`）→ 把「有磁环」的选中态退回「无磁环」 */
   useEffect(() => {
     if (magnetEnabled || magnet !== 'magnetic') return;
     setMagnet('none');
   }, [magnetEnabled, magnet]);
 
-  /** 每次打开都重置回默认值（磁吸无磁吸、品牌回到本机机型所属品牌、机型回到本机机型） */
+  /** 每次打开都重置回默认值（磁环无磁环、品牌回到本机机型所属品牌、机型回到本机机型） */
   useEffect(() => {
     if (!visible) {
       openedRef.current = false;
@@ -248,7 +248,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
   // 已加载的品牌里都没识别到本机机型 → 顶部提示，不随用户选择消失
   // （切到含本机机型的品牌会命中，提示自动消失）
   const showDeviceTip = anyModelsLoaded && !deviceHit;
-  // 底部按钮展示当前选中的磁吸价格（未拿到效果详情时 undefined → 显示 `--`）
+  // 底部按钮展示当前选中的磁环价格（未拿到效果详情时 undefined → 显示 `--`）
   const selectedPrice = magnetOptions.find((item) => item.value === magnet)?.price;
 
   const handleSelectModel = (modelId: string) => {
@@ -356,10 +356,10 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
         </View>
 
         <View className='spec-drawer-body'>
-          {/* 磁吸：效果不支持磁环（`isRing=0`）时整块隐藏，只留型号 */}
+          {/* 磁环：效果不支持磁环（`isRing=0`）时整块隐藏，只留型号 */}
           {magnetEnabled && (
             <View className='spec-section'>
-              <View className='spec-section-title'>磁吸</View>
+              <View className='spec-section-title'>磁环</View>
               <View className='magnet-panel'>
                 {magnetOptions.map((item) => {
                   const active = magnet === item.value;
@@ -369,7 +369,7 @@ export default function SpecDrawer({ visible, onClose, onConfirm }: SpecDrawerPr
                       className={`magnet-card${active ? ' magnet-card-active' : ''}`}
                       onClick={() => setMagnet(item.value)}
                     >
-                      {/* 机型示意图：无磁吸 = 手机描边，有磁吸 = 描边 + 磁环/磁条图标 */}
+                      {/* 机型示意图：无磁环 = 手机描边，有磁环 = 描边 + 磁环/磁条图标 */}
                       <View className={`magnet-icon${active ? ' magnet-icon-active' : ''}`}>
                         {item.value === 'magnetic' && (
                           <>

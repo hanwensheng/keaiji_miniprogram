@@ -258,7 +258,7 @@ const angleOf = (cx: number, cy: number, c: { x: number; y: number }) =>
  *
  * ⚠️ **不要在渲染期直接读 `Taro.getCurrentInstance().router`**：它是**全局**的（指向栈顶页），
  * 编辑页被压到预览页 / 确认订单页下面后会读到别人的参数 —— 见 `useEditorNewLogic` 里
- * `routeParamsRef` 的注释（2026-11-10 iOS 真机「下单后草稿变两条 + 磁吸丢失」的根因）。
+ * `routeParamsRef` 的注释（2026-11-10 iOS 真机「下单后草稿变两条 + 磁环丢失」的根因）。
  */
 function decodeRouterParam(raw?: string): string {
   if (!raw) return '';
@@ -410,9 +410,9 @@ export function useEditorNewLogic() {
    * 只要重渲染一次：
    *   `draftId` 变空 → `draft`/`restoreDesign` 变 null → `selection` 塌成 null
    *   → `currentDesign` 退化成 `{ modelId: art.id, modelName: '', magnet: 'none' }`
-   *   → 1s 防抖把这份「无名机型 + 无磁吸」写进工作快照
+   *   → 1s 防抖把这份「无名机型 + 无磁环」写进工作快照
    *   → 下单后 `reLaunch` 销毁页面栈时，`useUnload` 看到快照还在 → `saveDesignDraft(latest, '')`
-   *     **新增一条草稿**（标题退化成机型 id = 用户说的"标题变成编号"，磁吸也没了）。
+   *     **新增一条草稿**（标题退化成机型 id = 用户说的"标题变成编号"，磁环也没了）。
    * 定死之后：隐藏期间的重渲染读到的永远是本页真实参数，整条塌陷链路直接断掉。
    */
   const routeParamsRef = useRef<Record<string, string>>(
@@ -437,7 +437,7 @@ export function useEditorNewLogic() {
   const restoreDesign = draft?.design ?? working?.design ?? null;
 
   /**
-   * 抽屉「去制作」带过来的机型 + 磁吸
+   * 抽屉「去制作」带过来的机型 + 磁环
    *
    * 恢复场景（草稿箱 / 意外退出）路由不一定带机型参数，缺了就用要恢复的那份设计里的机型兜底。
    */
@@ -595,7 +595,7 @@ export function useEditorNewLogic() {
    */
   const canConfirm = hasLayers || tab === 'fg';
   /**
-   * 磁环线稿（首页选了「有磁吸」**且**该机型有素材时才有值）
+   * 磁环线稿（首页选了「有磁环」**且**该机型有素材时才有值）
    *
    * 用户 2026-10-08：**只在前景图场景**渲染，位置夹在**背景参照层与前景图层之间**
    * （app 的语义原文："磁环线稿显示在背景图和前景图之间"）；素材与机型线稿**同坐标系**，
@@ -2152,7 +2152,7 @@ export function useEditorNewLogic() {
   }, [activeLayer, baseSize, transform.scale]);
 
   return {
-    // 路由带过来的机型/磁吸：页面目前不渲染它，留给后续合成/下单
+    // 路由带过来的机型/磁环：页面目前不渲染它，留给后续合成/下单
     selection,
     art,
     layout,

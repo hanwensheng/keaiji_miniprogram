@@ -7,12 +7,12 @@ export const VOUCHER_PAGE_SIZE = 10;
 export const SINGLE_LAYER_PRINT_EFFECT_NAME = '单层图简约大气';
 
 /**
- * 优惠券款式枚举：`0` = 裸壳款，`1` = 磁吸款
+ * 优惠券款式枚举：`0` = 裸壳款，`1` = 磁环款
  */
 export const VoucherType = {
   /** 裸壳 */
   BARE: 0,
-  /** 磁吸 */
+  /** 磁环 */
   MAGNETIC: 1,
 } as const;
 
@@ -176,8 +176,8 @@ export function normalizeVoucherItem(
   const type = resolveVoucherType(raw);
   const { usable, statusText } = resolveVoucherAvailability(raw);
   const isMagnetic = type === 'magnetic';
-  const badgeText = isMagnetic ? '磁吸' : '裸壳';
-  const styleName = isMagnetic ? '磁吸款' : '裸壳款';
+  const badgeText = isMagnetic ? '磁环' : '裸壳';
+  const styleName = isMagnetic ? '磁环款' : '裸壳款';
   const printEffectName = readString(raw.printEffectName);
   const voucherNo = readString(raw.voucherNo);
   const id = readString(raw.pkId) || voucherNo || fallbackId;
