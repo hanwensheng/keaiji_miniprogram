@@ -35,11 +35,11 @@ function readErrorMessage(err: unknown): string {
 }
 
 /**
- * 兑换码兑换弹窗（Figma「我的e1-2」9645:32195 &「我的e1-3」9645:32395）
+ * 兑换码兑换弹窗（Figma「我的e1-2」9645:32195、「我的e1-3」9645:32395 &「我的e1-4」10567:51446）
  *
  * 两步流程：
  * 1. `input`：未输入时按钮禁用；输入后校验 13-14 位长度并调用 `/v1/ordVoucher/exchange/{voucherNo}`
- * 2. `success`：展示获得的兑换券详情，提供「查看」与「去使用」两个出口
+ * 2. `success`：展示获得的兑换券详情；普通券提供「查看」与「去使用」，单层图工艺券提示前往 app 并提供「查看」与「确认」
  */
 export default function RedeemDialog({
   visible,
@@ -67,8 +67,9 @@ export default function RedeemDialog({
 
   const trimmedCode = code.trim();
   const isSubmitDisabled = !trimmedCode || submitting;
+  const isSingleLayerVoucher = redeemedVoucher?.printEffectName === SINGLE_LAYER_PRINT_EFFECT_NAME;
   const redeemSuccessDesc = redeemedVoucher?.desc
-    ? redeemedVoucher.printEffectName === SINGLE_LAYER_PRINT_EFFECT_NAME
+    ? isSingleLayerVoucher
       ? `${redeemedVoucher.desc}（app款）`
       : redeemedVoucher.desc
     : '';
@@ -164,12 +165,22 @@ export default function RedeemDialog({
               </View>
             </View>
 
+            {isSingleLayerVoucher && (
+              <View className='redeem-success-tip'>
+                <Text className='redeem-success-tip-line'>该兑换券为app款</Text>
+                <Text className='redeem-success-tip-line'>请前往「刻爱记」app使用</Text>
+              </View>
+            )}
+
             <View className='redeem-success-actions'>
               <View className='redeem-btn redeem-btn--outline' onClick={onViewCoupons}>
                 <Text className='redeem-btn-text'>查看</Text>
               </View>
-              <View className='redeem-btn redeem-btn--primary' onClick={onUseCoupon}>
-                <Text className='redeem-btn-text'>去使用</Text>
+              <View
+                className='redeem-btn redeem-btn--primary'
+                onClick={isSingleLayerVoucher ? onClose : onUseCoupon}
+              >
+                <Text className='redeem-btn-text'>{isSingleLayerVoucher ? '确认' : '去使用'}</Text>
               </View>
             </View>
           </>
