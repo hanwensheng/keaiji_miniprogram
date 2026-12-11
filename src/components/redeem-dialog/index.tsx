@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image, Input, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
-import { exchangeVoucher, type VoucherItem } from '@/api/modules/voucher';
+import {
+  SINGLE_LAYER_PRINT_EFFECT_NAME,
+  exchangeVoucher,
+  type VoucherItem,
+} from '@/api/modules/voucher';
 import { isAuthExpiredCode } from '@/utils/auth-expired';
 import DialogCloseIcon from '@/assets/edit/icon_edit_x.svg';
 import RedeemInputIcon from '@/assets/svgs/icon_redeem_input.svg';
@@ -63,6 +67,11 @@ export default function RedeemDialog({
 
   const trimmedCode = code.trim();
   const isSubmitDisabled = !trimmedCode || submitting;
+  const redeemSuccessDesc = redeemedVoucher?.desc
+    ? redeemedVoucher.printEffectName === SINGLE_LAYER_PRINT_EFFECT_NAME
+      ? `${redeemedVoucher.desc}（app款）`
+      : redeemedVoucher.desc
+    : '';
 
   const handleRedeem = async () => {
     if (isSubmitDisabled) return;
@@ -146,8 +155,8 @@ export default function RedeemDialog({
                 <Text className='redeem-success-name'>
                   {redeemedVoucher?.dialogTitle || '手机壳兑换券'}
                 </Text>
-                {!!redeemedVoucher?.desc && (
-                  <Text className='redeem-success-desc'>{redeemedVoucher.desc}</Text>
+                {!!redeemSuccessDesc && (
+                  <Text className='redeem-success-desc'>{redeemSuccessDesc}</Text>
                 )}
                 {!!redeemedVoucher?.expireText && (
                   <Text className='redeem-success-expire'>{redeemedVoucher.expireText}</Text>
