@@ -28,6 +28,8 @@ export interface RequestConfig {
   showLoading?: boolean;
   /** 是否显示错误提示 */
   showError?: boolean;
+  /** 自定义超时时间 (ms) */
+  timeout?: number;
   /** 自定义错误消息 */
   errorMsg?: string;
 }

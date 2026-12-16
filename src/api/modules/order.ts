@@ -576,10 +576,11 @@ export const orderApi = {
   },
 
   /** **确认收货**（`POST /v1/ordOrder/confirmReceipt/{pkId}`） */
-  confirmReceiptOrdOrder(pkId: string | number) {
+  confirmReceiptOrdOrder(pkId: string | number, showError = true) {
     return request({
       url: `/v1/ordOrder/confirmReceipt/${pkId}`,
       method: 'POST',
+      showError,
     });
   },
 
@@ -617,8 +618,9 @@ export const orderApi = {
       {
         url: `/v1/ordOrder/expressInfo/${pkId}`,
         method: 'GET',
-        // 静默：物流卡是页面内异步补数据，弹全局 loading 会闪一下、也会顶掉 toast
+        // 静默：物流卡是页面内异步补数据，且第三方快递查询耗时不稳定，失败或超时不打断用户
         showLoading: false,
+        showError: false,
       },
     );
   },

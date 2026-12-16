@@ -13,6 +13,7 @@ import { goBackOrTab } from '@/utils/navigation';
 import { getOrderSpecParts } from '@/utils/order-spec';
 import { STATUS_TEXT_MAP, isVoucherOrder, parseOrderAmount } from '@/utils/order-status';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
+import { confirmOrderReceipt } from '@/utils/order-confirm-receipt';
 
 /**
  * 订单详情（新版 `pages-sub/order-detail-new`，用户 2026-10-10 的设计图）
@@ -122,6 +123,8 @@ export function useOrderDetailNewLogic() {
   const status = order ? Number(order.orderStatus) : -1;
   const hasLogistics = LOGISTICS_STATUSES.includes(status);
 
+  const orderPkId = order?.pkId;
+
   /**
    * 物流轨迹（只有已发货的两种状态需要）
    *
@@ -129,12 +132,18 @@ export function useOrderDetailNewLogic() {
    * 老的 `/v1/bizOrder/getOrderTrace/{运单号}` 是查第三方物流，新订单用不了。
    */
   useEffect(() => {
-    if (!order || !hasLogistics) return;
+    if (!orderPkId || !hasLogistics) return;
+    let cancelled = false;
     orderApi
-      .expressInfoOnline(order.pkId)
-      .then((res) => setTraceList(pickExpressTraces(res)))
+      .expressInfoOnline(orderPkId)
+      .then((res) => {
+        if (!cancelled) setTraceList(pickExpressTraces(res));
+      })
       .catch(() => {});
-  }, [order, hasLogistics]);
+    return () => {
+      cancelled = true;
+    };
+  }, [orderPkId, hasLogistics]);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -277,21 +286,11 @@ export function useOrderDetailNewLogic() {
     }
   }, [order, fetchOrder]);
 
-  /** 确认收货 → 已完成 */
-  const handleConfirmReceipt = useCallback(async () => {
+  /** 确认收货 → 按订单类型分流（兑换码订单直走自有接口，微信支付订单先走微信组件） */
+  const handleConfirmReceipt = useCallback(() => {
     if (!order) return;
-    const res = await Taro.showModal({ title: '提示', content: '确认已收到货吗？' });
-    if (!res.confirm) return;
-
-    try {
-      await orderApi.confirmReceiptOrdOrder(order.pkId);
-      Taro.showToast({ title: '已确认收货', icon: 'success', duration: 2000 });
-      Taro.eventCenter.trigger('orders:refresh');
-      void fetchOrder();
-    } catch {
-      // 接口内部已展示错误
-    }
-  }, [order, fetchOrder]);
+    void confirmOrderReceipt(order);
+  }, [order]);
 
   /** 删除订单 → 返回列表 */
   const handleDelete = useCallback(async () => {

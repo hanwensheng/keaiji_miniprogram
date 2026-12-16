@@ -135,7 +135,7 @@ export default function OrderDetailNew() {
     }
 
     if (status === OrderStatus.TO_BE_RECEIVED) {
-      // 用户 2026-11-11：确认收货先隐藏（开关在 `@/utils/order-status`，改 true 恢复）
+      // 确认收货按钮开关在 `@/utils/order-status`
       if (!SHOW_CONFIRM_RECEIPT_ACTION) return null;
 
       return (
@@ -187,7 +187,7 @@ export default function OrderDetailNew() {
    * 底栏是否渲染：**有按钮才画**（`bottomActions` 为 null 就整条不渲染）
    *
    * 没有按钮时若还画底栏，会留一条 108px 的空灰条**加上边那条 1PX 分割线**，看着像少加载了东西。
-   * 会落到"没按钮"的情况：App 订单（按钮全隐藏）、待收货（`SHOW_CONFIRM_RECEIPT_ACTION` 关着）、
+   * 会落到"没按钮"的情况：App 订单（按钮全隐藏）、待收货（`SHOW_CONFIRM_RECEIPT_ACTION` 为 false 时）、
    * **待发货且退款倒计时已过期**（用户 2026-11-16 报："待发货订单详情其实底部是没有按钮的，
    * 但是那条分割线还在展示"）。
    */

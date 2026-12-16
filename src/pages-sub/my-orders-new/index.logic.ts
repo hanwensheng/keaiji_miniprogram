@@ -12,6 +12,7 @@ import { openSpecDrawerOnTabBar } from '@/hooks/useSpecDrawer';
 import { calcPayCountdown, calcRefundCountdown } from '@/utils/order-countdown';
 import { getOrderSpecParts } from '@/utils/order-spec';
 import { confirmPayResult } from '@/utils/order-pay-confirm';
+import { confirmOrderReceipt } from '@/utils/order-confirm-receipt';
 import { parseOrderAmount } from '@/utils/order-status';
 
 // 状态文案 / 高亮口径：订单详情页也用同一份，定义在 `@/utils/order-status.ts`
@@ -251,18 +252,9 @@ export function useMyOrdersNewLogic() {
     }
   };
 
-  /** 确认收货（设计图待收货卡片的按钮） */
-  const handleConfirmReceipt = async (pkId: string | number) => {
-    const res = await Taro.showModal({ title: '提示', content: '确认已收到货吗？' });
-    if (!res.confirm) return;
-
-    try {
-      await orderApi.confirmReceiptOrdOrder(pkId);
-      Taro.showToast({ title: '已确认收货', icon: 'success', duration: 2000 });
-      void refresh();
-    } catch {
-      // 接口内部已展示错误
-    }
+  /** 确认收货（按订单类型分流：兑换码订单直接走自有确认收货，微信支付订单走微信组件） */
+  const handleConfirmReceipt = (order: OrdOrder) => {
+    void confirmOrderReceipt(order);
   };
 
   /** 卡片缩略图：新接口用 `showImg`（预览图），兜底背景素材图 */

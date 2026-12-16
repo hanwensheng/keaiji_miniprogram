@@ -148,7 +148,7 @@ export default function MyOrdersNew() {
     }
 
     if (status === OrderStatus.TO_BE_RECEIVED) {
-      // 用户 2026-11-11：确认收货先隐藏（开关在 `@/utils/order-status`，改 true 恢复）
+      // 确认收货按钮开关在 `@/utils/order-status`
       if (!SHOW_CONFIRM_RECEIPT_ACTION) return null;
 
       return (
@@ -156,7 +156,7 @@ export default function MyOrdersNew() {
           className='mo-btn mo-btn--dark'
           onClick={(e) => {
             e.stopPropagation();
-            handleConfirmReceipt(order.pkId);
+            handleConfirmReceipt(order);
           }}
         >
           <Text className='mo-btn-text mo-btn-text--light'>确认收货</Text>
